@@ -16,6 +16,23 @@ export interface Preset {
   requireConsent: boolean;
 }
 
+export const DEMO_CUSTOM_PARAMETERS: KeyValue[] = [
+  { key: "store_id", value: "aura_demo_store" },
+  { key: "sales_channel", value: "online_store" },
+  { key: "market", value: "ID" },
+  { key: "environment", value: "demo" },
+  { key: "campaign_name", value: "mid_year_sale" },
+];
+
+export const DEMO_USER_PROPERTIES: KeyValue[] = [
+  { key: "user_id", value: "cust_demo_1042" },
+  { key: "customer_type", value: "returning" },
+  { key: "loyalty_tier", value: "gold" },
+  { key: "lifetime_order_count", value: "4" },
+  { key: "lifetime_spend_idr", value: "1250000" },
+  { key: "preferred_category", value: "beauty" },
+];
+
 /** One-click demo stacks. IDs are placeholders — swap in real ones to see green lights. */
 export const PRESETS: Preset[] = [
   {
@@ -29,95 +46,47 @@ export const PRESETS: Preset[] = [
       tiktok: { id: "C4DEMO1234567890" },
       ga4: { id: "G-DEMO123456" },
     },
-    custom: [
-      { key: "store_platform", value: "shopify" },
-      { key: "sales_channel", value: "online_store" },
-    ],
-    user: [
-      { key: "user_id", value: "shp_cust_8841" },
-      { key: "email", value: "budi@example.com" },
-      { key: "customer_type", value: "returning" },
-    ],
+    custom: DEMO_CUSTOM_PARAMETERS,
+    user: DEMO_USER_PROPERTIES,
     requireConsent: true,
   },
   {
-    id: "product-led",
-    name: "Product-led growth",
-    blurb: "Segment as the pipe, Mixpanel, PostHog and Heap, Fullstory replays.",
+    id: "performance-marketing",
+    name: "Performance marketing",
+    blurb: "Mixpanel analytics with GA4, Google Ads, Meta and TikTok tracking.",
     platforms: {
-      segment: { id: "demoSegmentWriteKey01" },
+      mixpanel: { id: "demo_mixpanel_token" },
+      ga4: { id: "G-DEMO123456" },
+      googleads: { id: "AW-123456789", extra: "AbCdEfGhIjKLmNoP" },
+      fbpixel: { id: "123456789012345" },
+      tiktok: { id: "C4DEMO1234567890" },
+    },
+    custom: DEMO_CUSTOM_PARAMETERS,
+    user: DEMO_USER_PROPERTIES,
+    requireConsent: true,
+  },
+  {
+    id: "product-analytics",
+    name: "Product analytics",
+    blurb: "Mixpanel and PostHog for product events and session replay.",
+    platforms: {
       mixpanel: { id: "demo_mixpanel_token", replay: true, sample: 25 },
       posthog: { id: "phc_demo_project_key", replay: true, sample: 50 },
-      heap: { id: "1234567890" },
-      fullstory: { id: "o-DEMO01-na1", replay: true, sample: 100 },
     },
-    custom: [
-      { key: "app_version", value: "2.4.0" },
-      { key: "experiment", value: "checkout_v2" },
-    ],
-    user: [
-      { key: "user_id", value: "u_10293" },
-      { key: "plan", value: "pro" },
-      { key: "signup_cohort", value: "2026-Q1" },
-    ],
+    custom: DEMO_CUSTOM_PARAMETERS,
+    user: DEMO_USER_PROPERTIES,
     requireConsent: false,
   },
   {
-    id: "enterprise",
-    name: "Enterprise retail",
-    blurb: "Adobe Web SDK, Tealium iQ, GTM, Clarity heatmaps and Braze messaging.",
+    id: "ecommerce-retention",
+    name: "Ecommerce retention",
+    blurb: "GA4 ecommerce analytics paired with Klaviyo lifecycle marketing.",
     platforms: {
-      adobe: { id: "a1b2c3d4-demo-datastream", extra: "ABC123@AdobeOrg" },
-      tealium: { id: "aura/main/dev" },
-      gtm: { id: "GTM-DEMO123" },
-      clarity: { id: "democlarity1", replay: true, sample: 30 },
-      braze: { id: "demo-braze-api-key-0001" },
+      ga4: { id: "G-DEMO123456" },
+      klaviyo: { id: "AbC123" },
     },
-    custom: [
-      { key: "site_section", value: "beauty" },
-      { key: "environment", value: "staging" },
-    ],
-    user: [
-      { key: "user_id", value: "crm_55120" },
-      { key: "loyalty_tier", value: "platinum" },
-      { key: "city", value: "Jakarta" },
-    ],
-    requireConsent: true,
-  },
-  {
-    id: "privacy-first",
-    name: "Privacy-first EU",
-    blurb: "Cookieless Plausible, Simple Analytics, Umami and self-hosted Matomo.",
-    platforms: {
-      plausible: { id: "shop.aura-demo.eu" },
-      simpleanalytics: { id: "shop.aura-demo.eu" },
-      umami: { id: "a1b2c3d4-0000-demo-umami" },
-      matomo: { id: "1", replay: false },
-    },
-    custom: [{ key: "region", value: "eu" }],
-    user: [{ key: "user_id", value: "anon_eu_771" }],
-    requireConsent: true,
-  },
-  {
-    id: "sea-growth",
-    name: "Southeast Asia growth",
-    blurb: "GTM, MoEngage push, TikTok Pixel, Amplitude replays and Piwik PRO.",
-    platforms: {
-      gtm: { id: "GTM-SEA1234" },
-      moengage: { id: "DEMOAPP1234", extra: "DC_3" },
-      tiktok: { id: "C4SEADEMO123456" },
-      amplitude: { id: "demo_amplitude_key", replay: true, sample: 10 },
-      piwikpro: { id: "00000000-demo-site-0000", extra: "https://aura-demo.piwik.pro/" },
-    },
-    custom: [
-      { key: "market", value: "ID" },
-      { key: "language", value: "id-ID" },
-    ],
-    user: [
-      { key: "user_id", value: "u_10293" },
-      { key: "membership_level", value: "gold" },
-      { key: "phone", value: "+628123456789" },
-    ],
+    custom: DEMO_CUSTOM_PARAMETERS,
+    user: DEMO_USER_PROPERTIES,
     requireConsent: true,
   },
 ];

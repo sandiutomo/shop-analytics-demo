@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Check, Code2, Cookie, Plus, Sparkles, Video, X } from "lucide-react";
-import { PRESETS, type Preset } from "@/lib/presets";
+import { DEMO_CUSTOM_PARAMETERS, DEMO_USER_PROPERTIES, PRESETS, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
 import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, REPLAY_HINT, installCode, kvToObject } from "@/lib/analytics";
@@ -16,16 +16,6 @@ import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSe
 type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number }>;
 const emptyDraft = (): Draft =>
   Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100 }])) as Draft;
-
-const DEFAULT_CUSTOM: KeyValue[] = [
-  { key: "site_name", value: "AURA Store ID" },
-  { key: "environment", value: "demo" },
-];
-const DEFAULT_USER: KeyValue[] = [
-  { key: "user_id", value: "u_10293" },
-  { key: "membership_level", value: "diamond" },
-  { key: "city", value: "Jakarta" },
-];
 
 function isSecureGatewayUrl(value: string) {
   try {
@@ -66,8 +56,8 @@ export default function Config() {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [draft, setDraft] = useState<Draft>(emptyDraft);
-  const [custom, setCustom] = useState<KeyValue[]>(DEFAULT_CUSTOM);
-  const [user, setUser] = useState<KeyValue[]>(DEFAULT_USER);
+  const [custom, setCustom] = useState<KeyValue[]>(() => DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
+  const [user, setUser] = useState<KeyValue[]>(() => DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
   const [preview, setPreview] = useState<Platform | null>(null);
   const [requireConsent, setRequireConsent] = useState(true);
   const [googleTagGatewayEnabled, setGoogleTagGatewayEnabled] = useState(false);
@@ -121,8 +111,8 @@ export default function Config() {
   const applyPreset = (ps: Preset) => {
     if (presetId === ps.id) {
       setDraft(emptyDraft());
-      setCustom(DEFAULT_CUSTOM.map((row) => ({ ...row })));
-      setUser(DEFAULT_USER.map((row) => ({ ...row })));
+      setCustom(DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
+      setUser(DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
       setRequireConsent(true);
       setGoogleTagGatewayEnabled(false);
       setGoogleTagGatewayUrl("");
