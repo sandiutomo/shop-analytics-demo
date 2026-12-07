@@ -23,14 +23,14 @@ const DEFAULT_CUSTOM: KeyValue[] = [
 ];
 const DEFAULT_USER: KeyValue[] = [
   { key: "user_id", value: "u_10293" },
-  { key: "membership_level", value: "gold" },
+  { key: "membership_level", value: "diamond" },
   { key: "city", value: "Jakarta" },
 ];
 
 function isSecureGatewayUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password && !url.search && !url.hash;
   } catch {
     return false;
   }
@@ -99,13 +99,14 @@ export default function Config() {
   });
 
   const enabled = PLATFORM_ORDER.filter((p) => draft[p].enabled);
+  const enabledGoogleTags = enabled.some((p) => p === "gtm" || p === "ga4" || p === "googleads");
   const minLen = (p: Platform) => (p === "matomo" || p === "rybbit" ? 1 : 3);
   const invalid = enabled.filter((p) =>
     draft[p].id.trim().length < minLen(p) ||
     (p === "insider" && !draft[p].extra.trim()) ||
     (p === "googleads" && (!/^AW-\d+$/.test(draft[p].id.trim()) || !draft[p].extra.trim())),
   );
-  const invalidGatewayUrl = googleTagGatewayEnabled && enabled.includes("gtm") && !isSecureGatewayUrl(googleTagGatewayUrl);
+  const invalidGatewayUrl = googleTagGatewayEnabled && enabledGoogleTags && !isSecureGatewayUrl(googleTagGatewayUrl);
   const settings: PlatformSetting[] = enabled.map((p) => ({
     platform: p,
     analytics_id: draft[p].id.trim(),
@@ -162,11 +163,10 @@ export default function Config() {
       <div className="max-w-2xl animate-fade-up">
         <p className="text-sm font-medium text-[#0071E3]">Step 1 · Admin</p>
         <h1 className="mt-2 text-4xl font-semibold sm:text-5xl" data-testid="config-title">
-          Choose your analytics stack.
+          Choose Analytics Stack
         </h1>
         <p className="mt-4 text-lg text-[#6E6E73]">
-          Turn on as many platforms as you like and enter their IDs. Every funnel event is sent to all of
-          them at once — and mirrored in the live event log.
+          Turn on as many platforms as you like and enter their IDs.
         </p>
       </div>
 
@@ -175,7 +175,7 @@ export default function Config() {
           <section data-testid="config-presets-section">
             <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <h2 className="flex items-center gap-2 text-lg font-semibold"><Sparkles className="size-4 text-[#0071E3]" /> Demo presets</h2>
-              <p className="min-w-0 text-sm text-[#86868B]">One click fills platforms, IDs, replay, parameters and consent.</p>
+              <p className="min-w-0 text-sm text-[#86868B]">One click fills platforms, IDs, replay, and parameters.</p>
             </div>
             <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
               {PRESETS.map((ps) => {
@@ -247,46 +247,6 @@ export default function Config() {
                         <Label htmlFor={`id-${p}`} className="text-xs text-[#6E6E73]">{meta.idLabel}</Label>
                         <Input id={`id-${p}`} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" data-testid={`config-analytics-id-input-${p}`} />
                       </div>
-                      {p === "gtm" && (
-                        <div className="rounded-xl border border-[#E5E5EA] p-3" data-testid="config-google-tag-gateway-section">
-                          <div className="flex items-start gap-3">
-                            <div className="min-w-0 flex-1">
-                              <p className="text-xs font-medium">Google Tag Gateway</p>
-                              <p className="mt-0.5 text-[11px] leading-snug text-[#6E6E73]">
-                                Load GTM through your first-party gateway endpoint. Configure the gateway with your CDN or hosting provider first.
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-label="Google Tag Gateway"
-                              aria-checked={googleTagGatewayEnabled}
-                              onClick={() => setGoogleTagGatewayEnabled((enabled) => !enabled)}
-                              className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${googleTagGatewayEnabled ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                              data-testid="config-google-tag-gateway-switch"
-                            >
-                              <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${googleTagGatewayEnabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                            </button>
-                          </div>
-                          {googleTagGatewayEnabled && (
-                            <div className="mt-3">
-                              <Label htmlFor="google-tag-gateway-url" className="text-xs text-[#6E6E73]">First-party GTM script URL</Label>
-                              <Input
-                                id="google-tag-gateway-url"
-                                type="url"
-                                value={googleTagGatewayUrl}
-                                onFocus={() => setPreview("gtm")}
-                                onChange={(e) => setGoogleTagGatewayUrl(e.target.value)}
-                                placeholder="https://shop.example.com/metrics/gtm.js"
-                                className="mt-1 h-10 bg-white font-mono text-sm"
-                                aria-invalid={Boolean(invalidGatewayUrl)}
-                                data-testid="config-google-tag-gateway-url"
-                              />
-                              {invalidGatewayUrl && <p className="mt-1 text-xs text-[#D32F2F]">Enter a valid HTTPS URL to enable the gateway.</p>}
-                            </div>
-                          )}
-                        </div>
-                      )}
                       {p in REPLAY_DEFAULT && (
                         <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-replay-row-${p}`}>
                           <Video className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
@@ -351,6 +311,50 @@ export default function Config() {
             ))}
           </fieldset>
 
+          {enabledGoogleTags && (
+            <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-google-tag-gateway-section">
+              <div className="flex items-start gap-4">
+                <div className="flex-1">
+                  <h2 className="text-xl font-semibold">Google Tag Gateway</h2>
+                  <p className="mt-1 text-sm text-[#6E6E73]">
+                    Enter the first-party base URL from a gateway already configured on your CDN, load balancer, or web server.
+                    This changes where Google tag scripts load; it does not configure the proxy. The gateway can route eligible
+                    measurement requests through your domain, but some regional or Google Signals requests may still go directly to Google.
+                    <a className="ml-1 text-[#0071E3] hover:underline" href="https://www.analyticsmania.com/post/google-tag-gateway/" target="_blank" rel="noreferrer">Setup details</a>
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label="Google Tag Gateway"
+                  aria-checked={googleTagGatewayEnabled}
+                  onClick={() => setGoogleTagGatewayEnabled((value) => !value)}
+                  className={`relative mt-1 h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${googleTagGatewayEnabled ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+                  data-testid="config-google-tag-gateway-switch"
+                >
+                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${googleTagGatewayEnabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                </button>
+              </div>
+              {googleTagGatewayEnabled && (
+                <div className="mt-4">
+                  <Label htmlFor="google-tag-gateway-url" className="text-xs text-[#6E6E73]">First-party gateway base URL</Label>
+                  <Input
+                    id="google-tag-gateway-url"
+                    type="url"
+                    value={googleTagGatewayUrl}
+                    onFocus={() => setPreview(enabled.includes("gtm") ? "gtm" : enabled.includes("ga4") ? "ga4" : "googleads")}
+                    onChange={(e) => setGoogleTagGatewayUrl(e.target.value)}
+                    placeholder="https://shop.example.com/metrics"
+                    className="mt-1 h-10 bg-white font-mono text-sm"
+                    aria-invalid={Boolean(invalidGatewayUrl)}
+                    data-testid="config-google-tag-gateway-url"
+                  />
+                  {invalidGatewayUrl && <p className="mt-1 text-xs text-[#D32F2F]">Enter an HTTPS base URL without query parameters.</p>}
+                </div>
+              )}
+            </section>
+          )}
+
           <section className="flex items-start gap-4 rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-consent-section">
             <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F7]">
               <Cookie className="size-5" />
@@ -396,7 +400,11 @@ export default function Config() {
               </div>
             )}
             <pre className="max-h-80 overflow-auto p-4 font-mono text-[11px] leading-relaxed text-[#7EE787]" data-testid="config-install-snippet">
-              {shownSetting ? installCode(shownSetting, kvToObject(user), requireConsent, googleTagGatewayEnabled ? googleTagGatewayUrl : null) : "// Select at least one platform"}
+              {shownSetting
+                ? googleTagGatewayEnabled && !isSecureGatewayUrl(googleTagGatewayUrl)
+                  ? "// Enter a valid HTTPS Google Tag Gateway base URL."
+                  : installCode(shownSetting, kvToObject(user), requireConsent, googleTagGatewayEnabled ? googleTagGatewayUrl : null)
+                : "// Select at least one platform"}
             </pre>
           </div>
           <Button
@@ -407,8 +415,8 @@ export default function Config() {
               custom_params: custom.filter((c) => c.key.trim()),
               user_properties: user.filter((u) => u.key.trim()),
               require_consent: requireConsent,
-              google_tag_gateway_enabled: googleTagGatewayEnabled && enabled.includes("gtm"),
-              google_tag_gateway_url: googleTagGatewayEnabled && enabled.includes("gtm") ? googleTagGatewayUrl.trim() : null,
+              google_tag_gateway_enabled: googleTagGatewayEnabled && enabledGoogleTags,
+              google_tag_gateway_url: googleTagGatewayEnabled && enabledGoogleTags ? googleTagGatewayUrl.trim() : null,
             })}
             className="h-12 w-full rounded-full bg-[#0071E3] text-base text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-[0.98]"
             data-testid="config-confirm-button"
@@ -421,7 +429,7 @@ export default function Config() {
               : invalid.length
                 ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : PLATFORM_META[p].short).join(", ")}.`
                 : invalidGatewayUrl
-                  ? "Enter a valid HTTPS Google Tag Gateway URL."
+                  ? "Enter a valid HTTPS Google Tag Gateway base URL."
                   : `${enabled.length} platform${enabled.length > 1 ? "s" : ""} ready · currency IDR`}
           </p>
         </div>

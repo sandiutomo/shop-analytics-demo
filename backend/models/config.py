@@ -38,13 +38,14 @@ class AnalyticsConfigIn(BaseModel):
     @model_validator(mode="after")
     def validate_google_tag_gateway(self):
         if self.google_tag_gateway_enabled:
-            if not any(platform.platform == "gtm" for platform in self.platforms):
-                raise ValueError("Google Tag Gateway requires Google Tag Manager")
+            google_platforms = {"gtm", "ga4", "googleads"}
+            if not any(platform.platform in google_platforms for platform in self.platforms):
+                raise ValueError("Google Tag Gateway requires a Google tag, GTM, GA4 or Google Ads")
             if not self.google_tag_gateway_url:
                 raise ValueError("Google Tag Gateway URL is required when enabled")
             url = urlsplit(self.google_tag_gateway_url)
-            if url.scheme != "https" or not url.hostname or url.username or url.password:
-                raise ValueError("Google Tag Gateway URL must be an absolute HTTPS URL")
+            if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
+                raise ValueError("Google Tag Gateway URL must be an absolute HTTPS base URL without query parameters")
         return self
 
     @model_validator(mode="after")

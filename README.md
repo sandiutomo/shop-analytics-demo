@@ -24,6 +24,19 @@ cd backend && uvicorn server:app --host 0.0.0.0 --port 8001 --reload   # http://
 cd frontend && yarn dev                                                # http://localhost:3000
 ```
 
+## Vercel multi-service deployment
+
+The root `vercel.json` defines two services: `backend` (FastAPI, rooted at
+`backend/`) and `frontend` (Vite, rooted at `frontend/`). Requests under
+`/api/*` are routed to the backend; all other paths are routed to the frontend.
+The frontend's existing relative `/api` requests therefore work without a
+service binding, since they are browser requests handled by the public rewrite.
+
+Configure `MONGO_URL` and `DB_NAME` in the Vercel project environment for the
+backend. `MONGO_URL` must refer to a MongoDB instance reachable by the deployed
+backend; the local `mongodb://127.0.0.1:27017` development value is not suitable
+for Vercel.
+
 ## The `/api` proxy convention
 
 Every backend route lives under `/api` (the backend mounts one

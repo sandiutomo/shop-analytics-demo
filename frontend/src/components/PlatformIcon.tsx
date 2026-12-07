@@ -1,6 +1,7 @@
 import type { ReactNode, SVGProps } from "react";
 import {
   SiGoogleanalytics,
+  SiGoogleads,
   SiGoogletagmanager,
   SiMatomo,
   SiMeta,
@@ -141,11 +142,7 @@ export default function PlatformIcon({ platform, size = 20, light = false }: { p
         </Mono>
       );
     case "googleads":
-      return (
-        <Mono size={size} bg={PLATFORM_COLOR.googleads}>
-          <path d="M8 17.5 13.8 6.5h3.1L11 17.5zM10.8 17.5l1.5-2.8h5.1l1.5 2.8z" fill="#fff" />
-        </Mono>
-      );
+      return <SiGoogleads size={size} color={light ? "#8AB4F8" : PLATFORM_COLOR.googleads} />;
     case "matomo":
       return <SiMatomo size={size} color={light ? "#6B8BE0" : PLATFORM_COLOR.matomo} />;
     case "simpleanalytics":

@@ -56,3 +56,6 @@ Dock header history button → dialog table: rows = events chronologically, colu
 - Heap v5 snippet: heap.track(flat props), identify + addUserProperties. Product analytics group.
 - Event dock "Session replays" panel (polls every 4s while open): PostHog get_session_replay_url, Mixpanel get_session_replay_url / $mp_replay_id, Amplitude replay id, Clarity metadata → clarity.microsoft.com/player URL, Fullstory getSessionAsync url, Matomo visitor id. Expanded event shows "Recorded in replay" + link for that platform.
 - Demo presets (lib/presets.ts): Shopify DTC, Product-led growth, Enterprise retail, Privacy-first EU, Southeast Asia growth — fill draft (platforms, placeholder IDs, replay+sample, params, user props, consent); user still clicks Activate.
+
+## Google Tag Gateway
+- Optional for GA4, Google Ads, and GTM. The configured HTTPS base URL is used for first-party `gtag/js` and `gtm.js` loaders. CDN/load-balancer proxying must be configured separately; this app does not set it up, and some measurement requests can still go directly to Google.

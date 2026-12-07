@@ -11,12 +11,12 @@ const w = window as unknown as Record<string, any>;
 
 /** Platforms grouped by what they do — drives the Config page sections and the global ordering. */
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
-  { id: "web", title: "Web analytics", blurb: "Traffic, acquisition and ecommerce reporting.", platforms: ["ga4", "adobe", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit"] },
-  { id: "tagcdp", title: "Tag management, CDP & data pipelines", blurb: "Route one event stream to many tools.", platforms: ["gtm", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
-  { id: "product", title: "Product analytics", blurb: "Funnels, retention and user-level behaviour.", platforms: ["mixpanel", "amplitude", "posthog", "heap"] },
-  { id: "replay", title: "Session replay & heatmaps", blurb: "Watch real sessions, clicks and scrolls.", platforms: ["clarity", "fullstory"] },
-  { id: "engagement", title: "Customer engagement", blurb: "Messaging, push and lifecycle campaigns.", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap"] },
-  { id: "ads", title: "Ad pixels & conversion tags", blurb: "Attribution and audiences for paid media.", platforms: ["googleads", "fbpixel", "tiktok", "linkedin", "openai", "triplewhale"] },
+  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit"] },
+  { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
+  { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap"] },
+  { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory"] },
+  { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap"] },
+  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "fbpixel", "tiktok", "linkedin", "openai", "triplewhale"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 
@@ -152,6 +152,20 @@ export const PLATFORM_META: Record<
 export const kvToObject = (kvs: KeyValue[]): Params =>
   Object.fromEntries(kvs.filter((kv) => kv.key.trim()).map((kv) => [kv.key.trim(), kv.value]));
 
+/** Build the first-party Google tag loader URL for a configured gateway base path. */
+export function googleTagScriptUrl(gatewayBase: string, script: "gtm.js" | "gtag/js", id: string): string {
+  const url = new URL(gatewayBase);
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash) {
+    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters");
+  }
+  const basePath = url.pathname.replace(/\/(?:gtm\.js|gtag\/js)\/?$/, "").replace(/\/+$/, "");
+  url.pathname = `${basePath}/${script}`;
+  url.search = "";
+  url.hash = "";
+  url.searchParams.set("id", id);
+  return url.toString();
+}
+
 // ---------- official loader snippets (also shown on the Config page) ----------
 const MIXPANEL_SNIPPET = `(function(f,b){if(!b.__SV){var e,g,i,h;window.mixpanel=b;b._i=[];b.init=function(e,f,c){function g(a,d){var b=d.split(".");2==b.length&&(a=a[b[0]],d=b[1]);a[d]=function(){a.push([d].concat(Array.prototype.slice.call(arguments,0)))}}var a=b;"undefined"!==typeof c?a=b[c]=[]:c="mixpanel";a.people=a.people||[];a.toString=function(a){var d="mixpanel";"mixpanel"!==c&&(d+="."+c);a||(d+=" (stub)");return d};a.people.toString=function(){return a.toString(1)+".people (stub)"};i="disable time_event track track_pageview track_links track_forms track_with_groups add_group set_group remove_group register register_once alias unregister identify name_tag set_config reset opt_in_tracking opt_out_tracking has_opted_in_tracking has_opted_out_tracking clear_opt_in_out_tracking start_batch_senders people.set people.set_once people.unset people.increment people.append people.union people.track_charge people.clear_charges people.delete_user people.remove".split(" ");for(h=0;h<i.length;h++)g(a,i[h]);b._i.push([e,f,c])};b.__SV=1.2;e=f.createElement("script");e.type="text/javascript";e.async=!0;e.src="https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js";g=f.getElementsByTagName("script")[0];g.parentNode.insertBefore(e,g)}})(document,window.mixpanel||[]);`;
 
@@ -221,21 +235,18 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   const uid = user.user_id as string | undefined;
   switch (s.platform) {
     case "ga4":
-      return `<script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}'${uid ? `, { user_id: '${uid}' }` : ""});${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}\n</script>`;
+      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}'${uid ? `, { user_id: '${uid}' }` : ""});${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}\n</script>`;
     case "googleads": {
       const label = s.extra || "PURCHASE_CONVERSION_LABEL";
-      return `<script async src="https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)});\n  function reportGoogleAdsPurchase(value, currency, transactionId) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}, value, currency, transaction_id: transactionId });\n  }\n  // Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
+      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)});\n  function reportGoogleAdsPurchase(value, currency, transactionId) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}, value, currency, transaction_id: transactionId });\n  }\n  // Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
     }
     case "gtm": {
       let loader = "https://www.googletagmanager.com/gtm.js";
       if (gatewayUrl) {
         try {
-          const url = new URL(gatewayUrl);
-          if (url.protocol !== "https:") throw new Error("HTTPS required");
-          url.searchParams.set("id", id);
-          loader = url.toString();
+          loader = googleTagScriptUrl(gatewayUrl, "gtm.js", id);
         } catch {
-          return "// Enter a valid HTTPS Google Tag Gateway URL to generate the GTM snippet.";
+          return "// Enter a valid HTTPS Google Tag Gateway base URL to generate the GTM snippet.";
         }
       }
       return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}`;
@@ -417,7 +428,10 @@ function startGtag(id: string) {
   }
   if (!gtagScriptLoaded) {
     gtagScriptLoaded = true;
-    injectScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`);
+    const src = googleTagGatewayUrl
+      ? googleTagScriptUrl(googleTagGatewayUrl, "gtag/js", id)
+      : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`;
+    injectScript(src);
   }
 }
 
@@ -441,13 +455,9 @@ function load(s: PlatformSetting) {
       case "gtm":
         ensureGtag();
         w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
-        if (googleTagGatewayUrl) {
-          const url = new URL(googleTagGatewayUrl);
-          url.searchParams.set("id", id);
-          injectScript(url.toString());
-        } else {
-          injectScript(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`);
-        }
+        injectScript(googleTagGatewayUrl
+          ? googleTagScriptUrl(googleTagGatewayUrl, "gtm.js", id)
+          : `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`);
         break;
       case "mixpanel":
         injectInline(MIXPANEL_SNIPPET);
