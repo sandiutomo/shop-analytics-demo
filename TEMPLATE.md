@@ -46,8 +46,8 @@ filename and `quality` is JPEG-only; `page.goto` needs an absolute
   `recharts` alias (`src/lib/recharts.tsx`) restores Tooltip's generic typing; the raw package is `recharts-upstream`.
 - **Backend** (`backend/requirements.txt`): `fastapi`, `uvicorn`, `motor`,
   `pymongo`, `pydantic` v2, `python-dotenv`, `httpx`, `requests`, `pandas`,
-  `numpy`, `openpyxl`, `reportlab`, `pypdf`, `emergentintegrations`, `boto3`,
-  `typer`, `pytest` + `pytest-asyncio`/`xdist`; auth and uploads are covered
+  `numpy`, `openpyxl`, `reportlab`, `pypdf`, `boto3`, `typer`, `pytest` +
+  `pytest-asyncio`/`xdist`; auth and uploads are covered
   too — `pyjwt`, `passlib`, `cryptography`, `email-validator`,
   `python-multipart`. System PDF/font tools (`poppler-utils`: `pdftoppm`,
   `pdftotext`, `pdfinfo`; `fonts-dejavu-core`; Pango/Cairo/GdkPixbuf for
