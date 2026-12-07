@@ -78,10 +78,10 @@
     "on_accent": "#FFFFFF"
   },
   "typography": {
-    "font_family_heading": "Outfit, system-ui, -apple-system, sans-serif",
-    "font_family_body": "Plus Jakarta Sans, system-ui, -apple-system, sans-serif",
-    "font_family_mono": "JetBrains Mono, monospace",
-    "import_statement": "@import \"@fontsource-variable/outfit\";\n@import \"@fontsource-variable/plus-jakarta-sans\";\n@import \"@fontsource-variable/jetbrains-mono\";",
+    "font_family_heading": "Noto Sans, system-ui, sans-serif",
+    "font_family_body": "Noto Sans, system-ui, sans-serif",
+    "font_family_mono": "Noto Sans, system-ui, sans-serif",
+    "import_statement": "@import \"@fontsource-variable/noto-sans\";",
     "scale_px": {
       "display": 56,
       "h1": 44,
@@ -389,12 +389,12 @@
   },
   "instructions_to_main_agent": [
     "Template is farm-ts (FastAPI backend + Vite/React 19 frontend). Ensure all code is strictly written in TypeScript (.tsx) in frontend/src/.",
-    "Install no extra fonts: use variable imports @fontsource-variable/outfit, @fontsource-variable/plus-jakarta-sans, and @fontsource-variable/jetbrains-mono inside frontend/src/index.css.",
+    "Use @fontsource-variable/noto-sans as the sole font family for headings, body text, and code in frontend/src/index.css.",
     "Set up a global AnalyticsContext / state machine that holds: { activePlatform: 'ga4' | 'gtm' | 'mixpanel' | 'amplitude', measurementId: string, events: Array<{ id: string, timestamp: string, eventName: string, payload: any, platform: string, rawSnippet: string }>, cart: { item: any, quantity: number } }.",
     "Implement real mock dispatch logic for each platform in a helper frontend/src/lib/analytics.ts: window.gtag dispatch for GA4, window.dataLayer.push for GTM, window.mixpanel.track for Mixpanel, and window.amplitude.track for Amplitude, alongside pushing to the internal reactive event log.",
     "The 5 pages must be implemented with dedicated routes in frontend/src/App.tsx: '/' (Config), '/shop' (Store catalog), '/product/:id' (Product detail), '/cart' (Cart & Checkout), '/thank-you' (Confirmation).",
     "On the Store catalog (/shop), fetch products from https://dummyjson.com/products?limit=8 with fallback mock items. Only product #1 is clickable and dispatches select_item; other product cards are visually styled as locked/showcase items with a clear tooltip and disabled pointer events.",
-    "The Floating/Docked Live Event Log component must be present on every page or anchored globally in the main layout, showing a collapsible bottom/side drawer with dark syntax highlighting (JetBrains Mono), payload inspector, formatted JSON view, event count badge, and copy-to-clipboard action.",
+    "The Floating/Docked Live Event Log component must be present on every page or anchored globally in the main layout, showing a collapsible bottom/side drawer with dark syntax highlighting (Noto Sans), payload inspector, formatted JSON view, event count badge, and copy-to-clipboard action.",
     "Follow Apple.com minimal design rules: crisp 1px borders (#E5E5EA), subtle translucent header (backdrop-blur-xl bg-white/80), generous whitespace (p-8 to p-12), high-contrast typography, and smooth transitions.",
     "Ensure all data-testid attributes specified in accessibility.data_testids are attached to interactive elements for automated verification."
   ]

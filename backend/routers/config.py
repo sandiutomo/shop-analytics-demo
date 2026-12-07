@@ -34,6 +34,8 @@ async def save_config(body: AnalyticsConfigIn):
         custom_params=clean(body.custom_params),
         user_properties=clean(body.user_properties),
         require_consent=body.require_consent,
+        google_tag_gateway_enabled=body.google_tag_gateway_enabled,
+        google_tag_gateway_url=body.google_tag_gateway_url if body.google_tag_gateway_enabled else None,
         configured=True,
         updated_at=now_utc(),
     )

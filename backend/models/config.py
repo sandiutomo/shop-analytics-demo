@@ -1,20 +1,23 @@
 from datetime import datetime, timezone
+import re
 from typing import List, Literal, Optional
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Platform = Literal[
     "ga4", "gtm", "mixpanel", "amplitude", "posthog", "umami", "fbpixel", "linkedin", "tiktok",
     "matomo", "simpleanalytics", "plausible", "rybbit", "adobe", "braze", "moengage",
     "segment", "clarity", "fullstory",
     "openai", "snowplow", "tealium", "treasuredata", "triplewhale", "elevar", "piwikpro", "heap",
+    "insider", "klaviyo", "clevertap", "googleads",
 ]
 
 
 class PlatformSetting(BaseModel):
     platform: Platform
     analytics_id: str = Field(min_length=1, max_length=200)  # Matomo/Rybbit site IDs can be "1"
-    extra: Optional[str] = Field(default=None, max_length=300)  # LinkedIn conversion id / PostHog host / Umami script URL
+    extra: Optional[str] = Field(default=None, max_length=300)  # Conversion label / API host / script URL
     session_replay: Optional[bool] = None  # only for platforms with session replay; None = platform default
     replay_sample: Optional[int] = Field(default=None, ge=0, le=100)  # % of sessions recorded; None = 100
 
@@ -29,6 +32,30 @@ class AnalyticsConfigIn(BaseModel):
     custom_params: List[KeyValue] = []
     user_properties: List[KeyValue] = []
     require_consent: bool = True
+    google_tag_gateway_enabled: bool = False
+    google_tag_gateway_url: Optional[str] = Field(default=None, max_length=500)
+
+    @model_validator(mode="after")
+    def validate_google_tag_gateway(self):
+        if self.google_tag_gateway_enabled:
+            if not any(platform.platform == "gtm" for platform in self.platforms):
+                raise ValueError("Google Tag Gateway requires Google Tag Manager")
+            if not self.google_tag_gateway_url:
+                raise ValueError("Google Tag Gateway URL is required when enabled")
+            url = urlsplit(self.google_tag_gateway_url)
+            if url.scheme != "https" or not url.hostname or url.username or url.password:
+                raise ValueError("Google Tag Gateway URL must be an absolute HTTPS URL")
+        return self
+
+    @model_validator(mode="after")
+    def validate_google_ads_conversion(self):
+        for platform in self.platforms:
+            if platform.platform == "googleads":
+                if not re.fullmatch(r"AW-[0-9]+", platform.analytics_id):
+                    raise ValueError("Google Ads conversion ID must use the AW-######## format")
+                if not platform.extra or not platform.extra.strip():
+                    raise ValueError("Google Ads purchase conversion label is required")
+        return self
 
 
 class AnalyticsConfig(BaseModel):
@@ -36,6 +63,8 @@ class AnalyticsConfig(BaseModel):
     custom_params: List[KeyValue] = []
     user_properties: List[KeyValue] = []
     require_consent: bool = True
+    google_tag_gateway_enabled: bool = False
+    google_tag_gateway_url: Optional[str] = None
     configured: bool = False
     updated_at: Optional[datetime] = None
 

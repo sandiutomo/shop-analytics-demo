@@ -124,7 +124,12 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     if (!config?.configured) return false;
     const user = kvToObject(config.user_properties);
     const identifyId = crypto.randomUUID();
-    const res = initAnalytics(config.platforms, user, { requireConsent: config.require_consent, consent: consentRef.current, identifyId });
+    const res = initAnalytics(config.platforms, user, {
+      requireConsent: config.require_consent,
+      consent: consentRef.current,
+      identifyId,
+      googleTagGatewayUrl: config.google_tag_gateway_enabled ? config.google_tag_gateway_url : null,
+    });
     if (!res.ok) {
       window.location.reload(); // a changed setup needs a fresh page
       return false;

@@ -15,14 +15,14 @@ export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platfo
   { id: "tagcdp", title: "Tag management, CDP & data pipelines", blurb: "Route one event stream to many tools.", platforms: ["gtm", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
   { id: "product", title: "Product analytics", blurb: "Funnels, retention and user-level behaviour.", platforms: ["mixpanel", "amplitude", "posthog", "heap"] },
   { id: "replay", title: "Session replay & heatmaps", blurb: "Watch real sessions, clicks and scrolls.", platforms: ["clarity", "fullstory"] },
-  { id: "engagement", title: "Customer engagement", blurb: "Messaging, push and lifecycle campaigns.", platforms: ["braze", "moengage"] },
-  { id: "ads", title: "Ad pixels & conversion tags", blurb: "Attribution and audiences for paid media.", platforms: ["fbpixel", "tiktok", "linkedin", "openai", "triplewhale"] },
+  { id: "engagement", title: "Customer engagement", blurb: "Messaging, push and lifecycle campaigns.", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap"] },
+  { id: "ads", title: "Ad pixels & conversion tags", blurb: "Attribution and audiences for paid media.", platforms: ["googleads", "fbpixel", "tiktok", "linkedin", "openai", "triplewhale"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 
 /** Platforms with a session-replay feature and their default (replay-first tools default on). */
 export const REPLAY_DEFAULT: Partial<Record<Platform, boolean>> = {
-  clarity: true, fullstory: true, mixpanel: false, amplitude: false, posthog: false, matomo: false,
+  clarity: true, fullstory: true, mixpanel: false, amplitude: false, posthog: false, matomo: false, heap: false,
 };
 export const REPLAY_HINT: Partial<Record<Platform, string>> = {
   clarity: "Replay is Clarity's core — an unsampled or off session calls clarity('stop'), which also stops its events.",
@@ -31,6 +31,7 @@ export const REPLAY_HINT: Partial<Record<Platform, string>> = {
   amplitude: "Native: Session Replay plugin with sampleRate = rate / 100.",
   posthog: "Sampled per session here → disable_session_recording when not picked.",
   matomo: "Sampled per session here; needs the Heatmap & Session Recording plugin.",
+  heap: "Heap's disableSessionReplay option turns replay off for sessions outside the selected sample.",
 };
 export const replayOn = (s: PlatformSetting) => s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false;
 export const replaySample = (s: PlatformSetting) => s.replay_sample ?? 100;
@@ -89,6 +90,8 @@ async function sessionFor(p: Platform): Promise<Omit<ReplaySession, "platform">>
       const url = await within<unknown>(Promise.resolve(w.FS?.("getSessionAsync", { format: "url" })).catch(() => null));
       return { id: str(typeof url === "string" ? url.split("/").pop() : null), url: str(url) };
     }
+    case "heap":
+      return { id: str(w.heap?.getSessionId?.()), url: null };
     case "matomo":
       return { id: str(w.Matomo?.getAsyncTracker?.()?.getVisitorId?.()), url: null };
     default:
@@ -139,6 +142,10 @@ export const PLATFORM_META: Record<
   elevar: { label: "Elevar", short: "Elevar", idLabel: "Elevar config ID", placeholder: "e.g. a1b2c3…", description: "ElevarDataLayer.push({ event: 'dl_add_to_cart', ecommerce })", extraLabel: "Elevar script URL (headless)", extraPlaceholder: "https://shopify-gtm-suite.getelevar.com/…" },
   piwikpro: { label: "Piwik PRO", short: "Piwik PRO", idLabel: "Site / App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-…", description: "ppms.js · _paq ecommerceAddToCart / ecommerceOrder / trackEvent", extraLabel: "Account URL", extraPlaceholder: "https://yourname.piwik.pro/" },
   heap: { label: "Heap", short: "Heap", idLabel: "Environment ID", placeholder: "e.g. 1234567890", description: "Heap v5 · heap.track(name, props) + addUserProperties" },
+  insider: { label: "Insider One", short: "Insider", idLabel: "Partner ID", placeholder: "e.g. 1234567", description: "Insider Web SDK · custom_event queue", extraLabel: "Partner name (required)", extraPlaceholder: "your-partner-name" },
+  klaviyo: { label: "Klaviyo", short: "Klaviyo", idLabel: "Public API key", placeholder: "e.g. AbC123", description: "Onsite JavaScript API · klaviyo.track(event, properties)" },
+  clevertap: { label: "CleverTap", short: "CleverTap", idLabel: "Account ID", placeholder: "e.g. ABC-123", description: "Web SDK · clevertap.event.push(event, properties)", extraLabel: "Region (optional)", extraPlaceholder: "e.g. in1" },
+  googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "Google tag · sends Purchase conversions only", extraLabel: "Purchase conversion label (required)", extraPlaceholder: "e.g. AbCDefGhIjK" },
   linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "e.g. 1234567", description: "Insight Tag page tracking · lintrk conversion on purchase", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "e.g. 9876543" },
 };
 
@@ -201,12 +208,12 @@ export const fbUser = (user: Params) => mapKeys(user, FB_KEYS, true);
 export const ttUser = (user: Params) => mapKeys(user, TT_KEYS);
 
 /** Human-readable install code for the Config page preview. */
-export function installCode(s: PlatformSetting, user: Params, consentMode = false): string {
-  const base = installCodeBase(s, user, consentMode);
+export function installCode(s: PlatformSetting, user: Params, consentMode = false, gatewayUrl: string | null = null): string {
+  const base = installCodeBase(s, user, consentMode, gatewayUrl);
   return REPLAY_DEFAULT[s.platform] === undefined ? base : `${base}\n<!-- session replay: ${replayOn(s) ? `ON · ${replaySample(s)}% of sessions` : "OFF"} — ${REPLAY_HINT[s.platform]} -->`;
 }
 
-function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean): string {
+function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean, gatewayUrl: string | null): string {
   const cm = consentMode
     ? `\n  gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 });`
     : "";
@@ -215,8 +222,24 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean)
   switch (s.platform) {
     case "ga4":
       return `<script async src="https://www.googletagmanager.com/gtag/js?id=${id}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}'${uid ? `, { user_id: '${uid}' }` : ""});${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}\n</script>`;
-    case "gtm":
-      return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src='https://www.googletagmanager.com/gtm.js?id='+i;\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}`;
+    case "googleads": {
+      const label = s.extra || "PURCHASE_CONVERSION_LABEL";
+      return `<script async src="https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)});\n  function reportGoogleAdsPurchase(value, currency, transactionId) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}, value, currency, transaction_id: transactionId });\n  }\n  // Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
+    }
+    case "gtm": {
+      let loader = "https://www.googletagmanager.com/gtm.js";
+      if (gatewayUrl) {
+        try {
+          const url = new URL(gatewayUrl);
+          if (url.protocol !== "https:") throw new Error("HTTPS required");
+          url.searchParams.set("id", id);
+          loader = url.toString();
+        } catch {
+          return "// Enter a valid HTTPS Google Tag Gateway URL to generate the GTM snippet.";
+        }
+      }
+      return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}`;
+    }
     case "mixpanel":
       return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { track_pageview: false });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) ? `\n  mixpanel.people.set(${JSON.stringify(user)});` : ""}\n</script>`;
     case "amplitude":
@@ -267,8 +290,30 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean)
       const base = s.extra || PIWIK_URL;
       return `<script>\n  var _paq = window._paq = window._paq || [];${uid ? `\n  _paq.push(['setUserId', '${uid}']);` : ""}\n  _paq.push(['trackPageView'], ['enableLinkTracking']);\n  _paq.push(['setTrackerUrl', '${base}ppms.php'], ['setSiteId', '${id}']);\n</script>\n<script async src="${base}ppms.js"></script>`;
     }
-    case "heap":
-      return `<script>/* Heap v5 snippet */</script>\n<script>\n  heap.load('${id}');${uid ? `\n  heap.identify('${uid}');` : ""}${hasKeys(user) ? `\n  heap.addUserProperties(${JSON.stringify(user)});` : ""}\n</script>`;
+    case "heap": {
+      const rate = replaySample(s);
+      const sampling = replayOn(s)
+        ? `var heapReplayRate = ${rate};\n  var heapReplayKey = 'aura.replay.heap';\n  var heapReplayChoice = sessionStorage.getItem(heapReplayKey);\n  if (!heapReplayChoice || !heapReplayChoice.startsWith(heapReplayRate + ':')) {\n    heapReplayChoice = heapReplayRate + ':' + (Math.random() * 100 < heapReplayRate ? '1' : '0');\n    sessionStorage.setItem(heapReplayKey, heapReplayChoice);\n  }\n  heap.load('${id}', { disableSessionReplay: heapReplayChoice.endsWith(':0') });`
+        : `heap.load('${id}', { disableSessionReplay: true });`;
+      return `<script>/* Heap v5 snippet */</script>\n<script>\n  ${sampling}${uid ? `\n  heap.identify('${uid}');` : ""}${hasKeys(user) ? `\n  heap.addUserProperties(${JSON.stringify(user)});` : ""}\n</script>`;
+    }
+    case "insider": {
+      const partner = s.extra || "your-partner-name";
+      const userData = Object.fromEntries(Object.entries(user).filter(([k]) => !["email", "phone", "user_id"].includes(k)));
+      const insiderUser = {
+        ...(user.user_id ? { uuid: user.user_id } : {}),
+        ...(user.email ? { email: user.email } : {}),
+        ...((user.phone || user.phone_number) ? { phone_number: user.phone ?? user.phone_number } : {}),
+        ...(hasKeys(userData) ? { custom: userData } : {}),
+      };
+      return `<script>window.InsiderQueue = window.InsiderQueue || [];</script>\n<script async src="https://${partner}.api.useinsider.com/ins.js?id=${encodeURIComponent(id)}"></script>\n<script>${hasKeys(insiderUser) ? `\n  InsiderQueue.push({ type: 'user', value: ${JSON.stringify(insiderUser)} });` : ""}\n  InsiderQueue.push({ type: 'other_page_view', value: {} });\n  InsiderQueue.push({ type: 'init' });\n</script>\n<!-- Define custom events in Insider One before sending them. -->`;
+    }
+    case "klaviyo":
+      return `<script>window.klaviyo = window.klaviyo || [];\n  window.addEventListener('load', function() {\n    ${user.email || user.phone || user.phone_number ? `klaviyo.identify(${JSON.stringify({ ...user, ...((user.phone || user.phone_number) ? { phone_number: user.phone ?? user.phone_number } : {}) })});` : "// Identify requires an email or phone_number."}\n    klaviyo.track('Viewed Product', { source: 'aura-demo' });\n  });\n</script>\n<script async src="https://static.klaviyo.com/onsite/js/${encodeURIComponent(id)}/klaviyo.js"></script>`;
+    case "clevertap": {
+      const profile = Object.fromEntries(Object.entries(user).map(([k, v]) => [k === "user_id" ? "Identity" : k === "email" ? "Email" : k === "phone" || k === "phone_number" ? "Phone" : k, v]));
+      return `<script>\n  window.clevertap = { event: [], profile: [], account: [], onUserLogin: [], notifications: [], privacy: [] };\n  clevertap.account.push({ id: '${id}'${s.extra ? `, region: '${s.extra}'` : ""} });\n  (function(){ var s=document.createElement('script'); s.async=true; s.src='https://d2r1yp2w7bby2u.cloudfront.net/js/a.js'; var e=document.getElementsByTagName('script')[0]; e.parentNode.insertBefore(s,e); })();\n  ${hasKeys(profile) ? `clevertap.${user.user_id ? "onUserLogin" : "profile"}.push({ Site: ${JSON.stringify(profile)} });` : ""}\n  clevertap.event.push('Viewed Product', { source: 'aura-demo' });\n</script>`;
+    }
     case "linkedin":
       return `<script>\n  _linkedin_partner_id = "${id}";\n  window._linkedin_data_partner_ids = window._linkedin_data_partner_ids || [];\n  window._linkedin_data_partner_ids.push(_linkedin_partner_id);\n</script>\n<script>/* Insight Tag loader → insight.min.js */</script>${s.extra ? `\n<!-- purchase → lintrk('track', { conversion_id: ${s.extra} }) -->` : ""}`;
   }
@@ -285,6 +330,7 @@ export const CATEGORY: Record<Platform, Category> = {
   snowplow: "analytics", tealium: "analytics", treasuredata: "analytics", elevar: "analytics",
   openai: "marketing", triplewhale: "marketing",
   piwikpro: "analytics", heap: "analytics",
+  insider: "marketing", klaviyo: "marketing", clevertap: "marketing", googleads: "google",
 };
 
 type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released">>;
@@ -305,7 +351,10 @@ let settings: PlatformSetting[] = [];
 let userProps: Params = {};
 let requireConsent = false;
 let consent: Consent | null = null;
+let googleTagGatewayUrl: string | null = null;
 let googleConsentSet = false;
+let gtagStarted = false;
+let gtagScriptLoaded = false;
 const loaded: Partial<Record<Platform, boolean>> = {};
 const ready: Partial<Record<Platform, boolean>> = {};
 const queues: Partial<Record<Platform, Array<() => void>>> = {};
@@ -360,6 +409,18 @@ function ensureGtag() {
   }
 }
 
+function startGtag(id: string) {
+  ensureGtag();
+  if (!gtagStarted) {
+    gtagStarted = true;
+    w.gtag("js", new Date());
+  }
+  if (!gtagScriptLoaded) {
+    gtagScriptLoaded = true;
+    injectScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`);
+  }
+}
+
 /** Load one vendor SDK (no events, no profile calls except where the vendor requires them at init). */
 function load(s: PlatformSetting) {
   if (loaded[s.platform]) return;
@@ -369,16 +430,24 @@ function load(s: PlatformSetting) {
   try {
     switch (s.platform) {
       case "ga4":
-        ensureGtag();
-        w.gtag("js", new Date());
+        startGtag(id);
         if (hasKeys(userProps)) w.gtag("set", "user_properties", userProps);
         w.gtag("config", id, { debug_mode: true, ...(uid ? { user_id: uid } : {}) });
-        injectScript(`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`);
+        break;
+      case "googleads":
+        startGtag(id);
+        w.gtag("config", id);
         break;
       case "gtm":
         ensureGtag();
         w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
-        injectScript(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`);
+        if (googleTagGatewayUrl) {
+          const url = new URL(googleTagGatewayUrl);
+          url.searchParams.set("id", id);
+          injectScript(url.toString());
+        } else {
+          injectScript(`https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`);
+        }
         break;
       case "mixpanel":
         injectInline(MIXPANEL_SNIPPET);
@@ -516,7 +585,31 @@ function load(s: PlatformSetting) {
       }
       case "heap":
         injectInline(HEAP_SNIPPET);
-        w.heap.load(id);
+        w.heap.load(id, { disableSessionReplay: !sampled(s) });
+        break;
+      case "insider": {
+        w.InsiderQueue = w.InsiderQueue || [];
+        injectScript(`https://${s.extra || "your-partner-name"}.api.useinsider.com/ins.js?id=${encodeURIComponent(id)}`, {}, () => markReady("insider"));
+        const user = Object.fromEntries(Object.entries(userProps).filter(([k]) => !["email", "phone", "user_id"].includes(k)));
+        const insiderUser = {
+          ...(userProps.user_id ? { uuid: userProps.user_id } : {}),
+          ...(userProps.email ? { email: userProps.email } : {}),
+          ...((userProps.phone || userProps.phone_number) ? { phone_number: userProps.phone ?? userProps.phone_number } : {}),
+          ...(hasKeys(user) ? { custom: user } : {}),
+        };
+        if (hasKeys(insiderUser)) w.InsiderQueue.push({ type: "user", value: insiderUser });
+        w.InsiderQueue.push({ type: "other_page_view", value: {} });
+        w.InsiderQueue.push({ type: "init" });
+        break;
+      }
+      case "klaviyo":
+        w.klaviyo = w.klaviyo || [];
+        injectScript(`https://static.klaviyo.com/onsite/js/${encodeURIComponent(id)}/klaviyo.js`, {}, () => markReady("klaviyo"));
+        break;
+      case "clevertap":
+        w.clevertap = { event: [], profile: [], account: [], onUserLogin: [], notifications: [], privacy: [] };
+        w.clevertap.account.push({ id, ...(s.extra ? { region: s.extra } : {}) });
+        injectScript("https://d2r1yp2w7bby2u.cloudfront.net/js/a.js", {}, () => markReady("clevertap"));
         break;
       case "linkedin":
         w._linkedin_partner_id = id;
@@ -536,6 +629,8 @@ function identifyFor(s: PlatformSetting): Built | null {
   if (!hasKeys(user)) return null;
   const uid = user.user_id as string | undefined;
   switch (s.platform) {
+    case "googleads":
+      return null;
     case "ga4":
       return {
         code: `gtag('set', 'user_properties', ${j(user)});${uid ? `\ngtag('config', '${s.analytics_id}', { user_id: '${uid}' });` : ""}`,
@@ -615,6 +710,30 @@ function identifyFor(s: PlatformSetting): Built | null {
         },
         tests: [],
       };
+    case "insider":
+      return null;
+    case "klaviyo": {
+      const email = user.email;
+      const phone = user.phone_number ?? user.phone;
+      if (!email && !phone) return null;
+      const profile = { ...user, ...(phone ? { phone_number: phone } : {}) };
+      return {
+        code: call("klaviyo.identify", profile),
+        run: () => whenReady("klaviyo", () => w.klaviyo?.identify(profile)),
+        tests: [/client\/profiles|identify/i],
+        note: "Klaviyo identify requires an email or phone number.",
+      };
+    }
+    case "clevertap": {
+      const profile = Object.fromEntries(Object.entries(user).map(([k, v]) => [k === "user_id" ? "Identity" : k === "email" ? "Email" : k === "phone" || k === "phone_number" ? "Phone" : k, v]));
+      const queue = user.user_id ? "onUserLogin" : "profile";
+      return {
+        code: `clevertap.${queue}.push({ Site: ${JSON.stringify(profile)} });`,
+        run: () => whenReady("clevertap", () => w.clevertap?.[queue]?.push({ Site: profile })),
+        tests: [],
+        note: "CleverTap queues the profile update until the SDK is ready.",
+      };
+    }
     case "linkedin":
       return { code: "// LinkedIn Insight Tag has no user-properties API.", run: () => undefined, tests: null };
     case "openai":
@@ -738,6 +857,27 @@ function splitItems(params: Params) {
 
 function build(s: PlatformSetting, name: string, params: Params): Built {
   switch (s.platform) {
+    case "googleads": {
+      if (name !== "purchase") {
+        return {
+          code: `// Google Ads is configured for Purchase conversions only; '${name}' is not sent as a conversion.`,
+          run: () => undefined,
+          tests: null,
+        };
+      }
+      const { rest } = splitItems(params);
+      const conversion = {
+        send_to: `${s.analytics_id}/${s.extra}`,
+        ...(rest.value !== undefined ? { value: Number(rest.value) } : {}),
+        ...(rest.currency ? { currency: rest.currency } : {}),
+        ...(rest.transaction_id ? { transaction_id: rest.transaction_id } : {}),
+      };
+      return {
+        code: call("gtag", "event", "conversion", conversion),
+        run: () => w.gtag?.("event", "conversion", conversion),
+        tests: [param("label", s.extra ?? "")],
+      };
+    }
     case "ga4":
       return { code: call("gtag", "event", name, params), run: () => w.gtag?.("event", name, params), tests: [param("en", name), param("tid", s.analytics_id)] };
     case "gtm": {
@@ -939,6 +1079,32 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
       const props = Object.fromEntries(Object.entries({ ...rest, item_ids: items.map((i) => i.item_id).join(","), item_names: items.map((i) => i.item_name).join(", ") }).filter(([, v]) => v !== undefined && typeof v !== "object"));
       return { code: call("heap.track", name, props), run: () => w.heap?.track(name, props), tests: [], note: "Heap event properties must be flat — items are reduced to item_ids / item_names." };
     }
+    case "insider":
+      return {
+        code: call("InsiderQueue.push", { type: "custom_event", value: { event_name: name, event_parameters: params } }),
+        run: () => whenReady("insider", () => w.InsiderQueue?.push({ type: "custom_event", value: { event_name: name, event_parameters: params } })),
+        tests: [word(name)],
+        note: "Define this custom event and its parameters in Insider One before sending.",
+      };
+    case "klaviyo": {
+      const { items, rest } = splitItems(params);
+      const SPEC: Record<string, string> = {
+        view_item: "Viewed Product", add_to_cart: "Added to Cart", begin_checkout: "Started Checkout", purchase: "Placed Order",
+      };
+      const event = SPEC[name] ?? pascal(name);
+      const properties = { ...rest, ...(items.length ? { Items: items } : {}) };
+      return {
+        code: call("klaviyo.track", event, properties),
+        run: () => whenReady("klaviyo", () => w.klaviyo?.track(event, properties)),
+        tests: [word(event)],
+      };
+    }
+    case "clevertap":
+      return {
+        code: call("clevertap.event.push", name, params),
+        run: () => whenReady("clevertap", () => w.clevertap?.event?.push(name, params)),
+        tests: [word(name)],
+      };
     case "moengage":
       return { code: call("Moengage.track_event", name, params), run: () => whenReady("moengage", () => w.Moengage?.track_event(name, params)), tests: [] };
     case "linkedin":
@@ -955,6 +1121,10 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
 }
 
 function googleNote(p: Platform) {
+  if (p === "googleads") {
+    if (!requireConsent || consent?.marketing) return undefined;
+    return "Consent mode: ad_storage denied — Google Ads sends cookieless conversion pings only.";
+  }
   if (!requireConsent || CATEGORY[p] !== "google" || consent?.analytics) return undefined;
   return "Consent mode: analytics_storage denied — GA sends cookieless pings only.";
 }
@@ -995,15 +1165,16 @@ function identifyAll(eventId: string, targets: PlatformSetting[]): Dispatch[] {
 export function initAnalytics(
   platforms: PlatformSetting[],
   user: Params,
-  opts: { requireConsent: boolean; consent: Consent | null; identifyId: string },
+  opts: { requireConsent: boolean; consent: Consent | null; identifyId: string; googleTagGatewayUrl: string | null },
 ): { ok: boolean; identify: Dispatch[] } {
-  const key = JSON.stringify({ platforms, user, rc: opts.requireConsent });
+  const key = JSON.stringify({ platforms, user, rc: opts.requireConsent, gateway: opts.googleTagGatewayUrl });
   if (activeKey) return { ok: activeKey === key, identify: [] };
   activeKey = key;
   settings = platforms;
   userProps = user;
   requireConsent = opts.requireConsent;
   consent = opts.consent;
+  googleTagGatewayUrl = opts.googleTagGatewayUrl;
   installNetMon();
   const toLoad = platforms.filter((s) => allowed(s.platform) === true);
   toLoad.forEach(load);

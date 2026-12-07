@@ -102,6 +102,16 @@ FastAPI, async throughout. `python` is the app venv interpreter
   yourself as a TS interface mirroring the endpoint's Pydantic model, and keeping
   the two in sync is a manual discipline. When you change a Pydantic model,
   change its TS interface in the same edit.
+- The GTM configuration includes an optional Google Tag Gateway switch. When
+  enabled, provide the HTTPS first-party GTM script URL configured with your CDN
+  or hosting provider; the browser loader and generated install snippet use it.
+- The analytics setup includes Insider One, Klaviyo, and CleverTap browser SDKs.
+  Clicking an active demo preset again clears its selections and restores the
+  form defaults.
+- Heap replay can be enabled and sampled separately from Heap analytics events.
+  Google Ads tracks completed purchases only and requires an `AW-` conversion
+  ID plus the purchase conversion label from Google Ads.
+- The frontend uses Noto Sans for headings, body copy, and code.
 - `src/pages/Home.tsx` is a minimal example of the wiring: TanStack Query's `useQuery`
   with `apiGet<StatusCheck[]>("/status")` as the `queryFn`. It is a **non-blocking
   connectivity probe**, not a proof of the round trip — the result is deliberately

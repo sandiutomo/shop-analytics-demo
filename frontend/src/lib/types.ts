@@ -27,7 +27,11 @@ export type Platform =
   | "triplewhale"
   | "elevar"
   | "piwikpro"
-  | "heap";
+  | "heap"
+  | "insider"
+  | "klaviyo"
+  | "clevertap"
+  | "googleads";
 
 // backend/models/config.py → PlatformSetting
 export interface PlatformSetting {
@@ -50,6 +54,8 @@ export interface AnalyticsConfig {
   custom_params: KeyValue[];
   user_properties: KeyValue[];
   require_consent: boolean;
+  google_tag_gateway_enabled: boolean;
+  google_tag_gateway_url: string | null;
   configured: boolean;
   updated_at: string | null;
 }
@@ -60,6 +66,8 @@ export interface AnalyticsConfigIn {
   custom_params: KeyValue[];
   user_properties: KeyValue[];
   require_consent: boolean;
+  google_tag_gateway_enabled: boolean;
+  google_tag_gateway_url: string | null;
 }
 
 export interface Consent {

@@ -48,6 +48,10 @@ const PATTERNS: Record<Platform, RegExp> = {
   piwikpro: /\/ppms\.php/,
   heap: /heap-api\.com\/api\/|heapanalytics\.com\/(h|api)/,
   elevar: /getelevar\.com\/.*(event|collect)/,
+  insider: /\.api\.useinsider\.com\//,
+  klaviyo: /klaviyo\.com\/(client\/(events|profiles)|onsite\/js)/,
+  clevertap: /clevertap|cloudfront\.net\/js\/a\.js|\/1\/upload/,
+  googleads: /googleadservices\.com\/pagead\/conversion|google\.com\/pagead\/(1p-)?conversion/i,
 };
 
 // ---------- Ad Blocker Simulator ----------

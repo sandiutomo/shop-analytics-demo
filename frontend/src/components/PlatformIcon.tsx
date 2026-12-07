@@ -82,6 +82,10 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   elevar: "#FF6B3D",
   piwikpro: "#0E55B8",
   heap: "#5F2EEA",
+  insider: "#E91E63",
+  klaviyo: "#222222",
+  clevertap: "#2355D8",
+  googleads: "#4285F4",
 };
 
 export default function PlatformIcon({ platform, size = 20, light = false }: { platform: Platform; size?: number; light?: boolean }) {
@@ -116,6 +120,30 @@ export default function PlatformIcon({ platform, size = 20, light = false }: { p
       return (
         <Mono size={size} bg={PLATFORM_COLOR.heap}>
           <path d="M8 6v12M16 6v12M8 12h8" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" />
+        </Mono>
+      );
+    case "insider":
+      return (
+        <Mono size={size} bg={PLATFORM_COLOR.insider}>
+          <path d="M7 7h10v10H7zM10 10h4v4h-4z" fill="#fff" />
+        </Mono>
+      );
+    case "klaviyo":
+      return (
+        <Mono size={size} bg={PLATFORM_COLOR.klaviyo}>
+          <path d="M8 6v12l9-6z" fill="#fff" />
+        </Mono>
+      );
+    case "clevertap":
+      return (
+        <Mono size={size} bg={PLATFORM_COLOR.clevertap}>
+          <path d="M16.5 8a5.5 5.5 0 1 0 0 8" stroke="#fff" strokeWidth="2.2" fill="none" strokeLinecap="round" />
+        </Mono>
+      );
+    case "googleads":
+      return (
+        <Mono size={size} bg={PLATFORM_COLOR.googleads}>
+          <path d="M8 17.5 13.8 6.5h3.1L11 17.5zM10.8 17.5l1.5-2.8h5.1l1.5 2.8z" fill="#fff" />
         </Mono>
       );
     case "matomo":
