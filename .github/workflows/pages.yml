@@ -43,6 +43,8 @@ jobs:
         run: yarn build
       - name: Configure Pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Add SPA route fallback
         run: cp frontend/dist/index.html frontend/dist/404.html
       - name: Upload Pages artifact
