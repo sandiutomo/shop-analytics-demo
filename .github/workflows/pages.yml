@@ -18,8 +18,15 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Download source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl --fail --location --silent --show-error \
+            --header "Authorization: Bearer $GH_TOKEN" \
+            --header "Accept: application/vnd.github+json" \
+            "${{ github.api_url }}/repos/${{ github.repository }}/tarball/${{ github.sha }}" \
+            | tar -xz --strip-components=1
       - name: Set up Node
         uses: actions/setup-node@v4
         with:
