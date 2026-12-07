@@ -1,0 +1,265 @@
+import { useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { Link, useNavigate } from "react-router-dom";
+import { useMutation } from "@tanstack/react-query";
+import { Check, CreditCard, Landmark, Minus, Plus, Smartphone } from "lucide-react";
+import { toast } from "sonner";
+import { apiPost } from "@/lib/api";
+import { CURRENCY } from "@/lib/products";
+import { cartValue, toItem, useShop } from "@/context/ShopContext";
+import { idr, useTrackOnce } from "@/hooks/useTrackOnce";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { Order, OrderCreate, ShippingInfo, ShippingTier } from "@/lib/types";
+
+const TIERS: { id: ShippingTier; label: string; eta: string; cost: number }[] = [
+  { id: "Standard", label: "Standard", eta: "3–5 business days", cost: 0 },
+  { id: "Express", label: "Express", eta: "Next business day", cost: 150000 },
+];
+const PAYMENTS = [
+  { id: "credit_card", label: "Credit Card", icon: CreditCard },
+  { id: "apple_pay", label: "Apple Pay", icon: Smartphone },
+  { id: "bank_transfer", label: "Bank Transfer", icon: Landmark },
+] as const;
+type PaymentId = (typeof PAYMENTS)[number]["id"];
+
+function Section({ n, title, done, active, children }: { n: number; title: string; done: boolean; active: boolean; children: ReactNode }) {
+  return (
+    <section className={`rounded-2xl border bg-white p-6 transition-[border-color,opacity] duration-200 ${active ? "border-[#0071E3]/40" : "border-[#E5E5EA]"} ${!active && !done ? "opacity-60" : ""}`}>
+      <h2 className="flex items-center gap-3 text-xl font-semibold">
+        <span className={`flex size-7 items-center justify-center rounded-full text-sm ${done ? "bg-[#1E7E34] text-white" : "bg-[#1D1D1F] text-white"}`}>
+          {done ? <Check className="size-4" /> : n}
+        </span>
+        {title}
+      </h2>
+      <div className="mt-5">{children}</div>
+    </section>
+  );
+}
+
+function Field({ id, label, value, onChange, testid, type = "text", placeholder }: { id: string; label: string; value: string; onChange: (v: string) => void; testid: string; type?: string; placeholder?: string }) {
+  return (
+    <div>
+      <Label htmlFor={id} className="text-xs text-[#6E6E73]">{label}</Label>
+      <Input id={id} type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="mt-1.5 h-11 bg-white" data-testid={testid} />
+    </div>
+  );
+}
+
+export default function Cart() {
+  const { cart, setCartLine, clearCart, track } = useShop();
+  const navigate = useNavigate();
+  const subtotal = cartValue(cart);
+  const items = cart.map((l) => toItem(l.product, l.quantity));
+
+  const [shipping, setShipping] = useState<ShippingInfo>({
+    full_name: "Budi Santoso",
+    email: "budi@example.com",
+    address: "Jl. Jend. Sudirman Kav. 52-53",
+    city: "Jakarta Selatan",
+    postal_code: "12190",
+    country: "Indonesia",
+    shipping_tier: "Standard",
+  });
+  const [payment, setPayment] = useState<PaymentId>("credit_card");
+  const [card, setCard] = useState({ number: "4242 4242 4242 4242", expiry: "12/29", cvc: "123" });
+  const [shippingDone, setShippingDone] = useState(false);
+  const [paymentDone, setPaymentDone] = useState(false);
+
+  const shipCost = TIERS.find((t) => t.id === shipping.shipping_tier)!.cost;
+  const tax = Math.round(subtotal * 0.11);
+  const total = subtotal + shipCost + tax;
+
+  const checkoutParams = useMemo(
+    () => (cart.length ? { currency: CURRENCY, value: subtotal, coupon: "", items } : null),
+    // fire once on mount with the cart as it was
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [],
+  );
+  useTrackOnce("begin_checkout", checkoutParams);
+
+  const setS = (k: keyof ShippingInfo) => (v: string) => {
+    setShipping((s) => ({ ...s, [k]: v }));
+    setShippingDone(false);
+  };
+
+  const submitShipping = () => {
+    const missing = (Object.keys(shipping) as (keyof ShippingInfo)[]).filter((k) => !String(shipping[k]).trim());
+    if (missing.length) return toast.error("Please complete all shipping fields");
+    if (!/^\S+@\S+\.\S+$/.test(shipping.email)) return toast.error("Please enter a valid email");
+    track("add_shipping_info", { currency: CURRENCY, value: subtotal, shipping_tier: shipping.shipping_tier, items });
+    setShippingDone(true);
+  };
+
+  const submitPayment = () => {
+    if (payment === "credit_card" && (card.number.replace(/\s/g, "").length < 12 || !card.expiry || card.cvc.length < 3))
+      return toast.error("Please complete your card details");
+    const label = PAYMENTS.find((p) => p.id === payment)!.label;
+    track("add_payment_info", { currency: CURRENCY, value: subtotal, payment_type: label, items });
+    setPaymentDone(true);
+  };
+
+  const placeOrder = useMutation({
+    mutationFn: (body: OrderCreate) => apiPost<Order>("/orders", body),
+    onSuccess: (order) => {
+      track("purchase", {
+        transaction_id: order.transaction_id,
+        currency: order.currency,
+        value: order.total,
+        tax: order.tax,
+        shipping: order.shipping_cost,
+        coupon: "",
+        items,
+      });
+      clearCart();
+      navigate(`/thank-you/${order.id}`);
+    },
+    onError: () => toast.error("Could not place the order. Please try again."),
+  });
+
+  if (!cart.length) {
+    return (
+      <div className="mx-auto max-w-xl px-4 py-24 text-center animate-fade-up" data-testid="cart-empty">
+        <h1 className="text-4xl font-semibold">Your bag is empty.</h1>
+        <p className="mt-3 text-[#6E6E73]">Add the featured product to start the checkout funnel.</p>
+        <Link to="/shop" className="mt-8 inline-flex rounded-full bg-[#0071E3] px-6 py-3 text-sm font-medium text-white transition-colors duration-150 hover:bg-[#0077ED]" data-testid="cart-empty-shop-link">
+          Continue shopping
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
+      <h1 className="text-4xl font-semibold animate-fade-up sm:text-5xl" data-testid="cart-title">
+        Review your bag.
+      </h1>
+      <p className="mt-2 text-[#6E6E73]">Free returns · secure (fake) checkout.</p>
+
+      <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_minmax(0,380px)]">
+        <div className="space-y-6">
+          {/* Bag */}
+          <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="cart-items">
+            {cart.map((l) => (
+              <div key={l.product.id} className="flex items-center gap-5" data-testid={`cart-line-${l.product.id}`}>
+                <img src={l.product.thumbnail} alt={l.product.title} className="size-24 rounded-xl bg-[#F5F5F7] object-contain p-2" />
+                <div className="flex-1">
+                  <p className="font-medium">{l.product.title}</p>
+                  <p className="text-sm text-[#6E6E73]">{idr(l.product.price)} each</p>
+                  <div className="mt-2 inline-flex items-center rounded-full border border-[#D2D2D7]">
+                    <button type="button" className="p-2 transition-colors duration-150 hover:text-[#0071E3]" onClick={() => setCartLine(l.product, Math.max(1, l.quantity - 1))} aria-label="Decrease" data-testid="cart-qty-decrease">
+                      <Minus className="size-3.5" />
+                    </button>
+                    <span className="w-6 text-center text-sm" data-testid="cart-qty-value">{l.quantity}</span>
+                    <button type="button" className="p-2 transition-colors duration-150 hover:text-[#0071E3]" onClick={() => setCartLine(l.product, Math.min(10, l.quantity + 1))} aria-label="Increase" data-testid="cart-qty-increase">
+                      <Plus className="size-3.5" />
+                    </button>
+                  </div>
+                </div>
+                <div className="text-right">
+                  <p className="font-semibold">{idr(l.product.price * l.quantity)}</p>
+                  <button type="button" onClick={() => setCartLine(l.product, 0)} className="mt-1 text-xs text-[#0071E3] hover:underline" data-testid="cart-remove-button">
+                    Remove
+                  </button>
+                </div>
+              </div>
+            ))}
+          </section>
+
+          <Section n={1} title="Shipping" done={shippingDone} active={!shippingDone}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field id="name" label="Full name" value={shipping.full_name} onChange={setS("full_name")} testid="checkout-shipping-name-input" />
+              <Field id="email" label="Email" type="email" value={shipping.email} onChange={setS("email")} testid="checkout-shipping-email-input" />
+              <div className="sm:col-span-2">
+                <Field id="address" label="Street address" value={shipping.address} onChange={setS("address")} testid="checkout-shipping-address-input" />
+              </div>
+              <Field id="city" label="City" value={shipping.city} onChange={setS("city")} testid="checkout-shipping-city-input" />
+              <Field id="postal" label="Postal code" value={shipping.postal_code} onChange={setS("postal_code")} testid="checkout-shipping-postal-input" />
+              <div className="sm:col-span-2">
+                <Field id="country" label="Country" value={shipping.country} onChange={setS("country")} testid="checkout-shipping-country-input" />
+              </div>
+            </div>
+            <div className="mt-5 grid gap-3 sm:grid-cols-2">
+              {TIERS.map((t) => (
+                <label key={t.id} className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition-colors duration-150 ${shipping.shipping_tier === t.id ? "border-[#0071E3] bg-[#E8F0FE]/40" : "border-[#E5E5EA]"}`} data-testid={`checkout-shipping-tier-${t.id.toLowerCase()}`}>
+                  <input type="radio" name="tier" className="accent-[#0071E3]" checked={shipping.shipping_tier === t.id} onChange={() => setS("shipping_tier")(t.id)} />
+                  <span className="flex-1">
+                    <span className="block text-sm font-medium">{t.label}</span>
+                    <span className="block text-xs text-[#6E6E73]">{t.eta}</span>
+                  </span>
+                  <span className="text-sm">{t.cost ? idr(t.cost) : "Free"}</span>
+                </label>
+              ))}
+            </div>
+            <Button onClick={submitShipping} className="mt-5 h-11 rounded-full bg-[#1D1D1F] px-6 text-white transition-[background-color,transform] duration-150 hover:bg-black active:scale-[0.98]" data-testid="checkout-shipping-continue-button">
+              {shippingDone ? "Shipping saved ✓" : "Continue to payment"}
+            </Button>
+          </Section>
+
+          <Section n={2} title="Payment" done={paymentDone} active={shippingDone && !paymentDone}>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {PAYMENTS.map((p) => (
+                <label key={p.id} className={`flex cursor-pointer flex-col items-start gap-2 rounded-xl border p-4 transition-colors duration-150 ${payment === p.id ? "border-[#0071E3] bg-[#E8F0FE]/40" : "border-[#E5E5EA]"}`} data-testid={`checkout-payment-method-${p.id}`}>
+                  <span className="flex w-full items-center justify-between">
+                    <p.icon className="size-5" />
+                    <input type="radio" name="payment" className="accent-[#0071E3]" checked={payment === p.id} disabled={!shippingDone} onChange={() => { setPayment(p.id); setPaymentDone(false); }} data-testid={`checkout-payment-radio-${p.id}`} />
+                  </span>
+                  <span className="text-sm font-medium">{p.label}</span>
+                </label>
+              ))}
+            </div>
+            {payment === "credit_card" && (
+              <div className="mt-5 grid gap-4 sm:grid-cols-[2fr_1fr_1fr]">
+                <Field id="cc" label="Card number" value={card.number} onChange={(v) => { setCard((c) => ({ ...c, number: v })); setPaymentDone(false); }} testid="checkout-card-number-input" />
+                <Field id="exp" label="Expiry" value={card.expiry} placeholder="MM/YY" onChange={(v) => setCard((c) => ({ ...c, expiry: v }))} testid="checkout-card-expiry-input" />
+                <Field id="cvc" label="CVC" value={card.cvc} onChange={(v) => setCard((c) => ({ ...c, cvc: v }))} testid="checkout-card-cvc-input" />
+              </div>
+            )}
+            <Button onClick={submitPayment} disabled={!shippingDone} className="mt-5 h-11 rounded-full bg-[#1D1D1F] px-6 text-white transition-[background-color,transform] duration-150 hover:bg-black active:scale-[0.98]" data-testid="checkout-payment-continue-button">
+              {paymentDone ? "Payment saved ✓" : "Continue to review"}
+            </Button>
+          </Section>
+        </div>
+
+        {/* Summary */}
+        <aside className="h-fit rounded-2xl border border-[#E5E5EA] bg-white p-6 lg:sticky lg:top-20" data-testid="checkout-summary">
+          <h2 className="text-xl font-semibold">Order summary</h2>
+          <dl className="mt-5 space-y-3 text-sm">
+            <div className="flex justify-between"><dt className="text-[#6E6E73]">Subtotal</dt><dd data-testid="checkout-subtotal">{idr(subtotal)}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#6E6E73]">Shipping ({shipping.shipping_tier})</dt><dd data-testid="checkout-shipping-cost">{shipCost ? idr(shipCost) : "Free"}</dd></div>
+            <div className="flex justify-between"><dt className="text-[#6E6E73]">PPN (11%)</dt><dd data-testid="checkout-tax">{idr(tax)}</dd></div>
+            <div className="flex justify-between border-t border-[#E5E5EA] pt-3 text-base font-semibold"><dt>Total</dt><dd data-testid="checkout-total">{idr(total)}</dd></div>
+          </dl>
+          <Button
+            disabled={!shippingDone || !paymentDone || placeOrder.isPending}
+            onClick={() =>
+              placeOrder.mutate({
+                items: cart.map((l) => ({
+                  item_id: l.product.id,
+                  item_name: l.product.title,
+                  price: l.product.price,
+                  quantity: l.quantity,
+                  item_brand: l.product.brand ?? null,
+                  item_category: l.product.category,
+                  thumbnail: l.product.thumbnail,
+                })),
+                shipping,
+                payment_type: PAYMENTS.find((p) => p.id === payment)!.label,
+              })
+            }
+            className="mt-6 h-12 w-full rounded-full bg-[#0071E3] text-base text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-[0.98]"
+            data-testid="checkout-place-order-button"
+          >
+            {placeOrder.isPending ? "Placing order…" : "Place order"}
+          </Button>
+          {(!shippingDone || !paymentDone) && (
+            <p className="mt-3 text-center text-xs text-[#86868B]" data-testid="checkout-place-order-hint">
+              Complete shipping and payment to place your order.
+            </p>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

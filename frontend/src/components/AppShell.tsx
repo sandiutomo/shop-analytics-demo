@@ -1,0 +1,126 @@
+import { Link, Outlet, useLocation } from "react-router-dom";
+import { Cookie, ShoppingBag } from "lucide-react";
+import { useShop } from "@/context/ShopContext";
+import PlatformIcon from "@/components/PlatformIcon";
+import { PLATFORM_META } from "@/lib/analytics";
+import EventDock from "@/components/EventDock";
+import ConsentBanner from "@/components/ConsentBanner";
+import { Toaster } from "@/components/ui/sonner";
+
+const STEPS = [
+  { key: "config", label: "Config", match: (p: string) => p === "/" },
+  { key: "store", label: "Store", match: (p: string) => p.startsWith("/shop") },
+  { key: "product", label: "Product", match: (p: string) => p.startsWith("/product") },
+  { key: "checkout", label: "Checkout", match: (p: string) => p.startsWith("/cart") },
+  { key: "confirm", label: "Thank you", match: (p: string) => p.startsWith("/thank-you") },
+];
+
+export default function AppShell() {
+  const { pathname } = useLocation();
+  const { config, cart, consent, consentOpen, setConsentOpen, recording } = useShop();
+  const platforms = config?.configured ? config.platforms : [];
+  const activeIdx = STEPS.findIndex((s) => s.match(pathname));
+  const cartCount = cart.reduce((s, l) => s + l.quantity, 0);
+
+  return (
+    <div className="min-h-screen">
+      <header className="sticky top-0 z-40 w-full border-b border-black/[0.06] bg-white/80 backdrop-blur-xl">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
+          <Link to="/shop" className="flex items-baseline gap-2" data-testid="nav-brand-link">
+            <span className="font-heading text-lg font-semibold tracking-tight">AURA</span>
+            <span className="hidden text-xs text-[#86868B] sm:inline">Analytics Lab</span>
+          </Link>
+          <nav className="hidden flex-1 items-center justify-center gap-1 md:flex" aria-label="Funnel steps">
+            {STEPS.map((s, i) => (
+              <span
+                key={s.key}
+                data-testid={`nav-step-${s.key}`}
+                className={`flex items-center gap-1.5 rounded-full px-3 py-1 text-xs transition-colors duration-200 ${
+                  i === activeIdx
+                    ? "bg-[#1D1D1F] text-white"
+                    : i < activeIdx
+                      ? "text-[#1D1D1F]"
+                      : "text-[#86868B]"
+                }`}
+              >
+                <span className="font-mono text-[10px] opacity-70">{i + 1}</span>
+                {s.label}
+              </span>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-3 md:ml-0">
+            <Link
+              to="/"
+              className="rounded-full border border-[#E5E5EA] bg-white px-2.5 py-1 text-xs font-medium text-[#1D1D1F] transition-colors duration-150 hover:border-[#0071E3]"
+              data-testid="nav-platform-pill"
+            >
+              {platforms.length ? (
+                <span className="flex items-center gap-2">
+                  <span className="flex -space-x-1">
+                    {platforms.slice(0, 4).map((p) => (
+                      <span key={p.platform} className="flex size-5 items-center justify-center rounded-full bg-white ring-2 ring-white">
+                        <PlatformIcon platform={p.platform} size={13} />
+                      </span>
+                    ))}
+                  </span>
+                  {platforms.length} active
+                </span>
+              ) : (
+                <span className="flex items-center gap-1.5">
+                  <span className="inline-block size-1.5 rounded-full bg-[#D32F2F]" /> Not configured
+                </span>
+              )}
+            </Link>
+            {recording.length > 0 && (
+              <span
+                className="group relative flex items-center gap-1.5 rounded-full bg-[#FF3B30]/10 px-2.5 py-1 text-xs font-semibold text-[#D70015]"
+                title={`Session replay recording: ${recording.map((p) => PLATFORM_META[p].short).join(", ")}`}
+                data-testid="nav-recording-badge"
+              >
+                <span className="relative flex size-2">
+                  <span className="absolute inline-flex size-full animate-ping-soft rounded-full bg-[#FF3B30]" />
+                  <span className="relative inline-flex size-2 rounded-full bg-[#FF3B30]" />
+                </span>
+                REC
+                <span className="hidden items-center -space-x-1 sm:flex">
+                  {recording.map((p) => (
+                    <span key={p} className="flex size-4 items-center justify-center rounded-full bg-white ring-1 ring-white" data-testid={`nav-recording-platform-${p}`}>
+                      <PlatformIcon platform={p} size={10} />
+                    </span>
+                  ))}
+                </span>
+              </span>
+            )}
+            {config?.require_consent && (
+              <button
+                type="button"
+                onClick={() => setConsentOpen(true)}
+                className="flex items-center gap-1.5 rounded-full border border-[#E5E5EA] bg-white px-2.5 py-1 text-xs font-medium transition-colors duration-150 hover:border-[#0071E3]"
+                data-testid="nav-consent-button"
+              >
+                <Cookie className="size-3.5" />
+                <span className="hidden sm:inline">
+                  {consent ? `A ${consent.analytics ? "✓" : "✕"} · M ${consent.marketing ? "✓" : "✕"}` : "Consent pending"}
+                </span>
+              </button>
+            )}
+            <Link to="/cart" className="relative p-1.5 text-[#1D1D1F]" aria-label="Cart" data-testid="nav-cart-link">
+              <ShoppingBag className="size-5" />
+              {cartCount > 0 && (
+                <span className="absolute -right-0.5 -top-0.5 flex size-4 animate-pop-in items-center justify-center rounded-full bg-[#0071E3] text-[10px] font-semibold text-white" data-testid="nav-cart-count">
+                  {cartCount}
+                </span>
+              )}
+            </Link>
+          </div>
+        </div>
+      </header>
+      <main className="pb-16">
+        <Outlet />
+      </main>
+      <EventDock />
+      <ConsentBanner key={consentOpen ? "open" : "closed"} />
+      <Toaster richColors />
+    </div>
+  );
+}

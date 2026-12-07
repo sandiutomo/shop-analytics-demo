@@ -1,0 +1,244 @@
+// Network Hit Inspector: observes requests leaving the browser (fetch, XHR, sendBeacon and
+// image/other resources) and resolves "did platform X really send event Y?" expectations.
+import type { HitInfo, Platform } from "@/lib/types";
+
+interface RawHit {
+  url: string;
+  text: string;
+  time: number;
+  status: number | null;
+  ok: boolean;
+  transport: string;
+}
+
+interface Expectation {
+  platform: Platform;
+  tests: RegExp[];
+  since: number;
+  done: (r: { ok: boolean; hit?: HitInfo }) => void;
+  timer: ReturnType<typeof setTimeout>;
+}
+
+const GA_COLLECT = /(google-analytics\.com|analytics\.google\.com)\/(g\/)?collect/;
+const PATTERNS: Record<Platform, RegExp> = {
+  ga4: GA_COLLECT,
+  gtm: GA_COLLECT,
+  mixpanel: /mixpanel\.com\/(track|engage|import)/,
+  amplitude: /amplitude\.com\/(2\/httpapi|batch)/,
+  posthog: /posthog\.com\/(e|i\/v0\/e|batch|capture)(\/|\?|$)/,
+  umami: /\/api\/send(\?|$)/,
+  fbpixel: /facebook\.com\/tr/,
+  tiktok: /analytics\.tiktok\.com\/api\/v2\/pixel/,
+  linkedin: /px\.ads\.linkedin\.com|linkedin\.com\/(collect|px)/,
+  matomo: /\/(matomo|piwik)\.php/,
+  simpleanalytics: /queue\.simpleanalyticscdn\.com|simpleanalytics\.com\/(simple\.gif|append)/,
+  plausible: /\/api\/event(\?|$)/,
+  rybbit: /\/api\/(track|identify)(\?|$)/,
+  adobe: /adobedc\.net\/ee\/|demdex\.net\/ee\//,
+  braze: /braze\.(com|eu)\/api\/v3\/data/,
+  moengage: /sdk-\d+\.moengage\.com\//,
+  segment: /api\.segment\.io\/v1\//,
+  clarity: /\.clarity\.ms\/collect/,
+  fullstory: /rs\.fullstory\.com\/rec\//,
+  openai: /bzr\.openai\.com\//,
+  snowplow: /\/com\.snowplowanalytics\.snowplow\/tp2|\/i\?e=/,
+  tealium: /collect\.tealiumiq\.com|tealiumiq\.com\/event/,
+  treasuredata: /records\.in\.treasuredata\.com|in\.treasuredata\.com\/(js|postback)/,
+  triplewhale: /triplewhale|config-security\.com/,
+  piwikpro: /\/ppms\.php/,
+  heap: /heap-api\.com\/api\/|heapanalytics\.com\/(h|api)/,
+  elevar: /getelevar\.com\/.*(event|collect)/,
+};
+
+// ---------- Ad Blocker Simulator ----------
+let blocked = new Set<Platform>();
+export const setBlockedPlatforms = (list: Platform[]) => {
+  blocked = new Set(list);
+};
+const isBlocked = (url: string) => [...blocked].some((p) => PATTERNS[p].test(url));
+const BLOCK_NOTE = "net::ERR_BLOCKED_BY_CLIENT (simulated ad blocker)";
+
+const TIMEOUT_MS = 10000;
+const recent: RawHit[] = [];
+let pending: Expectation[] = [];
+let installed = false;
+
+const matchesAny = (url: string) => Object.values(PATTERNS).some((re) => re.test(url));
+
+function decode(s: string) {
+  try {
+    return decodeURIComponent(s.replace(/\+/g, " "));
+  } catch {
+    return s;
+  }
+}
+
+async function bodyToText(body: unknown): Promise<string> {
+  try {
+    if (body == null) return "";
+    if (typeof body === "string") return body;
+    if (body instanceof URLSearchParams) return body.toString();
+    if (body instanceof Blob) return await body.text();
+    if (body instanceof FormData) return [...body.entries()].map(([k, v]) => `${k}=${String(v)}`).join("&");
+    if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return new TextDecoder().decode(body as ArrayBuffer);
+  } catch {
+    /* unreadable body — URL still counts */
+  }
+  return "";
+}
+
+function emit(hit: RawHit) {
+  recent.push(hit);
+  if (recent.length > 300) recent.shift();
+  pending = pending.filter((e) => {
+    if (!PATTERNS[e.platform].test(hit.url) || hit.time < e.since - 50) return true;
+    if (!e.tests.every((t) => t.test(hit.text))) return true;
+    clearTimeout(e.timer);
+    e.done({
+      ok: hit.ok,
+      hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString() },
+    });
+    return false;
+  });
+}
+
+function record(url: string, body: unknown, time: number, status: number | null, ok: boolean, transport: string) {
+  void bodyToText(body).then((b) => emit({ url, text: `${decode(url)}\n${decode(b)}`, time, status, ok, transport }));
+}
+
+/** Patch the browser transports once, before any vendor SDK loads. */
+export function installNetMon() {
+  if (installed || typeof window === "undefined") return;
+  installed = true;
+
+  // Vendor SDKs (e.g. Adobe alloy) leave rejected promises when a request is blocked or an ID is
+  // invalid. Those are expected in this demo — keep them in the console, not as app crashes.
+  window.addEventListener("error", (e) => {
+    if (/Identity cookie not found|\[alloy\]/i.test(e.message ?? "")) {
+      e.preventDefault();
+      console.warn("[vendor SDK]", e.message);
+    }
+  });
+  window.addEventListener("unhandledrejection", (e) => {
+    const msg = String((e.reason as Error | undefined)?.message ?? e.reason ?? "");
+    if (/simulated ad blocker|\[alloy\]|Identity cookie not found/i.test(msg)) {
+      e.preventDefault();
+      console.warn("[vendor SDK]", msg.split("\n")[0]);
+    }
+  });
+
+  const origFetch = window.fetch.bind(window);
+  window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
+    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    if (isBlocked(url)) {
+      record(url, init?.body, Date.now(), null, false, "fetch");
+      return Promise.reject(new TypeError(`Failed to fetch — ${BLOCK_NOTE}`));
+    }
+    const p = origFetch(input, init);
+    if (matchesAny(url)) {
+      const time = Date.now();
+      p.then(
+        (res) => record(url, init?.body, time, res.status, true, "fetch"),
+        () => record(url, init?.body, time, null, false, "fetch"),
+      );
+    }
+    return p;
+  }) as typeof window.fetch;
+
+  type TrackedXHR = XMLHttpRequest & { __auraUrl?: string };
+  const origOpen = XMLHttpRequest.prototype.open;
+  const origSend = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (this: TrackedXHR, ...args: unknown[]) {
+    this.__auraUrl = String(args[1]);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    return (origOpen as any).apply(this, args);
+  } as typeof XMLHttpRequest.prototype.open;
+  XMLHttpRequest.prototype.send = function (this: TrackedXHR, body?: Document | XMLHttpRequestBodyInit | null) {
+    const url = this.__auraUrl;
+    if (url && isBlocked(url)) {
+      record(url, body, Date.now(), null, false, "xhr");
+      setTimeout(() => {
+        this.dispatchEvent(new ProgressEvent("error"));
+        this.dispatchEvent(new ProgressEvent("loadend"));
+      });
+      return;
+    }
+    if (url && matchesAny(url)) {
+      const time = Date.now();
+      this.addEventListener("loadend", () => record(url, body, time, this.status || null, this.status > 0, "xhr"));
+    }
+    return origSend.call(this, body);
+  };
+
+  if (navigator.sendBeacon) {
+    const origBeacon = navigator.sendBeacon.bind(navigator);
+    navigator.sendBeacon = (url: string | URL, data?: BodyInit | null) => {
+      const u = String(url);
+      if (isBlocked(u)) {
+        record(u, data, Date.now(), null, false, "beacon");
+        return false;
+      }
+      const queued = origBeacon(url, data);
+      if (matchesAny(u)) record(u, data, Date.now(), null, queued, "beacon");
+      return queued;
+    };
+  }
+
+  // image pixels: intercept src so blocked platforms' GET pixels never fire
+  const srcDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
+  if (srcDesc?.set && srcDesc.get) {
+    const { get, set } = srcDesc;
+    Object.defineProperty(HTMLImageElement.prototype, "src", {
+      configurable: true,
+      get() {
+        return get.call(this);
+      },
+      set(v: string) {
+        if (isBlocked(String(v))) {
+          record(String(v), null, Date.now(), null, false, "img");
+          setTimeout(() => this.dispatchEvent(new Event("error")));
+          return;
+        }
+        set.call(this, v);
+      },
+    });
+  }
+
+  // image pixels & anything else not covered above
+  try {
+    new PerformanceObserver((list) => {
+      for (const entry of list.getEntries() as PerformanceResourceTiming[]) {
+        if (["fetch", "xmlhttprequest", "beacon"].includes(entry.initiatorType) || !matchesAny(entry.name)) continue;
+        const status = (entry as PerformanceResourceTiming & { responseStatus?: number }).responseStatus || null;
+        record(entry.name, null, Math.round(performance.timeOrigin + entry.startTime), status, true, entry.initiatorType);
+      }
+    }).observe({ type: "resource", buffered: false });
+  } catch {
+    /* PerformanceObserver unsupported */
+  }
+}
+
+/** Wait for a request from `platform` whose URL+body matches every test. */
+// batching SDKs flush on their own schedule
+const SLOW: Partial<Record<Platform, number>> = { moengage: 35000, braze: 20000, mixpanel: 15000, clarity: 30000, fullstory: 30000 };
+
+export function expectHit(platform: Platform, tests: RegExp[], done: Expectation["done"]) {
+  const since = Date.now();
+  const exp: Expectation = {
+    platform,
+    tests,
+    since,
+    done,
+    timer: setTimeout(() => {
+      pending = pending.filter((e) => e !== exp);
+      done({ ok: false });
+    }, SLOW[platform] ?? TIMEOUT_MS),
+  };
+  pending.push(exp);
+}
+
+const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** whole-token match so `view_item` never matches `view_item_list` */
+export const word = (s: string) => new RegExp(`(^|[^A-Za-z0-9_$])${esc(s)}([^A-Za-z0-9_]|$)`, "m");
+export const param = (k: string, v: string) => new RegExp(`(^|[?&\\s])${esc(k)}=${esc(v)}(&|\\s|$)`, "m");
+export const isPlatformBlocked = (p: Platform) => blocked.has(p);

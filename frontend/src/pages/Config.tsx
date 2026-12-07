@@ -1,0 +1,349 @@
+import { useEffect, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowRight, Check, Code2, Cookie, Plus, Sparkles, Video, X } from "lucide-react";
+import { PRESETS, type Preset } from "@/lib/presets";
+import { toast } from "sonner";
+import { apiPut } from "@/lib/api";
+import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, REPLAY_HINT, installCode, kvToObject } from "@/lib/analytics";
+import { CONFIG_KEY, useShop } from "@/context/ShopContext";
+import PlatformIcon from "@/components/PlatformIcon";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSetting } from "@/lib/types";
+
+type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number }>;
+const emptyDraft = (): Draft =>
+  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100 }])) as Draft;
+
+const DEFAULT_CUSTOM: KeyValue[] = [
+  { key: "site_name", value: "AURA Store ID" },
+  { key: "environment", value: "demo" },
+];
+const DEFAULT_USER: KeyValue[] = [
+  { key: "user_id", value: "u_10293" },
+  { key: "membership_level", value: "gold" },
+  { key: "city", value: "Jakarta" },
+];
+
+function KVEditor({ title, hint, rows, onChange, testid }: { title: string; hint: string; rows: KeyValue[]; onChange: (r: KeyValue[]) => void; testid: string }) {
+  const update = (i: number, patch: Partial<KeyValue>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid={`${testid}-section`}>
+      <h2 className="text-xl font-semibold">{title}</h2>
+      <p className="mt-1 text-sm text-[#6E6E73]">{hint}</p>
+      <div className="mt-5 space-y-2.5">
+        {rows.map((r, i) => (
+          <div key={i} className="flex animate-fade-up items-center gap-2" data-testid={`${testid}-row-${i}`}>
+            <Input value={r.key} placeholder="key" onChange={(e) => update(i, { key: e.target.value })} className="h-10 flex-1 bg-white font-mono text-sm" data-testid={`${testid}-key-input-${i}`} />
+            <Input value={r.value} placeholder="value" onChange={(e) => update(i, { value: e.target.value })} className="h-10 flex-1 bg-white font-mono text-sm" data-testid={`${testid}-value-input-${i}`} />
+            <button type="button" onClick={() => onChange(rows.filter((_, j) => j !== i))} className="rounded-lg p-2 text-[#86868B] transition-colors duration-150 hover:bg-[#F5F5F7] hover:text-[#D32F2F]" aria-label="Remove" data-testid={`${testid}-remove-button-${i}`}>
+              <X className="size-4" />
+            </button>
+          </div>
+        ))}
+        {rows.length === 0 && <p className="text-sm text-[#86868B]">None yet.</p>}
+      </div>
+      <button type="button" onClick={() => onChange([...rows, { key: "", value: "" }])} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#0071E3] hover:underline" data-testid={`${testid}-add-button`}>
+        <Plus className="size-4" /> Add {title.toLowerCase().replace(/s$/, "")}
+      </button>
+    </section>
+  );
+}
+
+export default function Config() {
+  const { config } = useShop();
+  const qc = useQueryClient();
+  const navigate = useNavigate();
+  const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [custom, setCustom] = useState<KeyValue[]>(DEFAULT_CUSTOM);
+  const [user, setUser] = useState<KeyValue[]>(DEFAULT_USER);
+  const [preview, setPreview] = useState<Platform | null>(null);
+  const [requireConsent, setRequireConsent] = useState(true);
+
+  // hydrate the form from the saved config once it arrives
+  useEffect(() => {
+    if (!config?.configured) return;
+    const d = emptyDraft();
+    for (const s of config.platforms)
+      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100 };
+    setDraft(d);
+    setCustom(config.custom_params);
+    setUser(config.user_properties);
+    setRequireConsent(config.require_consent);
+    setPreview(config.platforms[0]?.platform ?? null);
+  }, [config]);
+
+  const save = useMutation({
+    mutationFn: (body: AnalyticsConfigIn) => apiPut<AnalyticsConfig>("/config", body),
+    onSuccess: (cfg) => {
+      qc.setQueryData(CONFIG_KEY, cfg);
+      toast.success(`${cfg.platforms.length} platform${cfg.platforms.length > 1 ? "s" : ""} now active`);
+      navigate("/shop");
+    },
+    onError: () => toast.error("Could not save configuration"),
+  });
+
+  const enabled = PLATFORM_ORDER.filter((p) => draft[p].enabled);
+  const minLen = (p: Platform) => (p === "matomo" || p === "rybbit" ? 1 : 3);
+  const invalid = enabled.filter((p) => draft[p].id.trim().length < minLen(p));
+  const settings: PlatformSetting[] = enabled.map((p) => ({
+    platform: p,
+    analytics_id: draft[p].id.trim(),
+    extra: draft[p].extra.trim() || null,
+    session_replay: p in REPLAY_DEFAULT ? draft[p].replay : null,
+    replay_sample: p in REPLAY_DEFAULT ? draft[p].sample : null,
+  }));
+  const shown = preview && draft[preview].enabled ? preview : enabled[0];
+  const shownSetting = settings.find((s) => s.platform === shown);
+
+  const [presetId, setPresetId] = useState<string | null>(null);
+  const applyPreset = (ps: Preset) => {
+    const d = emptyDraft();
+    for (const [p, v] of Object.entries(ps.platforms) as [Platform, NonNullable<Preset["platforms"][Platform]>][])
+      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100 };
+    setDraft(d);
+    setCustom(ps.custom);
+    setUser(ps.user);
+    setRequireConsent(ps.requireConsent);
+    setPreview(Object.keys(ps.platforms)[0] as Platform);
+    setPresetId(ps.id);
+    toast.success(`${ps.name} loaded`, { description: "IDs are demo placeholders — review, then Activate." });
+  };
+
+  // Matomo and Piwik PRO both own window._paq, so only one can run at a time.
+  const PAQ_RIVAL: Partial<Record<Platform, Platform>> = { matomo: "piwikpro", piwikpro: "matomo" };
+  const toggle = (p: Platform) => {
+    const rival = PAQ_RIVAL[p];
+    if (!draft[p].enabled && rival && draft[rival].enabled) {
+      setDraft((d) => ({ ...d, [rival]: { ...d[rival], enabled: false } }));
+      toast.info(`${PLATFORM_META[rival].short} turned off`, { description: "Matomo and Piwik PRO share the _paq queue — only one can run per page." });
+    }
+    setDraft((d) => ({ ...d, [p]: { ...d[p], enabled: !d[p].enabled } }));
+    if (!draft[p].enabled) setPreview(p);
+  };
+  const setField = (p: Platform, k: "id" | "extra", v: string) => setDraft((d) => ({ ...d, [p]: { ...d[p], [k]: v } }));
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
+      <div className="max-w-2xl animate-fade-up">
+        <p className="text-sm font-medium text-[#0071E3]">Step 1 · Admin</p>
+        <h1 className="mt-2 text-4xl font-semibold sm:text-5xl" data-testid="config-title">
+          Choose your analytics stack.
+        </h1>
+        <p className="mt-4 text-lg text-[#6E6E73]">
+          Turn on as many platforms as you like and enter their IDs. Every funnel event is sent to all of
+          them at once — and mirrored in the live event log.
+        </p>
+      </div>
+
+      <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_minmax(0,400px)]">
+        <div className="space-y-8">
+          <section data-testid="config-presets-section">
+            <div className="mb-3 flex items-baseline gap-3">
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><Sparkles className="size-4 text-[#0071E3]" /> Demo presets</h2>
+              <p className="text-sm text-[#86868B]">One click fills platforms, IDs, replay, parameters and consent.</p>
+            </div>
+            <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
+              {PRESETS.map((ps) => {
+                const active = presetId === ps.id;
+                return (
+                  <button
+                    key={ps.id}
+                    type="button"
+                    onClick={() => applyPreset(ps)}
+                    className={`w-60 shrink-0 snap-start rounded-2xl border bg-white p-4 text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md ${active ? "border-[#0071E3] ring-2 ring-[#0071E3]/20" : "border-[#E5E5EA]"}`}
+                    data-testid={`config-preset-${ps.id}`}
+                  >
+                    <div className="flex items-center -space-x-1">
+                      {(Object.keys(ps.platforms) as Platform[]).map((p) => (
+                        <span key={p} className="flex size-7 items-center justify-center rounded-full bg-[#F5F5F7] ring-2 ring-white">
+                          <PlatformIcon platform={p} size={14} />
+                        </span>
+                      ))}
+                      {active && <Check className="ml-auto size-4 text-[#0071E3]" data-testid={`config-preset-active-${ps.id}`} />}
+                    </div>
+                    <p className="mt-3 text-sm font-semibold">{ps.name}</p>
+                    <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">{ps.blurb}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+          <fieldset className="space-y-8" data-testid="config-platform-group">
+            <legend className="sr-only">Analytics platforms</legend>
+            {PLATFORM_GROUPS.map((g) => (
+            <section key={g.id} data-testid={`config-category-${g.id}`}>
+              <div className="mb-3 flex items-baseline gap-3">
+                <h2 className="text-lg font-semibold">{g.title}</h2>
+                <p className="text-sm text-[#86868B]">{g.blurb}</p>
+                <span className="ml-auto font-mono text-xs text-[#86868B]" data-testid={`config-category-count-${g.id}`}>
+                  {g.platforms.filter((p) => draft[p].enabled).length}/{g.platforms.length} on
+                </span>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+            {g.platforms.map((p, i) => {
+              const on = draft[p].enabled;
+              const meta = PLATFORM_META[p];
+              return (
+                <div
+                  key={p}
+                  style={{ animationDelay: `${i * 40}ms` }}
+                  className={`animate-fade-up rounded-2xl border bg-white p-4 transition-[border-color,box-shadow] duration-200 ${
+                    on ? "border-[#0071E3] shadow-[0_0_0_3px_rgba(0,113,227,0.12)]" : "border-[#E5E5EA] hover:border-[#C7C7CC]"
+                  }`}
+                  data-testid={`config-platform-option-${p}`}
+                >
+                  <label className="flex cursor-pointer items-start gap-3">
+                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F7]">
+                      <PlatformIcon platform={p} size={22} />
+                    </span>
+                    <span className="flex-1">
+                      <span className="block text-[15px] font-medium leading-tight">{meta.label}</span>
+                      <span className="mt-1 block font-mono text-[11px] leading-snug text-[#6E6E73]">{meta.description}</span>
+                    </span>
+                    <input type="checkbox" checked={on} onChange={() => toggle(p)} className="peer sr-only" data-testid={`config-platform-checkbox-${p}`} />
+                    <span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-[#0071E3]/40 ${on ? "border-[#0071E3] bg-[#0071E3] text-white" : "border-[#C7C7CC] bg-white"}`}>
+                      {on && <Check className="size-3.5" strokeWidth={3} />}
+                    </span>
+                  </label>
+                  {on && (
+                    <div className="mt-4 animate-fade-up space-y-3">
+                      <div>
+                        <Label htmlFor={`id-${p}`} className="text-xs text-[#6E6E73]">{meta.idLabel}</Label>
+                        <Input id={`id-${p}`} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" data-testid={`config-analytics-id-input-${p}`} />
+                      </div>
+                      {p in REPLAY_DEFAULT && (
+                        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-replay-row-${p}`}>
+                          <Video className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
+                          <div className="flex-1">
+                            <p className="text-xs font-medium">Session replay</p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-[#6E6E73]">{REPLAY_HINT[p]}</p>
+                          </div>
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={draft[p].replay}
+                            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], replay: !d[p].replay } }))}
+                            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].replay ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+                            data-testid={`config-replay-switch-${p}`}
+                          >
+                            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].replay ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                          </button>
+                        </div>
+                      )}
+                      {p in REPLAY_DEFAULT && draft[p].replay && (
+                        <div className="flex items-center gap-3 rounded-xl border border-[#E5E5EA] px-3 py-2.5" data-testid={`config-replay-sample-row-${p}`}>
+                          <Label htmlFor={`sample-${p}`} className="whitespace-nowrap text-xs text-[#6E6E73]">Sample rate</Label>
+                          <input
+                            id={`sample-${p}`}
+                            type="range"
+                            min={0}
+                            max={100}
+                            step={5}
+                            value={draft[p].sample}
+                            onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Number(e.target.value) } }))}
+                            className="h-1.5 flex-1 cursor-pointer accent-[#0071E3]"
+                            data-testid={`config-replay-sample-slider-${p}`}
+                          />
+                          <span className="flex items-center rounded-lg border border-[#D2D2D7] bg-white px-2">
+                            <input
+                              type="number"
+                              min={0}
+                              max={100}
+                              value={draft[p].sample}
+                              onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) } }))}
+                              className="h-8 w-11 bg-transparent text-right font-mono text-sm outline-none"
+                              aria-label="Sample rate percent"
+                              data-testid={`config-replay-sample-input-${p}`}
+                            />
+                            <span className="text-xs text-[#86868B]">%</span>
+                          </span>
+                        </div>
+                      )}
+                      {meta.extraLabel && (
+                        <div>
+                          <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}</Label>
+                          <Input id={`extra-${p}`} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" data-testid={`config-extra-input-${p}`} />
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+              </div>
+            </section>
+            ))}
+          </fieldset>
+
+          <section className="flex items-start gap-4 rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-consent-section">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F7]">
+              <Cookie className="size-5" />
+            </span>
+            <div className="flex-1">
+              <h2 className="text-xl font-semibold">Cookie consent banner</h2>
+              <p className="mt-1 text-sm text-[#6E6E73]">
+                Shoppers must answer a banner first. Google tags start in consent mode v2 (all storage denied →
+                cookieless pings); Mixpanel, Amplitude, PostHog and Umami wait for <b>Analytics</b>, and Meta,
+                TikTok and LinkedIn wait for <b>Marketing</b>. Held events are released on accept, dropped on reject.
+              </p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={requireConsent}
+              onClick={() => setRequireConsent((v) => !v)}
+              className={`relative mt-1 h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${requireConsent ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+              data-testid="config-require-consent-switch"
+            >
+              <span className={`absolute left-0 top-0.5 size-6 rounded-full bg-white shadow transition-transform duration-200 ${requireConsent ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+            </button>
+          </section>
+
+          <div className="grid gap-6 xl:grid-cols-2">
+            <KVEditor title="Custom parameters" hint="Attached to every event sent to every platform." rows={custom} onChange={setCustom} testid="config-custom-param" />
+            <KVEditor title="User properties" hint="Set once on load via each platform's identify / user-properties call. A user_id key becomes the user ID." rows={user} onChange={setUser} testid="config-user-prop" />
+          </div>
+        </div>
+
+        <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+          <div className="overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7]">
+            <div className="flex items-center gap-2 border-b border-[#27272A] px-4 py-3 text-sm">
+              <Code2 className="size-4 text-[#2997FF]" /> Install snippet
+            </div>
+            {enabled.length > 1 && (
+              <div className="flex flex-wrap gap-1 border-b border-[#27272A] px-3 py-2">
+                {enabled.map((p) => (
+                  <button key={p} type="button" onClick={() => setPreview(p)} className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors duration-150 ${p === shown ? "bg-white/10 text-white" : "text-[#98989D] hover:text-white"}`} data-testid={`config-snippet-tab-${p}`}>
+                    <PlatformIcon platform={p} size={11} light /> {PLATFORM_META[p].short}
+                  </button>
+                ))}
+              </div>
+            )}
+            <pre className="max-h-80 overflow-auto p-4 font-mono text-[11px] leading-relaxed text-[#7EE787]" data-testid="config-install-snippet">
+              {shownSetting ? installCode(shownSetting, kvToObject(user), requireConsent) : "// Select at least one platform"}
+            </pre>
+          </div>
+          <Button
+            size="lg"
+            disabled={!enabled.length || invalid.length > 0 || save.isPending}
+            onClick={() => save.mutate({ platforms: settings, custom_params: custom.filter((c) => c.key.trim()), user_properties: user.filter((u) => u.key.trim()), require_consent: requireConsent })}
+            className="h-12 w-full rounded-full bg-[#0071E3] text-base text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-[0.98]"
+            data-testid="config-confirm-button"
+          >
+            {save.isPending ? "Saving…" : `Activate ${enabled.length || ""} & open the store`} <ArrowRight className="ml-1 size-4" />
+          </Button>
+          <p className="text-center text-xs text-[#86868B]" data-testid="config-id-hint">
+            {!enabled.length
+              ? "Select at least one platform to continue."
+              : invalid.length
+                ? `Enter an ID for ${invalid.map((p) => PLATFORM_META[p].short).join(", ")}.`
+                : `${enabled.length} platform${enabled.length > 1 ? "s" : ""} ready · currency IDR`}
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}

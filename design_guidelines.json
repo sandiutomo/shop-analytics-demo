@@ -1,0 +1,401 @@
+{
+  "theme": "light",
+  "archetype": "THE_PERFORMANCE_PRO_APPLE_MINIMAL",
+  "colors": {
+    "surfaces": [
+      {
+        "name": "page",
+        "kind": "solid",
+        "bg": "#F5F5F7",
+        "on_bg": "#1D1D1F",
+        "on_bg_muted": "#86868B",
+        "roles": {
+          "link": "#0071E3",
+          "error": "#D32F2F",
+          "success": "#1E7E34"
+        }
+      },
+      {
+        "name": "panel",
+        "kind": "solid",
+        "bg": "#FFFFFF",
+        "on_bg": "#1D1D1F",
+        "on_bg_muted": "#6E6E73",
+        "roles": {
+          "border": "#E5E5EA",
+          "highlight": "#0071E3"
+        }
+      },
+      {
+        "name": "hero",
+        "kind": "solid",
+        "bg": "#000000",
+        "on_bg": "#F5F5F7",
+        "on_bg_muted": "#A1A1A6",
+        "roles": {
+          "accent_badge": "#2997FF",
+          "subtext": "#86868B"
+        }
+      },
+      {
+        "name": "docked_event_log",
+        "kind": "solid",
+        "bg": "#121214",
+        "on_bg": "#F5F5F7",
+        "on_bg_muted": "#98989D",
+        "roles": {
+          "syntax_key": "#79C0FF",
+          "syntax_string": "#7EE787",
+          "syntax_number": "#FFA657",
+          "badge_platform": "#2997FF",
+          "event_tag": "#D2A8FF",
+          "border": "#27272A"
+        }
+      },
+      {
+        "name": "badge_clickable",
+        "kind": "solid",
+        "bg": "#E8F0FE",
+        "on_bg": "#1A73E8",
+        "on_bg_muted": "#185ABC"
+      },
+      {
+        "name": "badge_showcase",
+        "kind": "solid",
+        "bg": "#F5F5F7",
+        "on_bg": "#86868B",
+        "on_bg_muted": "#A1A1A6"
+      },
+      {
+        "name": "inverse",
+        "kind": "solid",
+        "bg": "#1D1D1F",
+        "on_bg": "#FFFFFF",
+        "on_bg_muted": "#A1A1A6"
+      }
+    ],
+    "accent": "#0071E3",
+    "on_accent": "#FFFFFF"
+  },
+  "typography": {
+    "font_family_heading": "Outfit, system-ui, -apple-system, sans-serif",
+    "font_family_body": "Plus Jakarta Sans, system-ui, -apple-system, sans-serif",
+    "font_family_mono": "JetBrains Mono, monospace",
+    "import_statement": "@import \"@fontsource-variable/outfit\";\n@import \"@fontsource-variable/plus-jakarta-sans\";\n@import \"@fontsource-variable/jetbrains-mono\";",
+    "scale_px": {
+      "display": 56,
+      "h1": 44,
+      "h2": 32,
+      "h3": 24,
+      "body": 16,
+      "caption": 14
+    }
+  },
+  "entry_surfaces": {
+    "/": "Apple-style configuration dashboard — interactive card selector for active analytics engine (GA4, GTM DataLayer, Mixpanel, Amplitude), live measurement ID inputs, parameter preview card, and step-forward CTA to store catalog",
+    "/shop": "Apple keynote aesthetic catalog — full-bleed dark promo banner spotlighting the featured product, responsive product grid with dummyjson products, distinct visual separation between the clickable interactive product and locked showcase items",
+    "/product/:id": "Apple luxury split product experience — ultra-clean sticky gallery left, precision spec selector, stock status, ratings, dynamic price calculation, and primary 'Add to Cart' trigger right",
+    "/cart": "Unified checkout canvas — split layout with step progress, interactive order summary, fake shipping details form, mock payment selector, and real-time validation",
+    "/thank-you": "Minimalist order confirmation — receipt summary, tracking timeline simulation, transaction event payload inspector, and return navigation"
+  },
+  "layout_and_grids": {
+    "max_width": "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8",
+    "header": {
+      "style": "sticky top-0 z-40 w-full backdrop-blur-xl bg-white/80 dark:bg-black/80 border-b border-black/[0.06] transition-all",
+      "elements": [
+        "Brand mark 'AURA Studio // Analytics Lab'",
+        "Breadcrumb step indicators: 1.Config -> 2.Store -> 3.Detail -> 4.Checkout -> 5.Confirm",
+        "Active Tracker Status Pill (GA4 / GTM / Mixpanel / Amplitude)",
+        "Live Event Counter & Log Drawer toggle button with unread pulse badge"
+      ]
+    },
+    "event_logger_dock": {
+      "style": "fixed bottom-0 right-0 left-0 lg:left-auto lg:right-6 lg:bottom-6 z-50 w-full lg:w-[480px] max-h-[85vh] lg:max-h-[600px] flex flex-col rounded-t-2xl lg:rounded-2xl shadow-2xl border border-zinc-800 bg-[#121214] text-zinc-100 backdrop-blur-2xl transition-all duration-300",
+      "header": "Terminal-like draggable/collapsible bar with active platform tag, live event counter, clear log button, payload copy action, and expand/collapse toggle",
+      "body": "Scrollable feed of chronological analytics events (view_item_list, select_item, view_item, add_to_cart, begin_checkout, add_payment_info, add_shipping_info, purchase) with timestamp, formatted JSON payload inspector, copyable raw object, and platform-specific dispatch indicator (e.g. gtag('event', ...), dataLayer.push(...), mixpanel.track(...), amplitude.track(...))"
+    }
+  },
+  "pages_flow_specification": {
+    "1_config_page": {
+      "route": "/",
+      "title": "Analytics Engine Configuration",
+      "description": "Select and initialize the tracking platform before simulating the e-commerce purchase funnel.",
+      "platforms": [
+        {
+          "id": "ga4",
+          "name": "Google Analytics 4 (Hardcoded gtag.js)",
+          "default_id": "G-DEMO998877",
+          "placeholder": "G-XXXXXXXXXX",
+          "description": "Direct gtag('event', eventName, params) telemetry stream into GA4 data models."
+        },
+        {
+          "id": "gtm",
+          "name": "Google Analytics via Google Tag Manager (dataLayer)",
+          "default_id": "GTM-ANALYTICS99",
+          "placeholder": "GTM-XXXXXXX",
+          "description": "Pushes clean e-commerce events to window.dataLayer for Tag Manager triggers."
+        },
+        {
+          "id": "mixpanel",
+          "name": "Mixpanel (Hardcoded mixpanel.track)",
+          "default_id": "mp_token_demo_98765",
+          "placeholder": "Project Token (32 chars)",
+          "description": "Direct mixpanel.track(eventName, properties) product analytics pipeline."
+        },
+        {
+          "id": "amplitude",
+          "name": "Amplitude (Hardcoded amplitude.track)",
+          "default_id": "amp_key_demo_54321",
+          "placeholder": "API Key (32 chars)",
+          "description": "Direct amplitude.track(eventType, eventProperties) behavioral tracking."
+        }
+      ],
+      "actions": [
+        "Select Platform via Radio Group",
+        "Input Custom Measurement ID / API Key (or use pre-filled demo key)",
+        "Simulated Debug Mode toggle (prints to window console and live dock)",
+        "Proceed to Store Home button -> Dispatches 'config_initialized' event and navigates to /shop"
+      ]
+    },
+    "2_store_home": {
+      "route": "/shop",
+      "title": "Apple Keynote Storefront",
+      "event_on_mount": "view_item_list (with items array: item_id, item_name, price, currency, category)",
+      "hero_banner": {
+        "title": "iPhone 16 Pro & Studio Audio",
+        "subtitle": "Titanium design. Spatial audio. Experience precision analytics in real-time.",
+        "action_text": "Explore Clickable Featured Item",
+        "image_url": "https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHx3aXJlbGVzcyUyMG5vaXNlJTIwY2FuY2VsbGluZyUyMGhlYWRwaG9uZXMlMjB0aXRhbml1bXxlbnwwfHx8fDE3OTY2MTMzNzB8MA&ixlib=rb-4.1.0&q=85"
+      },
+      "product_grid_behavior": {
+        "api_source": "https://dummyjson.com/products?limit=8",
+        "clickable_product_id": 1,
+        "clickable_badge": "Interactive Demo Product (Click to Inspect)",
+        "non_clickable_behavior": "Rendered with 'Showcase Only (Locked)' badge, hover tooltip explaining that only Product #1 is clickable in this demo funnel",
+        "click_action": "Dispatches 'select_item' payload and navigates to /product/1"
+      }
+    },
+    "3_product_detail": {
+      "route": "/product/:id",
+      "event_on_mount": "view_item (with item_id, item_name, price, currency, brand, category, rating)",
+      "layout": "Two-column Apple product detail with image gallery thumbnails, color swatch selector, specs table, stock counter, and prominent Add to Cart button",
+      "actions": [
+        "Quantity selector (+ / -)",
+        "Add to Cart Button -> Dispatches 'add_to_cart' event, updates cart context, and navigates to /cart"
+      ]
+    },
+    "4_cart_and_checkout": {
+      "route": "/cart",
+      "event_on_mount": "begin_checkout (with value, currency, items array, coupon)",
+      "components": [
+        "Cart item breakdown with price calculation",
+        "Shipping Address Form -> onChange or onBlur dispatches 'add_shipping_info' with shipping_tier, country (Indonesia default), city, postal_code",
+        "Payment Method Selector (Credit Card, Apple Pay, Bank Transfer) -> onSelect dispatches 'add_payment_info' with payment_type, value",
+        "Place Order CTA -> Dispatches 'purchase' event with transaction_id, tax, shipping, total value, items, and navigates to /thank-you"
+      ]
+    },
+    "5_thank_you_page": {
+      "route": "/thank-you",
+      "title": "Order Confirmed — Analytics Simulation Complete",
+      "components": [
+        "Success Checkmark animation",
+        "Order Reference ID & Timestamp",
+        "Completed Funnel Event Tree with tick marks",
+        "Export Full Session Event Log button (JSON download)",
+        "Reset & Start New Simulation CTA -> Navigates back to /"
+      ]
+    }
+  },
+  "analytics_event_schemas": {
+    "view_item_list": {
+      "event": "view_item_list",
+      "params": {
+        "item_list_id": "store_showcase_01",
+        "item_list_name": "Premium Audio & Tech Collection",
+        "items": [
+          {
+            "item_id": 1,
+            "item_name": "Essence Mascara Lash Princess / Premium Tech",
+            "price": 9.99,
+            "item_brand": "Essence",
+            "item_category": "Beauty & Tech",
+            "index": 0
+          }
+        ]
+      }
+    },
+    "select_item": {
+      "event": "select_item",
+      "params": {
+        "item_list_id": "store_showcase_01",
+        "item_list_name": "Premium Audio & Tech Collection",
+        "items": [
+          {
+            "item_id": 1,
+            "item_name": "Essence Mascara Lash Princess / Premium Tech",
+            "price": 9.99
+          }
+        ]
+      }
+    },
+    "view_item": {
+      "event": "view_item",
+      "params": {
+        "currency": "USD",
+        "value": 9.99,
+        "items": [
+          {
+            "item_id": 1,
+            "item_name": "Essence Mascara Lash Princess / Premium Tech",
+            "price": 9.99,
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    "add_to_cart": {
+      "event": "add_to_cart",
+      "params": {
+        "currency": "USD",
+        "value": 9.99,
+        "items": [
+          {
+            "item_id": 1,
+            "item_name": "Essence Mascara Lash Princess / Premium Tech",
+            "price": 9.99,
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    "begin_checkout": {
+      "event": "begin_checkout",
+      "params": {
+        "currency": "USD",
+        "value": 9.99,
+        "items": [
+          {
+            "item_id": 1,
+            "item_name": "Essence Mascara Lash Princess / Premium Tech",
+            "price": 9.99,
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    "add_shipping_info": {
+      "event": "add_shipping_info",
+      "params": {
+        "currency": "USD",
+        "value": 9.99,
+        "shipping_tier": "Express Delivery",
+        "country": "Indonesia",
+        "items": [
+          {
+            "item_id": 1,
+            "item_name": "Essence Mascara Lash Princess / Premium Tech",
+            "price": 9.99,
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    "add_payment_info": {
+      "event": "add_payment_info",
+      "params": {
+        "currency": "USD",
+        "value": 9.99,
+        "payment_type": "Credit Card (Visa/Mastercard)",
+        "items": [
+          {
+            "item_id": 1,
+            "item_name": "Essence Mascara Lash Princess / Premium Tech",
+            "price": 9.99,
+            "quantity": 1
+          }
+        ]
+      }
+    },
+    "purchase": {
+      "event": "purchase",
+      "params": {
+        "transaction_id": "ORD-2026-X892",
+        "value": 14.99,
+        "tax": 1.5,
+        "shipping": 3.5,
+        "currency": "USD",
+        "items": [
+          {
+            "item_id": 1,
+            "item_name": "Essence Mascara Lash Princess / Premium Tech",
+            "price": 9.99,
+            "quantity": 1
+          }
+        ]
+      }
+    }
+  },
+  "media": {
+    "image_urls": {
+      "hero_product": {
+        "url": "https://images.unsplash.com/photo-1618366712010-f4ae9c647dcb?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwxfHx3aXJlbGVzcyUyMG5vaXNlJTIwY2FuY2VsbGluZyUyMGhlYWRwaG9uZXMlMjB0aXRhbml1bXxlbnwwfHx8fDE3OTY2MTMzNzB8MA&ixlib=rb-4.1.0&q=85",
+        "category": "Hero Banner Product & Showcase Feature",
+        "description": "Ultra-sleek titanium black wireless noise cancelling headphones on minimal clean background"
+      },
+      "apple_minimal_workspace": {
+        "url": "https://images.unsplash.com/photo-1621768216002-5ac171876625?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjY2NjV8MHwxfHNlYXJjaHw0fHxhcHBsZSUyMHRlY2glMjBkZXZpY2VzJTIwbWluaW1hbGlzdHxlbnwwfHx8fDE3OTY2MTMzNzB8MA&ixlib=rb-4.1.0&q=85",
+        "category": "Apple Aesthetic Branding",
+        "description": "Apple metallic logo embossed texture on anodized aluminum"
+      },
+      "audio_lifestyle": {
+        "url": "https://images.unsplash.com/photo-1612116454817-2b0841e30eaf?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTB8MHwxfHNlYXJjaHwzfHx3aXJlbGVzcyUyMG5vaXNlJTIwY2FuY2VsbGluZyUyMGhlYWRwaG9uZXMlMjB0aXRhbml1bXxlbnwwfHx8fDE3OTY2MTMzNzB8MA&ixlib=rb-4.1.0&q=85",
+        "category": "Product Detail Alternate Angle",
+        "description": "White wireless over-ear studio headphones precision engineering"
+      }
+    }
+  },
+  "motion": {
+    "transition_defaults": "transition-all duration-200 ease-out",
+    "stagger_delay": 0.05,
+    "panel_slide": {
+      "initial": { "opacity": 0, "y": 20 },
+      "animate": { "opacity": 1, "y": 0 },
+      "exit": { "opacity": 0, "y": 20 }
+    },
+    "event_pill_pulse": "animate-pulse"
+  },
+  "accessibility": {
+    "wcag_compliance": "WCAG AA (minimum 4.5:1 text contrast)",
+    "data_testids": {
+      "config_platform_radio_prefix": "config-platform-radio-",
+      "config_id_input": "config-analytics-id-input",
+      "config_confirm_button": "config-confirm-button",
+      "nav_step_prefix": "nav-step-",
+      "event_dock_toggle": "event-dock-toggle-button",
+      "event_dock_clear": "event-dock-clear-button",
+      "event_dock_copy": "event-dock-copy-button",
+      "event_log_item_prefix": "event-log-item-",
+      "product_card_prefix": "product-card-",
+      "product_clickable_link": "product-clickable-link-1",
+      "add_to_cart_button": "product-add-to-cart-button",
+      "checkout_shipping_input_name": "checkout-shipping-name-input",
+      "checkout_shipping_input_city": "checkout-shipping-city-input",
+      "checkout_shipping_input_address": "checkout-shipping-address-input",
+      "checkout_payment_radio_prefix": "checkout-payment-method-",
+      "checkout_place_order_button": "checkout-place-order-button",
+      "thank_you_order_id": "thank-you-order-id",
+      "thank_you_restart_button": "thank-you-restart-simulation-button"
+    }
+  },
+  "instructions_to_main_agent": [
+    "Template is farm-ts (FastAPI backend + Vite/React 19 frontend). Ensure all code is strictly written in TypeScript (.tsx) in frontend/src/.",
+    "Install no extra fonts: use variable imports @fontsource-variable/outfit, @fontsource-variable/plus-jakarta-sans, and @fontsource-variable/jetbrains-mono inside frontend/src/index.css.",
+    "Set up a global AnalyticsContext / state machine that holds: { activePlatform: 'ga4' | 'gtm' | 'mixpanel' | 'amplitude', measurementId: string, events: Array<{ id: string, timestamp: string, eventName: string, payload: any, platform: string, rawSnippet: string }>, cart: { item: any, quantity: number } }.",
+    "Implement real mock dispatch logic for each platform in a helper frontend/src/lib/analytics.ts: window.gtag dispatch for GA4, window.dataLayer.push for GTM, window.mixpanel.track for Mixpanel, and window.amplitude.track for Amplitude, alongside pushing to the internal reactive event log.",
+    "The 5 pages must be implemented with dedicated routes in frontend/src/App.tsx: '/' (Config), '/shop' (Store catalog), '/product/:id' (Product detail), '/cart' (Cart & Checkout), '/thank-you' (Confirmation).",
+    "On the Store catalog (/shop), fetch products from https://dummyjson.com/products?limit=8 with fallback mock items. Only product #1 is clickable and dispatches select_item; other product cards are visually styled as locked/showcase items with a clear tooltip and disabled pointer events.",
+    "The Floating/Docked Live Event Log component must be present on every page or anchored globally in the main layout, showing a collapsible bottom/side drawer with dark syntax highlighting (JetBrains Mono), payload inspector, formatted JSON view, event count badge, and copy-to-clipboard action.",
+    "Follow Apple.com minimal design rules: crisp 1px borders (#E5E5EA), subtle translucent header (backdrop-blur-xl bg-white/80), generous whitespace (p-8 to p-12), high-contrast typography, and smooth transitions.",
+    "Ensure all data-testid attributes specified in accessibility.data_testids are attached to interactive elements for automated verification."
+  ]
+}
