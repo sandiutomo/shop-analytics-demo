@@ -29,6 +29,8 @@ cd frontend && yarn dev                                                # http://
 The root `vercel.json` defines two services: `backend` (FastAPI, rooted at
 `backend/`) and `frontend` (Vite, rooted at `frontend/`). Requests under
 `/api/*` are routed to the backend; all other paths are routed to the frontend.
+The frontend service rewrites client-side routes such as `/shop` to its app
+entry point, so refreshing or directly opening a store page serves the SPA.
 The frontend's existing relative `/api` requests therefore work without a
 service binding, since they are browser requests handled by the public rewrite.
 
