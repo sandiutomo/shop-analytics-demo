@@ -1,9 +1,12 @@
 // Real, hardcoded vendor integrations. Each enabled platform loads its own official
 // snippet/script and receives every funnel event through its native API.
-import type { Consent, ConsentPurpose, Dispatch, KeyValue, Platform, PlatformSetting } from "@/lib/types";
+import type { Consent, Dispatch, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 import { googleConsentSignals, purposeDecision } from "@/lib/consent";
+import { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, setGoogleTagGatewayUrl, word } from "@/lib/netmon";
 import { StatsigClient } from "@statsig/js-client";
+
+export { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 
 type Params = Record<string, unknown>;
 type Item = { item_id: string; item_name: string; price: number; quantity: number };
@@ -151,9 +154,9 @@ export const PLATFORM_META: Record<
   goatcounter: { label: "GoatCounter", short: "GoatCounter", idLabel: "Count endpoint", placeholder: "https://shop.goatcounter.com/count", description: "count.js · goatcounter.count({ path, event: true })" },
   openpanel: { label: "OpenPanel", short: "OpenPanel", idLabel: "Client ID", placeholder: "op_demo123", description: "OpenPanel JS · op('track', event, properties)" },
   onesignal: { label: "OneSignal", short: "OneSignal", idLabel: "App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", description: "Web SDK v16 · OneSignal.User.trackEvent(event, properties)" },
-  d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "Customer Insights web tracking · automatic page activity" },
+  d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "Customer Insights web tracking · page-view activity only; no ecommerce events" },
   salesforcedatacloud: { label: "Salesforce Data Cloud", short: "Data Cloud", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "Data Cloud Web SDK · SalesforceInteractions.sendEvent" },
-  salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "Marketing Cloud Web Collect · page activity tracking" },
+  salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "Web Collect · page-view activity only; no ecommerce events" },
   abtasty: { label: "AB Tasty", short: "AB Tasty", idLabel: "Tag identifier", placeholder: "1234567", description: "AB Tasty hosted tag · CTA assignment and experiment events", extraLabel: "CTA campaign ID (required)", extraPlaceholder: "246802" },
   statsig: { label: "Statsig", short: "Statsig", idLabel: "Client SDK key", placeholder: "client-…", description: "Statsig JavaScript SDK · assigns the hero CTA experiment and logs events" },
   bingads: { label: "Microsoft Advertising (Bing) UET", short: "Bing UET", idLabel: "UET tag ID", placeholder: "12345678", description: "Microsoft UET tag · event goals and purchase revenue" },
@@ -372,53 +375,6 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script>\n  _linkedin_partner_id = "${id}";\n  window._linkedin_data_partner_ids = window._linkedin_data_partner_ids || [];\n  window._linkedin_data_partner_ids.push(_linkedin_partner_id);\n</script>\n<script>/* Insight Tag loader → insight.min.js */</script>${s.extra ? `\n<!-- purchase → lintrk('track', { conversion_id: ${s.extra} }) -->` : ""}`;
   }
 }
-
-// Demo purpose mapping; Google tags use Consent Mode rather than SDK load gating.
-export const GOOGLE_TAG_PLATFORMS = new Set<Platform>(["ga4", "gtm", "googleads"]);
-export const PLATFORM_PURPOSES: Record<Platform, ConsentPurpose[]> = {
-  ga4: ["analytics"],
-  gtm: ["analytics", "advertising", "personalization"],
-  mixpanel: ["analytics"],
-  amplitude: ["analytics"],
-  posthog: ["analytics"],
-  umami: ["analytics"],
-  fbpixel: ["advertising"],
-  linkedin: ["advertising"],
-  tiktok: ["advertising"],
-  matomo: ["analytics"],
-  simpleanalytics: ["analytics"],
-  plausible: ["analytics"],
-  rybbit: ["analytics"],
-  adobe: ["analytics"],
-  braze: ["personalization"],
-  moengage: ["personalization"],
-  segment: ["analytics"],
-  clarity: ["analytics"],
-  fullstory: ["analytics"],
-  openai: ["advertising"],
-  snowplow: ["analytics"],
-  tealium: ["analytics"],
-  treasuredata: ["analytics"],
-  triplewhale: ["advertising"],
-  elevar: ["analytics"],
-  piwikpro: ["analytics"],
-  heap: ["analytics"],
-  insider: ["personalization"],
-  klaviyo: ["personalization"],
-  clevertap: ["personalization"],
-  goatcounter: ["analytics"],
-  openpanel: ["analytics"],
-  onesignal: ["personalization"],
-  d365: ["personalization"],
-  salesforcedatacloud: ["analytics"],
-  salesforcemc: ["personalization"],
-  abtasty: ["analytics"],
-  statsig: ["analytics"],
-  bingads: ["advertising"],
-  snappixel: ["advertising"],
-  spotify: ["advertising"],
-  googleads: ["advertising", "personalization"],
-};
 
 type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released">>;
 let onStatus: (eventId: string, platform: Platform, patch: StatusPatch) => void = () => undefined;
@@ -1376,6 +1332,14 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
         note: "OneSignal Custom Events require a logged-in user and Web SDK 16.5.0 or later.",
       };
     case "d365":
+      if (name === "page_view") {
+        return {
+          code: "// Customer Insights web tracking records page activity; no custom ecommerce event is sent.",
+          run: () => undefined,
+          tests: null,
+          note: "SPA page view logged in the EventDock; this is not sent as a custom Dynamics 365 event.",
+        };
+      }
       return {
         code: "// Customer Insights - Journeys Web Tracking records page activity automatically; it has no generic browser ecommerce-event API.",
         run: () => undefined,
@@ -1390,6 +1354,14 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
         note: "Sends an interaction through the Data Cloud Web SDK; fields must match your configured event schema.",
       };
     case "salesforcemc":
+      if (name === "page_view") {
+        return {
+          code: "// Web Collect records page activity; no custom ecommerce event is sent.",
+          run: () => undefined,
+          tests: null,
+          note: "SPA page view logged in the EventDock; this is not sent as a custom Marketing Cloud event.",
+        };
+      }
       return {
         code: "// Marketing Cloud Engagement Web Collect records page activity; no ecommerce event was sent.",
         run: () => undefined,

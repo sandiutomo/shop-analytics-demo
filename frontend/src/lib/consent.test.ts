@@ -8,6 +8,8 @@ import {
   normalizeConsent,
   purposeDecision,
 } from "@/lib/consent";
+import { EXPERIMENT_PURPOSES, PLATFORM_PURPOSES } from "@/lib/platformConsent";
+import type { Platform } from "@/lib/types";
 
 describe("purpose-based consent", () => {
   it("migrates saved marketing consent to advertising and personalization", () => {
@@ -33,6 +35,44 @@ describe("purpose-based consent", () => {
       advertising: true,
       personalization: false,
     })).toBe(true);
+  });
+
+  it("requires analytics and personalization before assigning experiment variants", () => {
+    expect(purposeDecision(EXPERIMENT_PURPOSES, null)).toBeNull();
+    expect(purposeDecision(EXPERIMENT_PURPOSES, {
+      necessary: true,
+      analytics: true,
+      advertising: false,
+      personalization: false,
+    })).toBe(false);
+    expect(purposeDecision(EXPERIMENT_PURPOSES, {
+      necessary: true,
+      analytics: true,
+      advertising: false,
+      personalization: true,
+    })).toBe(true);
+    expect(PLATFORM_PURPOSES.abtasty).toEqual(EXPERIMENT_PURPOSES);
+    expect(PLATFORM_PURPOSES.statsig).toEqual(EXPERIMENT_PURPOSES);
+  });
+
+  it("requires advertising consent for advertising pixels and delivery platforms", () => {
+    const advertisingPlatforms: Platform[] = [
+      "fbpixel", "linkedin", "tiktok", "openai", "triplewhale", "bingads",
+      "snappixel", "spotify", "googleads",
+    ];
+    for (const platform of advertisingPlatforms) {
+      expect(PLATFORM_PURPOSES[platform], platform).toContain("advertising");
+    }
+  });
+
+  it("requires personalization consent for lifecycle and messaging platforms", () => {
+    const personalizationPlatforms: Platform[] = [
+      "braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal",
+      "d365", "salesforcemc",
+    ];
+    for (const platform of personalizationPlatforms) {
+      expect(PLATFORM_PURPOSES[platform], platform).toContain("personalization");
+    }
   });
 
   it("maps TCF purpose consent to and from the demo's purpose model", () => {

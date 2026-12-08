@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import type { CSSProperties } from "react";
 import { AnimatePresence, motion, useDragControls } from "motion/react";
-import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, GripHorizontal, History, Minus, RotateCcw, ShieldBan, Terminal, Trash2 } from "lucide-react";
+import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, GripHorizontal, GripVertical, History, Minus, RotateCcw, ShieldBan, Terminal, Trash2 } from "lucide-react";
 import ConsentReplay from "@/components/ConsentReplay";
 import { toast } from "sonner";
 import { useShop } from "@/context/ShopContext";
@@ -33,6 +34,8 @@ const GOOGLE_ADDITIONAL_SIGNAL_KEYS = [
   "functionality_storage",
   "security_storage",
 ] as const;
+const MIN_DOCK_WIDTH = 320;
+const MAX_DOCK_WIDTH = 720;
 
 function StatusDot({ state, size = 8 }: { state: NetState; size?: number }) {
   const st = STATE[state];
@@ -274,6 +277,8 @@ export default function EventDock() {
     utm_campaign: "pmax",
   });
   const [replay, setReplay] = useState(false);
+  const [dockWidth, setDockWidth] = useState(380);
+  const resizeStart = useRef<{ pointerId: number; x: number; width: number } | null>(null);
   useEffect(() => setTcfPurposes(consentToTcfPurposes(consent)), [consent]);
   const tcfMappedConsent = consentFromTcfPurposes(tcfPurposes);
   const googleSignals = googleConsent(consent);
@@ -325,9 +330,54 @@ export default function EventDock() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-auto absolute bottom-0 right-0 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#121214]/90 text-[#F5F5F7] shadow-[0_24px_80px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:max-h-[80dvh] sm:w-[380px]"
+            style={{ "--event-dock-width": `${dockWidth}px` } as CSSProperties}
+            className="pointer-events-auto absolute bottom-0 right-0 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#121214]/90 text-[#F5F5F7] shadow-[0_24px_80px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:max-h-[80dvh] sm:w-[min(var(--event-dock-width),100%)]"
             data-testid="event-dock"
           >
+            <div
+              role="separator"
+              aria-label="Resize EventDock"
+              aria-orientation="vertical"
+              aria-valuemin={MIN_DOCK_WIDTH}
+              aria-valuemax={MAX_DOCK_WIDTH}
+              aria-valuenow={dockWidth}
+              aria-valuetext={`${dockWidth} pixels`}
+              tabIndex={0}
+              onPointerDown={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                event.currentTarget.setPointerCapture(event.pointerId);
+                resizeStart.current = { pointerId: event.pointerId, x: event.clientX, width: dockWidth };
+              }}
+              onPointerMove={(event) => {
+                const start = resizeStart.current;
+                if (!start || start.pointerId !== event.pointerId) return;
+                const availableWidth = bounds.current?.clientWidth ?? window.innerWidth;
+                const maxWidth = Math.min(MAX_DOCK_WIDTH, availableWidth);
+                const minWidth = Math.min(MIN_DOCK_WIDTH, maxWidth);
+                const width = start.width + start.x - event.clientX;
+                setDockWidth(Math.min(maxWidth, Math.max(minWidth, width)));
+              }}
+              onPointerUp={(event) => {
+                if (resizeStart.current?.pointerId !== event.pointerId) return;
+                resizeStart.current = null;
+                event.currentTarget.releasePointerCapture(event.pointerId);
+              }}
+              onPointerCancel={() => { resizeStart.current = null; }}
+              onKeyDown={(event) => {
+                if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+                event.preventDefault();
+                const availableWidth = bounds.current?.clientWidth ?? window.innerWidth;
+                const maxWidth = Math.min(MAX_DOCK_WIDTH, availableWidth);
+                const minWidth = Math.min(MIN_DOCK_WIDTH, maxWidth);
+                const delta = event.key === "ArrowLeft" ? 24 : -24;
+                setDockWidth((width) => Math.min(maxWidth, Math.max(minWidth, width + delta)));
+              }}
+              className="absolute inset-y-0 left-0 z-10 hidden w-3 cursor-ew-resize touch-none items-center justify-center text-[#52525B] hover:text-[#98989D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2997FF] sm:flex"
+              data-testid="event-dock-resize-handle"
+            >
+              <GripVertical className="size-4" />
+            </div>
             <header
               onPointerDown={(e) => drag.start(e)}
               className="flex cursor-grab touch-none select-none flex-wrap items-center gap-1 border-b border-[#27272A] px-2 py-2 active:cursor-grabbing sm:flex-nowrap sm:gap-2 sm:px-4 sm:py-3"
@@ -400,12 +450,14 @@ export default function EventDock() {
                 onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => setDockOpen(false)}
                 className="rounded-md p-1.5 text-[#98989D] transition-colors duration-150 hover:bg-white/10 hover:text-white"
-                aria-label="Minimise log"
+                aria-label="Minimize EventDock"
+                title="Minimize EventDock"
                 data-testid="event-dock-collapse-button"
               >
                 <Minus className="size-4" />
               </button>
             </header>
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {panel && (
               <div className="border-b border-[#27272A] bg-black/30 px-4 py-3" data-testid="adblock-panel">
                 <div className="flex items-center justify-between">
@@ -589,12 +641,17 @@ export default function EventDock() {
               </div>
             )}
             {attributionPanel && (
-              <div className="max-h-[32vh] overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3" data-testid="attribution-playground">
+              <div className="max-h-[55dvh] overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3" data-testid="attribution-playground">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-white">Attribution playground</p>
-                  <button type="button" onClick={resetAttribution} className="text-[11px] text-[#2997FF] hover:underline" data-testid="attribution-reset-button">
-                    Reset
-                  </button>
+                  <div className="flex items-center gap-3">
+                    <button type="button" onClick={applyCampaign} className="rounded-full bg-[#0071E3] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0077ED]" data-testid="attribution-apply-button">
+                      Apply campaign
+                    </button>
+                    <button type="button" onClick={resetAttribution} className="text-[11px] text-[#2997FF] hover:underline" data-testid="attribution-reset-button">
+                      Reset
+                    </button>
+                  </div>
                 </div>
                 <p className="mt-1 text-[11px] text-[#98989D]">
                   Incoming UTMs are captured automatically. First touch stays fixed for this tab; applying another campaign updates last touch.
@@ -614,9 +671,6 @@ export default function EventDock() {
                     </label>
                   ))}
                 </div>
-                <button type="button" onClick={applyCampaign} className="mt-2 rounded-full bg-[#0071E3] px-3 py-1.5 text-[11px] font-medium text-white hover:bg-[#0077ED]" data-testid="attribution-apply-button">
-                  Apply campaign
-                </button>
                 <div className="mt-3 grid gap-2 sm:grid-cols-2">
                   <div className="rounded-lg bg-white/[0.04] px-3 py-2">
                     <p className="text-[10px] uppercase tracking-wide text-[#98989D]">First touch</p>
@@ -657,12 +711,13 @@ export default function EventDock() {
                   : "No platforms active. Pick at least one on the Config page."}
               </div>
             ) : (
-              <ul className="flex-1 overflow-y-auto overscroll-contain">
+              <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                 {events.map((evt, i) => (
                   <EventRow key={evt.id} evt={evt} index={i} defaultOpen={false} sessions={sessions} />
                 ))}
               </ul>
             )}
+            </div>
           </motion.aside>
         ) : (
           <motion.button
@@ -672,6 +727,8 @@ export default function EventDock() {
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.9 }}
             onClick={() => setDockOpen(true)}
+            aria-label={`Restore EventDock, ${events.length} events`}
+            title="Restore EventDock"
             className="pointer-events-auto absolute bottom-0 right-0 flex items-center gap-2 rounded-full bg-[#121214] px-4 py-3 text-sm font-medium text-white shadow-2xl transition-transform duration-150 hover:scale-[1.03] active:scale-95"
             data-testid="event-dock-toggle-button"
           >

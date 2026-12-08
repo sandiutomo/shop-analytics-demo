@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Code2, Cookie, Plus, RotateCcw, Sparkles, Video, X } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Code2, Cookie, Plus, RotateCcw, Sparkles, Video, X } from "lucide-react";
 import { DEMO_CUSTOM_PARAMETERS, DEMO_USER_PROPERTIES, PRESETS, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
@@ -279,6 +279,8 @@ export default function Config() {
                         <Label htmlFor={`id-${p}`} className="text-xs text-[#6E6E73]">{meta.idLabel}</Label>
                         <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={["d365", "salesforcedatacloud", "salesforcemc"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())} data-testid={`config-analytics-id-input-${p}`} />
                         {["d365", "salesforcedatacloud", "salesforcemc"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
+                        {p === "d365" && <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-d365-disclaimer">Customer Insights web tracking records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Dynamics 365 events. Product, cart, checkout, and purchase events are not sent.</p>}
+                        {p === "salesforcemc" && <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-salesforcemc-disclaimer">Web Collect records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Marketing Cloud events. Product, cart, checkout, and purchase events are not sent.</p>}
                         {p === "statsig" && draft[p].id && !draft[p].id.trim().startsWith("client-") && <p className="mt-1 text-xs text-[#D32F2F]">Use a Statsig client SDK key starting with “client-”.</p>}
                         {p === "statsig" && <p className="mt-1 text-xs text-[#6E6E73]">Create <code>hero_cta_v1</code> with a <code>variant</code> value of <code>control</code> or <code>treatment</code>. Configure both groups in the experiment allocation; assignment stays sticky per browser. Clear localStorage key <code>sdc.visitor.id</code> to test a new visitor.</p>}
                         {p === "abtasty" && <p className="mt-1 text-xs text-[#6E6E73]">Name the campaign <code>hero_cta_v1</code> and its variations exactly <code>control</code> and <code>treatment</code>.</p>}
@@ -356,7 +358,7 @@ export default function Config() {
         </div>
 
         <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-          <section className="rounded-2xl border border-[#E5E5EA] bg-white p-4" data-testid="config-google-tag-gateway-section">
+          <section className="rounded-2xl border border-[#E5E5EA] bg-[#FFF7E6] p-4" data-testid="config-google-tag-gateway-section">
               <div className="flex items-start gap-3">
                 <div className="flex-1">
                   <h2 className="text-base font-semibold">Google Tag Gateway</h2>
@@ -399,14 +401,14 @@ export default function Config() {
               )}
           </section>
 
-          <section className="flex items-start gap-3 rounded-2xl border border-[#E5E5EA] bg-white p-4" data-testid="config-consent-section">
+          <section className="flex items-start gap-3 rounded-2xl border border-[#E5E5EA] bg-[#F5F3FF] p-4" data-testid="config-consent-section">
             <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7]">
               <Cookie className="size-4" />
             </span>
             <div className="flex-1">
               <h2 className="text-base font-semibold">Cookie consent banner</h2>
               <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
-                SDKs are gated by their assigned purposes: analytics, advertising, or personalization.
+                Advertising consent gates ad pixels; personalization gates lifecycle messaging and experiment assignment. Experiment measurement also requires analytics consent. Google tags stay loaded and receive Consent Mode signals.
               </p>
             </div>
             <button
@@ -421,27 +423,6 @@ export default function Config() {
             </button>
           </section>
 
-          <div className="overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7]">
-            <div className="flex items-center gap-2 border-b border-[#27272A] px-4 py-3 text-sm">
-              <Code2 className="size-4 text-[#2997FF]" /> Install snippet
-            </div>
-            {enabled.length > 1 && (
-              <div className="flex flex-wrap gap-1 border-b border-[#27272A] px-3 py-2">
-                {enabled.map((p) => (
-                  <button key={p} type="button" onClick={() => setPreview(p)} className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors duration-150 ${p === shown ? "bg-white/10 text-white" : "text-[#98989D] hover:text-white"}`} data-testid={`config-snippet-tab-${p}`}>
-                    <PlatformIcon platform={p} size={11} light /> {PLATFORM_META[p].short}
-                  </button>
-                ))}
-              </div>
-            )}
-            <pre className="max-h-80 overflow-auto p-4 font-mono text-[11px] leading-relaxed text-[#7EE787]" data-testid="config-install-snippet">
-              {shownSetting
-                ? googleTagGatewayEnabled && !isSecureGatewayUrl(googleTagGatewayUrl)
-                  ? "// Enter a valid HTTPS Google Tag Gateway base URL."
-                  : installCode(shownSetting, kvToObject(user), requireConsent, googleTagGatewayEnabled ? googleTagGatewayUrl : null)
-                : "// Select at least one platform"}
-            </pre>
-          </div>
           <Button
             size="lg"
             disabled={!enabled.length || invalid.length > 0 || Boolean(invalidGatewayUrl) || save.isPending}
@@ -458,15 +439,38 @@ export default function Config() {
           >
             {save.isPending ? "Saving…" : `Activate ${enabled.length || ""} & open the store`} <ArrowRight className="ml-1 size-4" />
           </Button>
-          <p className="text-center text-xs text-[#86868B]" data-testid="config-id-hint">
-            {!enabled.length
-              ? "Select at least one platform to continue."
-              : invalid.length
-                ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS tracking script URL)` : PLATFORM_META[p].short).join(", ")}.`
-                : invalidGatewayUrl
-                  ? "Enter a valid HTTPS Google Tag Gateway base URL."
-                  : `${enabled.length} platform${enabled.length > 1 ? "s" : ""} ready · currency IDR`}
-          </p>
+
+          <details className="group overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7]" data-testid="config-install-snippet-accordion">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
+              <Code2 className="size-4 text-[#2997FF]" /> Install snippet
+              <ChevronDown className="ml-auto size-4 text-[#98989D] transition-transform group-open:rotate-180" />
+            </summary>
+            {enabled.length > 1 && (
+              <div className="flex flex-wrap gap-1 border-t border-[#27272A] px-3 py-2">
+                {enabled.map((p) => (
+                  <button key={p} type="button" onClick={() => setPreview(p)} className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors duration-150 ${p === shown ? "bg-white/10 text-white" : "text-[#98989D] hover:text-white"}`} data-testid={`config-snippet-tab-${p}`}>
+                    <PlatformIcon platform={p} size={11} light /> {PLATFORM_META[p].short}
+                  </button>
+                ))}
+              </div>
+            )}
+            <pre className="max-h-80 overflow-auto border-t border-[#27272A] p-4 font-mono text-[11px] leading-relaxed text-[#7EE787]" data-testid="config-install-snippet">
+              {shownSetting
+                ? googleTagGatewayEnabled && !isSecureGatewayUrl(googleTagGatewayUrl)
+                  ? "// Enter a valid HTTPS Google Tag Gateway base URL."
+                  : installCode(shownSetting, kvToObject(user), requireConsent, googleTagGatewayEnabled ? googleTagGatewayUrl : null)
+                : "// Select at least one platform"}
+            </pre>
+          </details>
+          {(!enabled.length || invalid.length > 0 || Boolean(invalidGatewayUrl)) && (
+            <p className="text-center text-xs text-[#86868B]" data-testid="config-id-hint">
+              {!enabled.length
+                ? "Select at least one platform to continue."
+                : invalid.length
+                  ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS tracking script URL)` : PLATFORM_META[p].short).join(", ")}.`
+                  : "Enter a valid HTTPS Google Tag Gateway base URL."}
+            </p>
+          )}
         </div>
       </div>
     </div>

@@ -6,6 +6,7 @@ import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbta
 import { setBlockedPlatforms } from "@/lib/netmon";
 import { CURRENCY } from "@/lib/products";
 import { consentEquals, consentFromTcfData, normalizeConsent, purposeDecision } from "@/lib/consent";
+import { EXPERIMENT_PURPOSES } from "@/lib/platformConsent";
 import { attributionEventParams, EMPTY_ATTRIBUTION, parseUtmParams, recordAttributionTouch } from "@/lib/attribution";
 import type { AnalyticsConfig, CartLine, Consent, Dispatch, DummyProduct, LoggedEvent, Platform } from "@/lib/types";
 import type { AttributionState, AttributionTouch } from "@/lib/attribution";
@@ -121,7 +122,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [recording, setRecording] = useState<Platform[]>([]);
   const statsigSetting = config?.platforms.find((setting) => setting.platform === "statsig");
   const abtastySetting = config?.platforms.find((setting) => setting.platform === "abtasty");
-  const experimentConsentAllowed = !config?.require_consent || purposeDecision(["analytics"], consent) === true;
+  const experimentConsentAllowed = !config?.require_consent || purposeDecision(EXPERIMENT_PURPOSES, consent) === true;
   const experimentReady = !experimentLoading;
   const [blocked, setBlocked] = useState<Platform[]>(() => {
     const list = load<Platform[]>(localStorage, BLOCKED_KEY, []);

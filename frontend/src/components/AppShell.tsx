@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { BarChart3, Cookie, ShoppingBag } from "lucide-react";
 import { useShop } from "@/context/ShopContext";
@@ -16,11 +17,24 @@ const STEPS = [
 ];
 
 export default function AppShell() {
-  const { pathname } = useLocation();
-  const { config, cart, consent, consentOpen, setConsentOpen, recording } = useShop();
+  const { pathname, search, hash } = useLocation();
+  const { config, cart, consent, consentOpen, setConsentOpen, recording, track } = useShop();
+  const lastPageView = useRef<string | null>(null);
   const platforms = config?.configured ? config.platforms : [];
   const activeIdx = STEPS.findIndex((s) => s.match(pathname));
   const cartCount = cart.reduce((s, l) => s + l.quantity, 0);
+
+  useEffect(() => {
+    if (!config?.configured) return;
+    const pagePath = `${pathname}${search}${hash}`;
+    if (lastPageView.current === pagePath) return;
+    lastPageView.current = pagePath;
+    track("page_view", {
+      page_path: pagePath,
+      page_title: document.title,
+      page_location: window.location.href,
+    });
+  }, [config?.configured, pathname, search, hash, track]);
 
   return (
     <div className="min-h-screen">
