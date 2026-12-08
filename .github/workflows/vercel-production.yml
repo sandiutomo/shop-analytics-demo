@@ -49,6 +49,9 @@ jobs:
         with:
           node-version: 22
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v10.4.2
+
       - name: Build and deploy to Vercel
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
