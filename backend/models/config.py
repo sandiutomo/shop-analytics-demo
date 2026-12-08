@@ -11,7 +11,8 @@ Platform = Literal[
     "segment", "clarity", "fullstory",
     "openai", "snowplow", "tealium", "treasuredata", "triplewhale", "elevar", "piwikpro", "heap",
     "insider", "klaviyo", "clevertap", "goatcounter", "openpanel", "onesignal", "d365",
-    "salesforcedatacloud", "salesforcemc", "googleads",
+    "salesforcedatacloud", "salesforcemc", "abtasty", "statsig", "bingads", "snappixel",
+    "spotify", "googleads",
 ]
 
 
@@ -81,6 +82,28 @@ class AnalyticsConfigIn(BaseModel):
                     raise ValueError("Salesforce tracking script URL must be an absolute HTTPS URL") from exc
                 if url.scheme != "https" or not url.hostname or url.username or url.password:
                     raise ValueError("Salesforce tracking script URL must be an absolute HTTPS URL")
+        return self
+
+    @model_validator(mode="after")
+    def validate_statsig_client_key(self):
+        for platform in self.platforms:
+            if platform.platform == "statsig" and not platform.analytics_id.startswith("client-"):
+                raise ValueError("Statsig requires a client SDK key starting with 'client-'")
+        return self
+
+    @model_validator(mode="after")
+    def validate_abtasty_campaign(self):
+        for platform in self.platforms:
+            if platform.platform == "abtasty":
+                if not platform.extra or not re.fullmatch(r"[0-9]+", platform.extra):
+                    raise ValueError("AB Tasty requires the numeric campaign ID for the CTA experiment")
+        return self
+
+    @model_validator(mode="after")
+    def validate_bing_uet_id(self):
+        for platform in self.platforms:
+            if platform.platform == "bingads" and not re.fullmatch(r"[0-9]+", platform.analytics_id):
+                raise ValueError("Microsoft UET tag ID must be numeric")
         return self
 
 

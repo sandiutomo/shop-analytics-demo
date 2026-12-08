@@ -61,6 +61,22 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
         )
         self.assertEqual([platform.platform for platform in config.platforms], names)
 
+    def test_new_ad_pixels_and_experiment_platforms_are_accepted(self):
+        names = ["bingads", "snappixel", "spotify", "abtasty", "statsig"]
+        config = AnalyticsConfigIn(platforms=[
+            {"platform": "bingads", "analytics_id": "12345678"},
+            {"platform": "snappixel", "analytics_id": "snap-pixel-id"},
+            {"platform": "spotify", "analytics_id": "spotify-pixel-id"},
+            {"platform": "abtasty", "analytics_id": "tag-id", "extra": "246802"},
+            {"platform": "statsig", "analytics_id": "client-demo"},
+        ])
+        self.assertEqual([platform.platform for platform in config.platforms], names)
+
+        with self.assertRaisesRegex(ValidationError, "campaign ID"):
+            AnalyticsConfigIn(platforms=[{"platform": "abtasty", "analytics_id": "tag-id"}])
+        with self.assertRaisesRegex(ValidationError, "numeric"):
+            AnalyticsConfigIn(platforms=[{"platform": "bingads", "analytics_id": "not-numeric"}])
+
     def test_dynamics_365_requires_an_https_tracking_script(self):
         with self.assertRaisesRegex(ValidationError, "absolute HTTPS URL"):
             AnalyticsConfigIn(platforms=[{"platform": "d365", "analytics_id": "demo123"}])

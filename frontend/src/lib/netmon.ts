@@ -57,6 +57,11 @@ const PATTERNS: Record<Platform, RegExp> = {
   d365: /dynamics\.com\/.*(tracking|event)/i,
   salesforcedatacloud: /c360a\.salesforce\.com\/(?:beacon|web\/events)\//i,
   salesforcemc: /(marketingcloud|exacttarget)\.com\//i,
+  abtasty: /abtasty\.com\//i,
+  statsig: /statsigapi\.net\//i,
+  bingads: /bat\.bing\.com\//i,
+  snappixel: /sc-static\.net|tr\.snapchat\.com/i,
+  spotify: /pixels\.spotify\.com\/v1\/ingest|pixel\.byspotify\.com/i,
   googleads: /googleadservices\.com\/pagead\/conversion|google\.com\/pagead\/(1p-)?conversion/i,
 };
 let googleGatewayPattern: RegExp | null = null;

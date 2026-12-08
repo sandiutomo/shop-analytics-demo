@@ -1,5 +1,5 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
-import { Cookie, ShoppingBag } from "lucide-react";
+import { BarChart3, Cookie, ShoppingBag } from "lucide-react";
 import { useShop } from "@/context/ShopContext";
 import PlatformIcon from "@/components/PlatformIcon";
 import { PLATFORM_META } from "@/lib/analytics";
@@ -25,7 +25,7 @@ export default function AppShell() {
   return (
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 w-full border-b border-black/[0.06] bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-14 max-w-7xl items-center gap-2 px-3 sm:gap-6 sm:px-6 lg:px-8">
           <Link to="/shop" className="flex items-baseline gap-2" data-testid="nav-brand-link">
             <span className="font-heading text-lg font-semibold tracking-tight">SANDBOX</span>
             <span className="hidden text-xs text-[#86868B] sm:inline">Dummy Commerce</span>
@@ -48,10 +48,19 @@ export default function AppShell() {
               </span>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-3 md:ml-0">
+          <Link
+            to="/insights"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-1 text-xs font-medium text-[#6E6E73] transition-colors hover:bg-[#F5F5F7] hover:text-[#1D1D1F] sm:gap-1.5 sm:px-3"
+            data-testid="nav-insights-link"
+            aria-label="Analytics Insights"
+            title="Analytics Insights"
+          >
+            <BarChart3 className="size-4 sm:size-3.5" /> <span className="hidden sm:inline">Insights</span>
+          </Link>
+          <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3 md:ml-0">
             <Link
               to="/"
-              className="rounded-full border border-[#E5E5EA] bg-white px-2.5 py-1 text-xs font-medium text-[#1D1D1F] transition-colors duration-150 hover:border-[#0071E3]"
+              className="whitespace-nowrap rounded-full border border-[#E5E5EA] bg-white px-2 py-1 text-[10px] font-medium text-[#1D1D1F] transition-colors duration-150 hover:border-[#0071E3] sm:px-2.5 sm:text-xs"
               data-testid="nav-platform-pill"
             >
               {platforms.length ? (
@@ -114,6 +123,21 @@ export default function AppShell() {
             </Link>
           </div>
         </div>
+        <nav className="border-t border-black/[0.04] px-3 py-1.5 md:hidden" aria-label="Funnel progress">
+          <div className="mx-auto flex max-w-7xl items-center gap-1 overflow-x-auto">
+            {STEPS.map((step, index) => (
+              <span
+                key={step.key}
+                aria-current={index === activeIdx ? "step" : undefined}
+                className={`shrink-0 rounded-full px-2 py-1 text-[10px] ${
+                  index === activeIdx ? "bg-[#1D1D1F] text-white" : index < activeIdx ? "text-[#1D1D1F]" : "text-[#86868B]"
+                }`}
+              >
+                {index + 1}. {step.label}
+              </span>
+            ))}
+          </div>
+        </nav>
       </header>
       <main className="pb-16">
         <Outlet />

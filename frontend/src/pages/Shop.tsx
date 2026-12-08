@@ -11,11 +11,16 @@ const matchesSearch = (product: { title: string; brand?: string; category: strin
   `${product.title} ${product.brand ?? ""} ${product.category}`.toLowerCase().includes(term.toLowerCase());
 
 export default function Shop() {
-  const { config, track } = useShop();
+  const { config, track, experimentVariant, experimentProvider, experimentReady } = useShop();
   const { data: products, isLoading, isError } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
   const featured = products?.find((p) => p.id === FEATURED_ID);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const experimentExposure = useMemo(() => experimentVariant ? ({
+    experiment_key: "hero_cta_v1",
+    experiment_variant: experimentVariant,
+    experiment_name: "Hero call-to-action copy",
+  }) : null, [experimentVariant]);
   const filteredProducts = useMemo(
     () => products?.filter((product) => matchesSearch(product, query)),
     [products, query],
@@ -26,6 +31,7 @@ export default function Shop() {
     [products],
   );
   useTrackOnce("view_item_list", listParams);
+  useTrackOnce("experiment_exposure", experimentReady ? experimentExposure : null);
 
   const onSelect = (product: NonNullable<typeof products>[number], index: number) => {
     track("select_item", { ...LIST, items: [toItem(product, 1, index)] });
@@ -50,28 +56,39 @@ export default function Shop() {
 
       {/* Promo banner */}
       <section className="bg-black text-[#F5F5F7]" data-testid="promo-banner">
-        <div className="mx-auto grid max-w-7xl items-center gap-10 px-4 py-14 sm:px-6 md:grid-cols-2 lg:px-8 lg:py-20">
+        <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 sm:gap-10 sm:px-6 sm:py-14 md:grid-cols-2 lg:px-8 lg:py-20">
           <div className="animate-fade-up">
             <span className="rounded-full bg-[#2997FF]/15 px-3 py-1 text-xs font-medium text-[#2997FF]">
               Promo Gajian · Diskon 20%
             </span>
-            <h1 className="mt-5 text-5xl font-semibold leading-[1.05] sm:text-6xl">
+            <h1 className="mt-5 text-4xl font-semibold leading-[1.05] sm:text-6xl">
               Lash Princess.
               <br />
               <span className="text-[#A1A1A6]">Volume, reimagined.</span>
             </h1>
-            <p className="mt-5 max-w-md text-lg text-[#A1A1A6]">
+            <p className="mt-5 max-w-md text-base text-[#A1A1A6] sm:text-lg">
               Our featured product of the season. Dramatic, long-lasting lashes — and a perfectly
               instrumented purchase funnel.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-5">
+              <span className="rounded-full border border-white/15 px-3 py-1 text-[11px] text-[#A1A1A6]" data-testid="experiment-variant-badge">
+                {experimentVariant ? `A/B test · ${experimentProvider} · ${experimentVariant}` : "A/B test inactive"}
+              </span>
+              {experimentVariant && <span className="text-xs text-[#86868B]">Assignment is sticky per visitor; Reset stats does not change it.</span>}
               <Link
                 to={`/product/${FEATURED_ID}`}
-                onClick={() => featured && onSelect(featured, products?.indexOf(featured) ?? 0)}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-6 py-3 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-95"
+                onClick={(event) => {
+                  if (!experimentReady) {
+                    event.preventDefault();
+                    return;
+                  }
+                  if (featured) onSelect(featured, products?.indexOf(featured) ?? 0);
+                }}
+                aria-disabled={!experimentReady}
+                className={`inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-6 py-3 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-95 ${experimentReady ? "" : "cursor-wait opacity-70"}`}
                 data-testid="promo-banner-shop-button"
               >
-                Buy now <ArrowRight className="size-4" />
+                {!experimentReady ? "Loading A/B test…" : experimentVariant === "control" ? "Buy now" : experimentVariant === "treatment" ? "Discover the product" : "Shop now"} <ArrowRight className="size-4" />
               </Link>
               <span className="text-sm text-[#86868B]">Free shipping on Standard delivery</span>
             </div>
@@ -88,10 +105,10 @@ export default function Shop() {
       </section>
 
       {/* Product list */}
-      <section className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+      <section className="mx-auto max-w-7xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
-            <h2 className="text-3xl font-semibold">The latest. <span className="text-[#86868B]">Take a look.</span></h2>
+            <h2 className="text-2xl font-semibold sm:text-3xl">The latest. <span className="text-[#86868B]">Take a look.</span></h2>
             <p className="mt-2 text-sm text-[#6E6E73]">
               Search products and open any item to explore the instrumented journey.
             </p>

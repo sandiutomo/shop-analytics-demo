@@ -6,6 +6,7 @@ import Shop from "@/pages/Shop";
 import ProductDetail from "@/pages/ProductDetail";
 import Cart from "@/pages/Cart";
 import ThankYou from "@/pages/ThankYou";
+import Insights from "@/pages/Insights";
 
 // One <Route> per page in src/pages; BrowserRouter already wraps this in main.tsx.
 export default function App() {
@@ -18,6 +19,7 @@ export default function App() {
           <Route path="/product/:id" element={<ProductDetail />} />
           <Route path="/cart" element={<Cart />} />
           <Route path="/thank-you/:orderId" element={<ThankYou />} />
+          <Route path="/insights" element={<Insights />} />
           <Route path="*" element={<Shop />} />
         </Route>
       </Routes>

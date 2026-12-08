@@ -125,8 +125,8 @@ export default function Cart() {
   };
 
   const placeOrder = useMutation({
-    mutationFn: (body: OrderCreate) => apiPost<Order>("/orders", body),
-    onSuccess: (order) => {
+    mutationFn: ({ order }: { order: OrderCreate; eventId: string }) => apiPost<Order>("/orders", order),
+    onSuccess: (order, request) => {
       track("purchase", {
         transaction_id: order.transaction_id,
         currency: order.currency,
@@ -136,7 +136,7 @@ export default function Cart() {
         coupon: order.coupon ?? "",
         discount: order.discount,
         items,
-      });
+      }, request.eventId);
       clearCart();
       navigate(`/thank-you/${order.id}`);
     },
@@ -280,18 +280,21 @@ export default function Cart() {
             disabled={!shippingDone || !paymentDone || placeOrder.isPending}
             onClick={() =>
               placeOrder.mutate({
-                items: cart.map((l) => ({
-                  item_id: l.product.id,
-                  item_name: l.product.title,
-                  price: l.product.price,
-                  quantity: l.quantity,
-                  item_brand: l.product.brand ?? null,
-                  item_category: l.product.category,
-                  thumbnail: l.product.thumbnail,
-                })),
-                shipping,
-                payment_type: PAYMENTS.find((p) => p.id === payment)!.label,
-                coupon: appliedCoupon,
+                eventId: crypto.randomUUID(),
+                order: {
+                  items: cart.map((l) => ({
+                    item_id: l.product.id,
+                    item_name: l.product.title,
+                    price: l.product.price,
+                    quantity: l.quantity,
+                    item_brand: l.product.brand ?? null,
+                    item_category: l.product.category,
+                    thumbnail: l.product.thumbnail,
+                  })),
+                  shipping,
+                  payment_type: PAYMENTS.find((p) => p.id === payment)!.label,
+                  coupon: appliedCoupon,
+                },
               })
             }
             className="mt-6 h-12 w-full rounded-full bg-[#0071E3] text-base text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-[0.98]"

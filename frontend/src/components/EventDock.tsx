@@ -22,6 +22,18 @@ const STATE: Record<NetState, { color: string; label: string; pulse?: boolean }>
   na: { color: "#636366", label: "No request expected" },
 };
 
+const GOOGLE_V2_SIGNAL_KEYS = [
+  "analytics_storage",
+  "ad_storage",
+  "ad_user_data",
+  "ad_personalization",
+] as const;
+const GOOGLE_ADDITIONAL_SIGNAL_KEYS = [
+  "personalization_storage",
+  "functionality_storage",
+  "security_storage",
+] as const;
+
 function StatusDot({ state, size = 8 }: { state: NetState; size?: number }) {
   const st = STATE[state];
   return (
@@ -111,14 +123,14 @@ function EventRow({ evt, index, defaultOpen, sessions }: { evt: LoggedEvent; ind
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left transition-colors duration-150 hover:bg-white/[0.04]"
+        className="flex w-full min-w-0 items-center gap-2 px-3 py-2.5 text-left transition-colors duration-150 hover:bg-white/[0.04] sm:gap-2.5 sm:px-4"
         data-testid={`event-log-item-toggle-${index}`}
       >
-        <span className="rounded-md bg-[#D2A8FF]/10 px-2 py-0.5 font-mono text-xs font-medium text-[#D2A8FF]" data-testid={`event-log-item-name-${index}`}>
+        <span className="max-w-[42%] shrink truncate rounded-md bg-[#D2A8FF]/10 px-2 py-0.5 font-mono text-xs font-medium text-[#D2A8FF]" data-testid={`event-log-item-name-${index}`}>
           {evt.name}
         </span>
-        <span className="whitespace-nowrap font-mono text-[10.5px] text-[#98989D]">{new Date(evt.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</span>
-        <span className="ml-auto flex items-center gap-1" aria-label="Network status per platform">
+        <span className="hidden shrink-0 whitespace-nowrap font-mono text-[10.5px] text-[#98989D] sm:inline">{new Date(evt.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</span>
+        <span className="ml-auto flex max-w-[36%] shrink-0 items-center gap-1 overflow-x-auto" aria-label="Network status per platform">
           {evt.dispatches.map((d) => (
             <span
               key={d.platform}
@@ -156,6 +168,55 @@ function EventRow({ evt, index, defaultOpen, sessions }: { evt: LoggedEvent; ind
             </div>
           )}
           <StatusBar d={current} index={index} />
+          <details className="mb-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid={`event-log-item-${index}-consent-inspector`}>
+            <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">Consent decision inspector</summary>
+            <p className="mt-1 text-[10px] text-[#98989D]">
+              Purpose decision and network outcome are shown separately. The consent snapshot is from when this event was created.
+            </p>
+            <ul className="mt-2 space-y-2">
+              {evt.dispatches.map((dispatch) => {
+                const required = PLATFORM_PURPOSES[dispatch.platform];
+                const google = GOOGLE_TAG_PLATFORMS.has(dispatch.platform);
+                const hasSnapshot = evt.consentRequired !== undefined && evt.consent !== undefined;
+                const missing = required.filter((purpose) => !evt.consent?.[purpose]);
+                const decision = !hasSnapshot
+                  ? "Consent snapshot unavailable for this event."
+                  : !evt.consentRequired
+                    ? "Purpose gate disabled; consent did not block this event."
+                    : google
+                      ? evt.consent
+                        ? "Google tag remains loaded; consent is passed through Consent Mode signals."
+                        : "Google tag remains loaded; default Consent Mode signals are denied until a choice."
+                      : !evt.consent
+                        ? "Held until a consent choice is made."
+                        : missing.length
+                          ? `Not allowed; denied purpose${missing.length > 1 ? "s" : ""}: ${missing.map((purpose) => CONSENT_PURPOSES.find((item) => item.key === purpose)?.label).join(", ")}.`
+                          : "Allowed; all required purposes were granted.";
+                return (
+                  <li key={dispatch.platform} className="rounded-md bg-black/20 px-2.5 py-2 text-[10px]" data-testid={`event-log-item-${index}-consent-${dispatch.platform}`}>
+                    <div className="flex items-center gap-1.5">
+                      <PlatformIcon platform={dispatch.platform} size={11} light />
+                      <span className="font-medium text-[#D1D1D6]">{PLATFORM_META[dispatch.platform].short}</span>
+                      <span className="ml-auto text-[#98989D]">Request: {STATE[dispatch.status].label}</span>
+                    </div>
+                    <p className="mt-1 text-[#98989D]">
+                      Requires: {required.length
+                        ? required.map((purpose) => {
+                            const label = CONSENT_PURPOSES.find((item) => item.key === purpose)?.label ?? purpose;
+                            const granted = evt.consent?.[purpose];
+                            return `${label} (${granted === undefined ? "pending" : granted ? "granted" : "denied"})`;
+                          }).join(" · ")
+                        : "no additional purpose"}
+                    </p>
+                    <p className="mt-1 text-[#D1D1D6]">Decision: {decision}</p>
+                    {google && dispatch.cookieless && evt.consentRequired && (
+                      <p className="mt-1 text-[#FFD60A]">At least one Google consent signal was denied.</p>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          </details>
           {current && sessions.find((s) => s.platform === current.platform) && (
             <div className="flex items-center gap-2 rounded-lg bg-[#FF453A]/10 px-3 py-1.5" data-testid={`event-log-item-${index}-replay`}>
               <span className="size-1.5 rounded-full bg-[#FF453A]" />
@@ -188,6 +249,7 @@ function EventRow({ evt, index, defaultOpen, sessions }: { evt: LoggedEvent; ind
 /** Floating, draggable widget that overlays the page — it never takes layout space. */
 export default function EventDock() {
   const { events, clearEvents, config, dockOpen, setDockOpen, blocked, toggleBlocked, recording, consent, setConsent, attribution, recordAttribution, clearAttribution } = useShop();
+  const platforms = config?.configured ? config.platforms : [];
   const [sessions, setSessions] = useState<ReplaySession[]>([]);
   // SDKs assign session ids asynchronously, so poll while the dock is open and something is recording
   useEffect(() => {
@@ -207,14 +269,15 @@ export default function EventDock() {
   const [tcfPurposes, setTcfPurposes] = useState<TcfPurposeConsents>(() => consentToTcfPurposes(consent));
   const [attributionPanel, setAttributionPanel] = useState(false);
   const [campaignDraft, setCampaignDraft] = useState<AttributionTouch>({
-    utm_source: "newsletter",
-    utm_medium: "email",
-    utm_campaign: "winter_sale",
+    utm_source: "google",
+    utm_medium: "cpc",
+    utm_campaign: "pmax",
   });
   const [replay, setReplay] = useState(false);
   useEffect(() => setTcfPurposes(consentToTcfPurposes(consent)), [consent]);
   const tcfMappedConsent = consentFromTcfPurposes(tcfPurposes);
   const googleSignals = googleConsent(consent);
+  const googleTags = platforms.filter(({ platform }) => GOOGLE_TAG_PLATFORMS.has(platform));
   const applyCampaign = () => {
     const touch = normalizeAttributionTouch(campaignDraft);
     if (!touch?.utm_source) {
@@ -235,7 +298,7 @@ export default function EventDock() {
     for (const { key } of UTM_FIELDS) url.searchParams.delete(key);
     window.history.replaceState(window.history.state, "", `${url.pathname}${url.search}${url.hash}`);
     clearAttribution();
-    setCampaignDraft({ utm_source: "newsletter", utm_medium: "email", utm_campaign: "winter_sale" });
+    setCampaignDraft({ utm_source: "google", utm_medium: "cpc", utm_campaign: "pmax" });
     toast.info("Attribution cleared for this tab");
   };
   const resetConsent = () => {
@@ -245,7 +308,6 @@ export default function EventDock() {
   };
   const drag = useDragControls();
   const bounds = useRef<HTMLDivElement>(null);
-  const platforms = config?.configured ? config.platforms : [];
 
   return (
     <div ref={bounds} className="pointer-events-none fixed inset-3 z-50 sm:inset-5" data-testid="event-dock-layer">
@@ -263,17 +325,17 @@ export default function EventDock() {
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
-            className="pointer-events-auto absolute bottom-0 right-0 flex max-h-[72vh] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#121214]/90 text-[#F5F5F7] shadow-[0_24px_80px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:max-h-[80vh] sm:w-[380px]"
+            className="pointer-events-auto absolute bottom-0 right-0 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#121214]/90 text-[#F5F5F7] shadow-[0_24px_80px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:max-h-[80dvh] sm:w-[380px]"
             data-testid="event-dock"
           >
             <header
               onPointerDown={(e) => drag.start(e)}
-              className="flex cursor-grab touch-none select-none items-center gap-2 border-b border-[#27272A] px-4 py-3 active:cursor-grabbing"
+              className="flex cursor-grab touch-none select-none flex-wrap items-center gap-1 border-b border-[#27272A] px-2 py-2 active:cursor-grabbing sm:flex-nowrap sm:gap-2 sm:px-4 sm:py-3"
             >
-              <GripHorizontal className="size-4 text-[#52525B]" />
-              <Terminal className="size-4 text-[#2997FF]" />
-              <span className="whitespace-nowrap text-sm font-semibold">Event Log</span>
-              <span className="ml-auto whitespace-nowrap font-mono text-xs text-[#98989D]" data-testid="event-dock-count">
+              <GripHorizontal className="size-4 shrink-0 text-[#52525B]" />
+              <Terminal className="size-4 shrink-0 text-[#2997FF]" />
+              <span className="shrink-0 whitespace-nowrap text-xs font-semibold sm:text-sm">Event Log</span>
+              <span className="ml-auto whitespace-nowrap font-mono text-[10px] text-[#98989D] sm:ml-auto sm:text-xs" data-testid="event-dock-count">
                 {events.length} events
               </span>
               <button
@@ -442,20 +504,52 @@ export default function EventDock() {
                     })}
                   </ul>
                 </details>
-                <div className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="google-consent-mode-preview">
-                  <p className="text-[11px] font-medium text-[#D1D1D6]">Google Consent Mode v2 signal preview</p>
+                <section className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="google-consent-mode-panel">
+                  <div className="flex items-center justify-between gap-2">
+                    <h3 className="text-[11px] font-semibold text-[#D1D1D6]">Google Consent Mode v2</h3>
+                    <span className={`rounded-full px-2 py-0.5 text-[9px] ${googleTags.length && config?.require_consent ? "bg-[#30D158]/15 text-[#7EE787]" : "bg-white/10 text-[#98989D]"}`}>
+                      {googleTags.length && config?.require_consent ? "Active" : "Preview only"}
+                    </span>
+                  </div>
                   <p className="mt-1 text-[10px] text-[#98989D]">
-                    {config?.require_consent ? "These signals are applied to Google tags." : "Preview only; enable consent gating to apply these signals."}
+                    Google only. Tags stay loaded; these signals tell Google which storage and ad uses are permitted. A browser request does not confirm vendor-side processing.
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#D1D1D6]" data-testid="google-consent-configured-tags">
+                    {googleTags.length ? `Configured tags: ${googleTags.map(({ platform }) => PLATFORM_META[platform].short).join(", ")}` : "No Google tags selected. Add GA4, GTM, or Google Ads to send these signals."}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#98989D]" data-testid="google-consent-call-flow">
+                    {config?.require_consent
+                      ? consent
+                        ? "The saved choice is applied as the startup default; later changes send consent updates."
+                        : "With no choice yet, the default denies optional signals; a later choice sends a consent update."
+                      : "Consent gating is off, so this is a preview and Google consent defaults are not applied."}
                   </p>
                   <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
-                    {Object.entries(googleSignals).map(([signal, value]) => (
-                      <div key={signal} className="flex justify-between gap-2" data-testid={`google-consent-signal-${signal}`}>
-                        <dt className="text-[#98989D]">{signal}</dt>
-                        <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
-                      </div>
-                    ))}
+                    {GOOGLE_V2_SIGNAL_KEYS.map((signal) => {
+                      const value = googleSignals[signal];
+                      return (
+                        <div key={signal} className="flex justify-between gap-2" data-testid={`google-consent-signal-${signal}`}>
+                          <dt className="text-[#98989D]">{signal}</dt>
+                          <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
+                        </div>
+                      );
+                    })}
                   </dl>
-                </div>
+                  <details className="mt-2 text-[10px]" data-testid="google-consent-additional-signals">
+                    <summary className="cursor-pointer text-[#98989D]">Additional storage signals</summary>
+                    <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 font-mono">
+                      {GOOGLE_ADDITIONAL_SIGNAL_KEYS.map((signal) => {
+                        const value = googleSignals[signal];
+                        return (
+                        <div key={signal} className="flex justify-between gap-2">
+                          <dt className="text-[#98989D]">{signal}</dt>
+                          <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
+                        </div>
+                        );
+                      })}
+                    </dl>
+                  </details>
+                </section>
                 <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="cmp-interoperability-demo">
                   <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">CMP interoperability · TCF v2.2</summary>
                   <p className="mt-1 text-[10px] text-[#98989D]">

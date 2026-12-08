@@ -2,10 +2,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
-import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, setStatusListener, updateConsent } from "@/lib/analytics";
+import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, setStatusListener, updateConsent } from "@/lib/analytics";
 import { setBlockedPlatforms } from "@/lib/netmon";
 import { CURRENCY } from "@/lib/products";
-import { consentEquals, consentFromTcfData, normalizeConsent } from "@/lib/consent";
+import { consentEquals, consentFromTcfData, normalizeConsent, purposeDecision } from "@/lib/consent";
 import { attributionEventParams, EMPTY_ATTRIBUTION, parseUtmParams, recordAttributionTouch } from "@/lib/attribution";
 import type { AnalyticsConfig, CartLine, Consent, Dispatch, DummyProduct, LoggedEvent, Platform } from "@/lib/types";
 import type { AttributionState, AttributionTouch } from "@/lib/attribution";
@@ -18,6 +18,20 @@ const CONSENT_KEY = "aura.consent.v1"; // per browser, like a real cookie banner
 const ATTRIBUTION_KEY = "aura.attribution.v1";
 const IDENTIFY_MARK = "aura.identify.mark";
 const BLOCKED_KEY = "aura.adblock.sim";
+const VISITOR_ID_KEY = "sdc.visitor.id";
+const ACTIVE_EXPERIMENT = "hero_cta_v1";
+
+function getOrCreateId(storage: Storage, key: string): string {
+  try {
+    const saved = storage.getItem(key);
+    if (saved) return saved;
+    const id = crypto.randomUUID();
+    storage.setItem(key, id);
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
 
 function load<T>(storage: Storage, key: string, fallback: T): T {
   try {
@@ -64,7 +78,11 @@ interface ShopCtx {
   config: AnalyticsConfig | undefined;
   configLoading: boolean;
   events: LoggedEvent[];
-  track: (name: string, params: Record<string, unknown>) => void;
+  track: (name: string, params: Record<string, unknown>, eventId?: string) => void;
+  visitorId: string;
+  experimentVariant: "control" | "treatment" | null;
+  experimentProvider: "Statsig" | "AB Tasty" | null;
+  experimentReady: boolean;
   clearEvents: () => void;
   cart: CartLine[];
   setCartLine: (product: DummyProduct, quantity: number) => void;
@@ -90,6 +108,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     queryKey: CONFIG_KEY,
     queryFn: () => apiGet<AnalyticsConfig>("/config"),
   });
+  const [visitorId] = useState(() => getOrCreateId(localStorage, VISITOR_ID_KEY));
+  const [experimentVariant, setExperimentVariant] = useState<"control" | "treatment" | null>(null);
+  const [experimentProvider, setExperimentProvider] = useState<"Statsig" | "AB Tasty" | null>(null);
+  const [experimentLoading, setExperimentLoading] = useState(false);
   const [events, setEvents] = useState<LoggedEvent[]>(() => settleStale(load(sessionStorage, EVENTS_KEY, [])));
   const [cart, setCart] = useState<CartLine[]>(() => load(sessionStorage, CART_KEY, []));
   const [dockOpen, setDockOpen] = useState(true);
@@ -97,6 +119,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [attribution, setAttribution] = useState<AttributionState>(loadAttribution);
   const [consentOpen, setConsentOpen] = useState(false);
   const [recording, setRecording] = useState<Platform[]>([]);
+  const statsigSetting = config?.platforms.find((setting) => setting.platform === "statsig");
+  const abtastySetting = config?.platforms.find((setting) => setting.platform === "abtasty");
+  const experimentConsentAllowed = !config?.require_consent || purposeDecision(["analytics"], consent) === true;
+  const experimentReady = !experimentLoading;
   const [blocked, setBlocked] = useState<Platform[]>(() => {
     const list = load<Platform[]>(localStorage, BLOCKED_KEY, []);
     setBlockedPlatforms(list); // apply before any SDK boots
@@ -111,19 +137,77 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     });
   }, []);
 
+  useEffect(() => {
+    if (!experimentConsentAllowed || (!statsigSetting && !abtastySetting)) {
+      setExperimentVariant(null);
+      setExperimentProvider(null);
+      setExperimentLoading(false);
+      return;
+    }
+    let active = true;
+    setExperimentVariant(null);
+    setExperimentProvider(null);
+    setExperimentLoading(true);
+    void (async () => {
+      const resolvers = [
+        ...(statsigSetting ? [{
+          provider: "Statsig" as const,
+          resolve: () => resolveStatsigVariant(statsigSetting, visitorId),
+        }] : []),
+        ...(abtastySetting ? [{
+          provider: "AB Tasty" as const,
+          resolve: () => resolveAbtastyVariant(abtastySetting),
+        }] : []),
+      ];
+      for (const resolver of resolvers) {
+        try {
+          const variant = await resolver.resolve();
+          if (variant) {
+            if (active) {
+              setExperimentVariant(variant);
+              setExperimentProvider(resolver.provider);
+            }
+            break;
+          }
+        } catch (error: unknown) {
+          console.warn(`Could not resolve ${resolver.provider} hero CTA assignment`, error);
+        }
+      }
+      if (active) setExperimentLoading(false);
+    })();
+    return () => { active = false; };
+  }, [statsigSetting, abtastySetting, experimentConsentAllowed, visitorId]);
+
   useEffect(() => sessionStorage.setItem(EVENTS_KEY, JSON.stringify(events)), [events]);
   useEffect(() => sessionStorage.setItem(CART_KEY, JSON.stringify(cart)), [cart]);
   useEffect(() => sessionStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(attribution)), [attribution]);
+
+  const consentRef = useRef(consent);
+  consentRef.current = consent;
 
   const recordAttribution = useCallback((touch: AttributionTouch) => {
     setAttribution((current) => recordAttributionTouch(current, touch));
   }, []);
   const clearAttribution = useCallback(() => setAttribution(EMPTY_ATTRIBUTION), []);
 
-  const addEvent = useCallback((id: string, name: string, payload: Record<string, unknown>, dispatches: Dispatch[]) => {
+  const addEvent = useCallback((
+    id: string,
+    name: string,
+    payload: Record<string, unknown>,
+    dispatches: Dispatch[],
+    eventConsent: Consent | null = consentRef.current,
+  ) => {
     if (!dispatches.length) return;
-    setEvents((prev) => [{ id, timestamp: new Date().toISOString(), name, payload, dispatches }, ...prev].slice(0, 100));
-  }, []);
+    setEvents((prev) => [{
+      id,
+      timestamp: new Date().toISOString(),
+      name,
+      payload,
+      dispatches,
+      consent: eventConsent,
+      consentRequired: config?.require_consent ?? false,
+    }, ...prev].slice(0, 100));
+  }, [config?.require_consent]);
 
   // network inspector + consent queue report back here
   useEffect(() => {
@@ -136,9 +220,6 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  const consentRef = useRef(consent);
-  consentRef.current = consent;
-
   // Boot every allowed vendor once (idempotent). Called from the effect below AND from track(),
   // because child pages' effects run before this provider's effect on the same commit.
   const boot = useCallback(() => {
@@ -149,6 +230,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       requireConsent: config.require_consent,
       consent: consentRef.current,
       identifyId,
+      experimentUserId: visitorId,
       googleTagGatewayUrl: config.google_tag_gateway_enabled ? config.google_tag_gateway_url : null,
     });
     if (!res.ok) {
@@ -166,7 +248,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       addEvent(identifyId, "user_properties", user, res.identify);
     }
     return true;
-  }, [config, addEvent]);
+  }, [config, addEvent, visitorId]);
 
   useEffect(() => {
     boot();
@@ -183,8 +265,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       const res = updateConsent(c, { consentId, identifyId });
       if (res.reload) return window.location.reload();
       setRecording(recordingPlatforms());
-      addEvent(consentId, "consent_update", { ...c, source }, res.consentRows);
-      addEvent(identifyId, "user_properties", kvToObject(config.user_properties), res.identify);
+      addEvent(consentId, "consent_update", { ...c, source }, res.consentRows, c);
+      addEvent(identifyId, "user_properties", kvToObject(config.user_properties), res.identify, c);
     },
     [config, addEvent],
   );
@@ -206,13 +288,21 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, [config?.configured, config?.require_consent, setConsent]);
 
   const track = useCallback(
-    (name: string, params: Record<string, unknown>) => {
+    (name: string, params: Record<string, unknown>, eventId?: string) => {
       if (!config?.configured || !boot()) return;
-      const id = crypto.randomUUID();
-      const payload = { ...params, ...kvToObject(config.custom_params), ...attributionEventParams(attribution) };
-      addEvent(id, name, payload, dispatchAll(id, name, payload));
+      const id = eventId ?? crypto.randomUUID();
+      const payload = {
+        ...params,
+        ...kvToObject(config.custom_params),
+        ...attributionEventParams(attribution),
+        ...(name === "purchase" && experimentVariant
+          ? { experiment_key: ACTIVE_EXPERIMENT, experiment_variant: experimentVariant }
+          : {}),
+      };
+      const dispatches = dispatchAll(id, name, payload);
+      addEvent(id, name, payload, dispatches);
     },
-    [config, addEvent, boot, attribution],
+    [config, addEvent, boot, attribution, experimentVariant],
   );
 
   const value = useMemo<ShopCtx>(
@@ -221,6 +311,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       configLoading,
       events,
       track,
+      visitorId,
+      experimentVariant,
+      experimentProvider,
+      experimentReady,
       clearEvents: () => setEvents([]),
       cart,
       setCartLine: (product, quantity) =>
@@ -242,7 +336,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       toggleBlocked,
       recording,
     }),
-    [config, configLoading, events, track, cart, dockOpen, consent, setConsent, attribution, recordAttribution, clearAttribution, consentOpen, blocked, toggleBlocked, recording],
+    [config, configLoading, events, track, visitorId, experimentVariant, experimentProvider, experimentReady, cart, dockOpen, consent, setConsent, attribution, recordAttribution, clearAttribution, consentOpen, blocked, toggleBlocked, recording],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,14 +1,13 @@
-# farm-ts
+# Sandbox Dummy Commerce
 
-Minimal split backend/frontend starter: **FastAPI + MongoDB** behind a
-**Vite + React 19 + TypeScript** frontend, joined by a small typed fetch layer
-over `/api`. This is a bare skeleton — no app features are implemented. Build on
-top of it.
+Technical demo storefront built with **FastAPI + MongoDB** and **Vite + React 19
++ TypeScript**. It demonstrates browser analytics instrumentation, backend event
+collection, experimentation, consent signals, and ecommerce lifecycle flows.
 
 ## Layout
 
 ```
-farm-ts/
+shop-analytics-demo/
   backend/   FastAPI + motor (async MongoDB) + Pydantic v2 — python, /root/.venv
   frontend/  Vite + React 19 + Tailwind v4 + shadcn/ui (TypeScript strict)
   tests/     Playwright e2e workspace (pre-scaffolded)
@@ -134,6 +133,18 @@ FastAPI, async throughout. `python` is the app venv interpreter
   SDK, and Marketing Cloud Engagement Web Collect. Data Cloud event names and
   properties must match the configured event schema; Marketing Cloud Web Collect
   is configured for page activity only in this demo.
+- The ad pixel integrations include Microsoft Advertising UET, Snap Pixel, and
+  Spotify Ads Pixel, alongside Google Ads and the existing pixels.
+- The featured-store CTA experiment activates only when Statsig or AB Tasty is
+  selected, analytics consent is granted when required, and the provider returns
+  an explicitly supported `control` or `treatment` assignment. Statsig needs a
+  client SDK key and a `hero_cta_v1` experiment with those variant values. AB
+  Tasty needs its numeric campaign ID, campaign name `hero_cta_v1`, and variation
+  names exactly `control` and `treatment`. There is no local assignment fallback.
+- Experiment assignment is sticky per visitor ID. Reset stats clears analytics
+  records, not that ID; Statsig allocation or the provider's persistent assignment
+  can therefore keep the same browser in Control. Check the experiment's group
+  allocation; clear localStorage key `sdc.visitor.id` to test with a new visitor.
 - Demo presets use separate stacks for commerce measurement, Amplitude and
   Mixpanel product analytics with 25% session-replay sampling, lifecycle
   retention, and ad pixel tracking. Avoid enabling overlapping analytics or
@@ -145,6 +156,14 @@ FastAPI, async throughout. `python` is the app venv interpreter
   Google Ads tracks completed purchases only and requires an `AW-` conversion
   ID plus the purchase conversion label from Google Ads.
 - The frontend uses Noto Sans for headings, body copy, and code.
+- The `/insights` Analytics Lab previews CTA experiment activity recorded in the
+  current browser tab. Reset stats clears this tab's Event Log; analytics events
+  are dispatched from the browser and are not stored by the backend.
+- The featured-store CTA runs a provider-assigned visitor-level `control` /
+  `treatment` copy test when a supported provider is configured. Exposure and
+  conversion metrics are illustrative and do not test statistical significance.
+  Visitor IDs are random, pseudonymous browser IDs.
+- Analytics events are withheld when analytics consent is required but absent.
 - `src/pages/Home.tsx` is a minimal example of the wiring: TanStack Query's `useQuery`
   with `apiGet<StatusCheck[]>("/status")` as the `queryFn`. It is a **non-blocking
   connectivity probe**, not a proof of the round trip — the result is deliberately

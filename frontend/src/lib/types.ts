@@ -37,6 +37,11 @@ export type Platform =
   | "d365"
   | "salesforcedatacloud"
   | "salesforcemc"
+  | "abtasty"
+  | "statsig"
+  | "bingads"
+  | "snappixel"
+  | "spotify"
   | "googleads";
 
 // backend/models/config.py → PlatformSetting
@@ -186,4 +191,6 @@ export interface LoggedEvent {
   name: string;
   payload: Record<string, unknown>;
   dispatches: Dispatch[];
+  consent?: Consent | null;
+  consentRequired?: boolean;
 }

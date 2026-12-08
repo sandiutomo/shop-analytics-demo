@@ -3,6 +3,7 @@
 import type { Consent, ConsentPurpose, Dispatch, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 import { googleConsentSignals, purposeDecision } from "@/lib/consent";
 import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, setGoogleTagGatewayUrl, word } from "@/lib/netmon";
+import { StatsigClient } from "@statsig/js-client";
 
 type Params = Record<string, unknown>;
 type Item = { item_id: string; item_name: string; price: number; quantity: number };
@@ -17,7 +18,8 @@ export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platfo
   { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "openpanel"] },
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory"] },
   { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
-  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "fbpixel", "tiktok", "linkedin", "openai", "triplewhale"] },
+  { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "statsig"] },
+  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "fbpixel", "snappixel", "tiktok", "linkedin", "openai", "spotify", "triplewhale"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 
@@ -152,6 +154,11 @@ export const PLATFORM_META: Record<
   d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "Customer Insights web tracking · automatic page activity" },
   salesforcedatacloud: { label: "Salesforce Data Cloud", short: "Data Cloud", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "Data Cloud Web SDK · SalesforceInteractions.sendEvent" },
   salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "Marketing Cloud Web Collect · page activity tracking" },
+  abtasty: { label: "AB Tasty", short: "AB Tasty", idLabel: "Tag identifier", placeholder: "e.g. 1234567", description: "AB Tasty hosted tag · CTA assignment and experiment events", extraLabel: "CTA campaign ID (required)", extraPlaceholder: "e.g. 246802" },
+  statsig: { label: "Statsig", short: "Statsig", idLabel: "Client SDK key", placeholder: "client-…", description: "Statsig JavaScript SDK · assigns the hero CTA experiment and logs events" },
+  bingads: { label: "Microsoft Advertising (Bing) UET", short: "Bing UET", idLabel: "UET tag ID", placeholder: "e.g. 12345678", description: "Microsoft UET tag · event goals and purchase revenue" },
+  snappixel: { label: "Snap Pixel", short: "Snap Pixel", idLabel: "Pixel ID", placeholder: "e.g. 12345678-ABCD-1234-EFGH-1234567890AB", description: "Snap Pixel · ecommerce standard and custom events" },
+  spotify: { label: "Spotify Ads Pixel", short: "Spotify", idLabel: "Pixel ID", placeholder: "e.g. 1234567890", description: "Spotify Pixel · view, cart, checkout, and purchase events" },
   googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "Google tag · sends Purchase conversions only", extraLabel: "Purchase conversion label (required)", extraPlaceholder: "e.g. AbCDefGhIjK" },
   linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "e.g. 1234567", description: "Insight Tag page tracking · lintrk conversion on purchase", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "e.g. 9876543" },
 };
@@ -181,6 +188,10 @@ const POSTHOG_SNIPPET = `!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e.
 const FB_SNIPPET = `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');`;
 
 const TIKTOK_SNIPPET = `!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};n=document.createElement("script");n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t;e=document.getElementsByTagName("script")[0];e.parentNode.insertBefore(n,e)}}(window,document,'ttq');`;
+
+const SNAP_PIXEL_SNIPPET = `!function(e,t,n){if(e.snaptr)return;var a=e.snaptr=function(){a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};a.queue=[];var r=t.createElement("script");r.async=!0;r.src=n;var s=t.getElementsByTagName("script")[0];s.parentNode.insertBefore(r,s)}(window,document,"https://sc-static.net/scevent.min.js");`;
+
+const SPOTIFY_SNIPPET = `(function(w,d){w.spdt=w.spdt||function(){(w.spdt.q=w.spdt.q||[]).push(arguments)};var s=d.createElement("script");s.async=true;s.src="https://pixel.byspotify.com/ping.min.js";var x=d.getElementsByTagName("script")[0];x.parentNode.insertBefore(s,x)})(window,document);`;
 
 const LINKEDIN_LOADER = `(function(l){if(!l){window.lintrk=function(a,b){window.lintrk.q.push([a,b])};window.lintrk.q=[]}var s=document.getElementsByTagName("script")[0];var b=document.createElement("script");b.type="text/javascript";b.async=true;b.src="https://snap.licdn.com/li.lms-analytics/insight.min.js";s.parentNode.insertBefore(b,s);})(window.lintrk);`;
 
@@ -347,6 +358,16 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script async src="${id}"></script>\n<script>\n  window.trackDataCloudInteraction = function(name, properties) {\n    SalesforceInteractions.sendEvent({ interaction: { name: name, ...properties } });\n  };\n  // Call after the Web SDK loads, using fields from your Data Cloud event schema.\n</script>`;
     case "salesforcemc":
       return `<script async src="${id}"></script>\n<!-- Marketing Cloud Engagement Web Collect records page activity; ecommerce event collection is not sent by this integration. -->`;
+    case "abtasty":
+      return `<script src="https://try.abtasty.com/${encodeURIComponent(id)}.js"></script>\n<script>\n  const campaignId = ${JSON.stringify(s.extra || "CAMPAIGN_ID")};\n  const campaign = ABTasty.getTestsOnPage(Number(campaignId))?.[campaignId];\n  const variant = String(campaign?.variationName || "").toLowerCase();\n  if (campaign?.name?.toLowerCase() === "hero_cta_v1" && ["control", "treatment"].includes(variant)) {\n    abtasty.send("event", { ec: "Action Tracking", ea: "experiment_exposure", el: "hero_cta_v1:" + variant, ev: 1 });\n  } else {\n    console.warn("No supported hero_cta_v1 AB Tasty variation was assigned.");\n  }\n</script>`;
+    case "statsig":
+      return `<script type="module">\n  import StatsigClient from "https://esm.sh/@statsig/js-client@3.33.8";\n  const statsig = new StatsigClient(${JSON.stringify(id)}, { userID: ${JSON.stringify(uid || "anonymous-visitor")} });\n  await statsig.initializeAsync();\n  const experiment = statsig.getExperiment("hero_cta_v1");\n  const configuredVariant = String(experiment.get("variant", "")).toLowerCase();\n  const groupName = String(experiment.groupName || "").toLowerCase();\n  const variant = configuredVariant || groupName;\n  if (variant === "control" || variant === "treatment") {\n    statsig.logEvent("experiment_exposure", undefined, { experiment_key: "hero_cta_v1", experiment_variant: variant });\n  } else {\n    console.warn("No supported hero_cta_v1 Statsig variant was assigned.");\n  }\n</script>`;
+    case "bingads":
+      return `<script>\n  window.uetq = window.uetq || [];\n  (function(w,d,t,r,u){var f,n,i;w[u]=w[u]||[];f=function(){var o={ti:${JSON.stringify(id)},enableAutoSpaTracking:false};o.q=w[u];w[u]=new UET(o);w[u].push("pageLoad")};n=d.createElement(t);n.src=r;n.async=1;n.onload=n.onreadystatechange=function(){var s=this.readyState;if(!s||s==="loaded"||s==="complete"){f();n.onload=n.onreadystatechange=null}};i=d.getElementsByTagName(t)[0];i.parentNode.insertBefore(n,i)})(window,document,"script","https://bat.bing.com/bat.js","uetq");\n  // UET ecommerce event: uetq.push("event", "purchase", { event_category, event_action, event_label, revenue_value, currency });\n</script>`;
+    case "snappixel":
+      return `<script>${SNAP_PIXEL_SNIPPET}</script>\n<script>\n  snaptr("init", ${JSON.stringify(id)});\n  snaptr("track", "PAGE_VIEW");\n  // Standard ecommerce events use snaptr("track", "ADD_CART" | "START_CHECKOUT" | "PURCHASE", properties).\n</script>`;
+    case "spotify":
+      return `<script>${SPOTIFY_SNIPPET}</script>\n<script>\n  spdt("conf", { key: ${JSON.stringify(id)} });\n  spdt("consent", "granted");\n  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).\n</script>`;
     case "linkedin":
       return `<script>\n  _linkedin_partner_id = "${id}";\n  window._linkedin_data_partner_ids = window._linkedin_data_partner_ids || [];\n  window._linkedin_data_partner_ids.push(_linkedin_partner_id);\n</script>\n<script>/* Insight Tag loader → insight.min.js */</script>${s.extra ? `\n<!-- purchase → lintrk('track', { conversion_id: ${s.extra} }) -->` : ""}`;
   }
@@ -391,6 +412,11 @@ export const PLATFORM_PURPOSES: Record<Platform, ConsentPurpose[]> = {
   d365: ["personalization"],
   salesforcedatacloud: ["analytics"],
   salesforcemc: ["personalization"],
+  abtasty: ["analytics"],
+  statsig: ["analytics"],
+  bingads: ["advertising"],
+  snappixel: ["advertising"],
+  spotify: ["advertising"],
   googleads: ["advertising", "personalization"],
 };
 
@@ -420,6 +446,43 @@ const loaded: Partial<Record<Platform, boolean>> = {};
 const ready: Partial<Record<Platform, boolean>> = {};
 const queues: Partial<Record<Platform, Array<() => void>>> = {};
 const held: Array<{ eventId: string; s: PlatformSetting; b: Built }> = [];
+let statsigClient: StatsigClient | null = null;
+let statsigInitKey = "";
+let statsigInitPromise: Promise<StatsigClient> | null = null;
+let statsigUserId = "sdc-anonymous";
+
+function getStatsigClient(setting: PlatformSetting, userId: string): Promise<StatsigClient> {
+  const key = `${setting.analytics_id}:${userId}`;
+  if (statsigClient && statsigInitKey === key) return Promise.resolve(statsigClient);
+  if (statsigInitPromise && statsigInitKey === key) return statsigInitPromise;
+
+  statsigInitKey = key;
+  const client = new StatsigClient(setting.analytics_id, { userID: userId });
+  const initialized = client.initializeAsync().then(() => {
+    statsigClient = client;
+    return client;
+  }).catch((error: unknown) => {
+    if (statsigInitKey === key) {
+      statsigInitKey = "";
+      statsigInitPromise = null;
+    }
+    throw error;
+  });
+  statsigInitPromise = initialized;
+  return initialized;
+}
+
+export async function resolveStatsigVariant(
+  setting: PlatformSetting,
+  userId: string,
+): Promise<"control" | "treatment" | null> {
+  const client = await getStatsigClient(setting, userId);
+  const experiment = client.getExperiment("hero_cta_v1");
+  const configuredVariant = String(experiment.get("variant", "")).toLowerCase();
+  const groupName = String(experiment.groupName ?? "").toLowerCase();
+  const variant = configuredVariant || groupName;
+  return variant === "control" || variant === "treatment" ? variant : null;
+}
 
 function injectScript(src: string, attrs: Record<string, string> = {}, onload?: () => void) {
   const el = document.createElement("script");
@@ -441,6 +504,32 @@ function whenReady(p: Platform, fn: () => void) {
 function markReady(p: Platform) {
   ready[p] = true;
   for (const fn of (queues[p] ?? []).splice(0)) fn();
+}
+
+function waitUntilReady(p: Platform, timeoutMs = 7000): Promise<boolean> {
+  if (ready[p]) return Promise.resolve(true);
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = setTimeout(() => {
+      settled = true;
+      resolve(false);
+    }, timeoutMs);
+    whenReady(p, () => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      resolve(true);
+    });
+  });
+}
+
+export async function resolveAbtastyVariant(setting: PlatformSetting): Promise<"control" | "treatment" | null> {
+  if (!setting.extra || !await waitUntilReady("abtasty")) return null;
+  const campaignId = setting.extra.trim();
+  const campaign = w.ABTasty?.getTestsOnPage?.(Number(campaignId))?.[campaignId];
+  if (String(campaign?.name ?? "").trim().toLowerCase() !== "hero_cta_v1") return null;
+  const variant = String(campaign?.variationName ?? "").trim().toLowerCase();
+  return variant === "control" || variant === "treatment" ? variant : null;
 }
 
 /** true = may send · false = declined · null = waiting for the visitor's answer */
@@ -693,6 +782,50 @@ function load(s: PlatformSetting) {
       case "salesforcemc":
         injectScript(id, {}, () => markReady("salesforcemc"));
         break;
+      case "abtasty": {
+        const readyHandler = () => {
+          if (typeof w.abtasty?.send === "function") markReady("abtasty");
+        };
+        window.addEventListener("abtasty_trackingInitialized", readyHandler, { once: true });
+        injectScript(`https://try.abtasty.com/${encodeURIComponent(id)}.js`, {}, readyHandler);
+        break;
+      }
+      case "statsig":
+        void getStatsigClient(s, statsigUserId)
+          .then(() => markReady("statsig"))
+          .catch((err: unknown) => {
+            console.warn("analytics init failed for statsig", err);
+            markReady("statsig");
+          });
+        break;
+      case "bingads":
+        w.uetq = w.uetq || [];
+        injectScript("https://bat.bing.com/bat.js", {}, () => {
+          if (typeof w.UET !== "function") {
+            console.warn("Microsoft UET script loaded without its UET constructor");
+            return;
+          }
+          w.uetq = new w.UET({ ti: id, enableAutoSpaTracking: false });
+          w.uetq.push("pageLoad");
+          markReady("bingads");
+        });
+        break;
+      case "snappixel":
+        injectInline(SNAP_PIXEL_SNIPPET);
+        w.snaptr("init", id);
+        w.snaptr("track", "PAGE_VIEW");
+        markReady("snappixel");
+        break;
+      case "spotify":
+        w.spdt = w.spdt || function (...args: unknown[]) {
+          (w.spdt.q = w.spdt.q || []).push(args);
+        };
+        injectScript("https://pixel.byspotify.com/ping.min.js", {}, () => {
+          w.spdt("conf", { key: id });
+          w.spdt("consent", "granted");
+          markReady("spotify");
+        });
+        break;
       case "linkedin":
         w._linkedin_partner_id = id;
         w._linkedin_data_partner_ids = w._linkedin_data_partner_ids || [];
@@ -837,6 +970,11 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "d365":
     case "salesforcedatacloud":
     case "salesforcemc":
+    case "abtasty":
+    case "statsig":
+    case "bingads":
+    case "snappixel":
+    case "spotify":
       return null;
     case "linkedin":
       return { code: "// LinkedIn Insight Tag has no user-properties API.", run: () => undefined, tests: null };
@@ -1258,6 +1396,100 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
         tests: null,
         note: "Only page activity is collected by Web Collect; ecommerce events are not sent.",
       };
+    case "abtasty": {
+      const eventLabel = `${String(params.experiment_key ?? "")}:${String(params.experiment_variant ?? "")}`;
+      const value = typeof params.value === "number" ? params.value : 1;
+      const hit = { ec: "Action Tracking", ea: name, el: eventLabel, ev: value };
+      return {
+        code: call("window.abtasty.send", "event", hit),
+        run: () => whenReady("abtasty", () => w.abtasty?.send("event", hit)),
+        tests: null,
+        note: "AB Tasty receives this event as an Action Tracking goal; experiment key and variant are included as its label.",
+      };
+    }
+    case "statsig": {
+      const metadata = Object.fromEntries(
+        Object.entries(params)
+          .filter(([, value]) => value !== undefined && value !== null && typeof value !== "object")
+          .map(([key, value]) => [key, String(value)]),
+      );
+      const value = typeof params.value === "number" ? params.value : undefined;
+      return {
+        code: call("statsig.logEvent", name, value, metadata),
+        run: () => whenReady("statsig", () => statsigClient?.logEvent(name, value, metadata)),
+        tests: null,
+        note: "Logged to the Statsig client SDK. Configure the hero_cta_v1 experiment with a variant parameter of control or treatment.",
+      };
+    }
+    case "bingads": {
+      const { rest } = splitItems(params);
+      const eventData = {
+        event_category: "ecommerce",
+        event_label: name,
+        ...(rest.value !== undefined ? {
+          event_value: Number(rest.value),
+          ...(name === "purchase" ? { revenue_value: Number(rest.value) } : {}),
+        } : {}),
+        ...(name === "purchase" && rest.currency ? { currency: String(rest.currency) } : {}),
+      };
+      return {
+        code: call("window.uetq.push", "event", name, eventData),
+        run: () => whenReady("bingads", () => w.uetq?.push("event", name, eventData)),
+        tests: [word(name)],
+      };
+    }
+    case "snappixel": {
+      const { items, rest } = splitItems(params);
+      const standard: Record<string, string> = {
+        view_item: "VIEW_CONTENT",
+        search: "SEARCH",
+        add_to_cart: "ADD_CART",
+        begin_checkout: "START_CHECKOUT",
+        add_payment_info: "ADD_BILLING",
+        purchase: "PURCHASE",
+        sign_up: "SIGN_UP",
+      };
+      const eventName = standard[name] ?? "CUSTOM_EVENT_1";
+      const properties = {
+        ...(rest.value !== undefined ? { price: Number(rest.value) } : {}),
+        ...(rest.currency ? { currency: String(rest.currency) } : {}),
+        ...(rest.transaction_id ? { transaction_id: String(rest.transaction_id) } : {}),
+        ...(rest.search_term ? { search_string: String(rest.search_term) } : {}),
+        ...(items.length ? {
+          item_ids: items.map((item) => item.item_id),
+          item_category: (items[0] as Item & { item_category?: string }).item_category,
+          number_items: items.reduce((count, item) => count + item.quantity, 0),
+        } : {}),
+        ...(eventName === "CUSTOM_EVENT_1" ? { custom_event_tag: name } : {}),
+      };
+      return {
+        code: call("window.snaptr", "track", eventName, properties),
+        run: () => w.snaptr?.("track", eventName, properties),
+        tests: [word(eventName)],
+      };
+    }
+    case "spotify": {
+      const { items, rest } = splitItems(params);
+      const product = items[0];
+      const productData = {
+        ...(product ? { product_id: product.item_id, product_name: product.item_name, quantity: product.quantity, price: product.price } : {}),
+        ...(rest.value !== undefined ? { value: Number(rest.value) } : {}),
+        ...(rest.currency ? { currency: String(rest.currency) } : {}),
+        ...(rest.transaction_id ? { order_id: String(rest.transaction_id) } : {}),
+        ...(items.length ? { line_items: items.map((item) => ({ product_id: item.item_id, product_name: item.item_name, price: item.price, quantity: item.quantity })) } : {}),
+      };
+      const eventName = name === "view_item" ? "product"
+        : name === "add_to_cart" ? "addtocart"
+          : name === "begin_checkout" ? "checkout"
+            : name === "purchase" ? "purchase"
+              : "custom_event_1";
+      const eventData = eventName === "custom_event_1" ? { ...productData, custom_event_name: name } : productData;
+      return {
+        code: call("window.spdt", eventName, eventData),
+        run: () => whenReady("spotify", () => w.spdt?.(eventName, eventData)),
+        tests: [word(eventName)],
+      };
+    }
     case "moengage":
       return { code: call("Moengage.track_event", name, params), run: () => whenReady("moengage", () => w.Moengage?.track_event(name, params)), tests: [] };
     case "linkedin":
@@ -1318,13 +1550,14 @@ function identifyAll(eventId: string, targets: PlatformSetting[]): Dispatch[] {
 export function initAnalytics(
   platforms: PlatformSetting[],
   user: Params,
-  opts: { requireConsent: boolean; consent: Consent | null; identifyId: string; googleTagGatewayUrl: string | null },
+  opts: { requireConsent: boolean; consent: Consent | null; identifyId: string; experimentUserId: string; googleTagGatewayUrl: string | null },
 ): { ok: boolean; identify: Dispatch[] } {
-  const key = JSON.stringify({ platforms, user, rc: opts.requireConsent, gateway: opts.googleTagGatewayUrl });
+  const key = JSON.stringify({ platforms, user, rc: opts.requireConsent, gateway: opts.googleTagGatewayUrl, experimentUserId: opts.experimentUserId });
   if (activeKey) return { ok: activeKey === key, identify: [] };
   activeKey = key;
   settings = platforms;
   userProps = user;
+  statsigUserId = opts.experimentUserId;
   requireConsent = opts.requireConsent;
   consent = opts.consent;
   googleTagGatewayUrl = opts.googleTagGatewayUrl;

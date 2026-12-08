@@ -762,6 +762,18 @@
   resolved "https://registry.yarnpkg.com/@standard-schema/utils/-/utils-0.3.0.tgz#3d5e608f16c2390c10528e98e59aef6bf73cae7b"
   integrity sha512-e7Mew686owMaPJVNNLs55PUvgz371nKgwsc4vxE49zsODpJEnxgxRo2y/OKrqueavXgZNMDVj3DdHFlaSAeU8g==
 
+"@statsig/client-core@3.33.8":
+  version "3.33.8"
+  resolved "https://registry.yarnpkg.com/@statsig/client-core/-/client-core-3.33.8.tgz#de4103b8e137f81c5c24f841dc403cb43717d828"
+  integrity sha512-5N1XnYMgjXGPwQFO2bsyq2i7NL2yh+Oi8NALIgKCxVL3333Le66iRemPyK61XjkuIXvlNRn7iwoEEdJ1DKxuMg==
+
+"@statsig/js-client@3.33.8":
+  version "3.33.8"
+  resolved "https://registry.yarnpkg.com/@statsig/js-client/-/js-client-3.33.8.tgz#55f5ba16b73790c2a787dc0d202005ec9f1f0f02"
+  integrity sha512-xyfeoSLqn+lJRWo+8k915vSJtf+iuglMakiYxhu0Y7Fjb01Gf1cLmjtuMJYdjC1XCkyGgmiHFDtlLVms7LOcUg==
+  dependencies:
+    "@statsig/client-core" "3.33.8"
+
 "@tailwindcss/node@4.3.3":
   version "4.3.3"
   resolved "https://registry.yarnpkg.com/@tailwindcss/node/-/node-4.3.3.tgz#38ff04309ff036ea3589a7bad9069c44ec9d3883"

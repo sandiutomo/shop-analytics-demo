@@ -27,8 +27,10 @@ export default function ThankYou() {
   });
   const fired = new Set(events.map((e) => e.name));
   const repeatTransactionId = order ? `${order.transaction_id}-R1` : null;
+  const reactivationTransactionId = order ? `${order.transaction_id}-REACTIVATION` : null;
   const refundSimulated = order && events.some((event) => event.name === "refund" && event.payload.transaction_id === order.transaction_id);
   const repeatSimulated = repeatTransactionId && events.some((event) => event.name === "purchase" && event.payload.transaction_id === repeatTransactionId);
+  const reactivationSimulated = reactivationTransactionId && events.some((event) => event.name === "purchase" && event.payload.transaction_id === reactivationTransactionId);
   const eventItems = order?.items.map((item) => ({
     item_id: String(item.item_id),
     item_name: item.item_name,
@@ -61,6 +63,22 @@ export default function ThankYou() {
       coupon: order.coupon ?? "",
       discount: order.discount,
       purchase_type: "repeat",
+      items: eventItems,
+    });
+  };
+
+  const simulateReactivation = () => {
+    if (!order || !reactivationTransactionId || reactivationSimulated) return;
+    track("purchase", {
+      transaction_id: reactivationTransactionId,
+      currency: order.currency,
+      value: order.total,
+      tax: order.tax,
+      shipping: order.shipping_cost,
+      coupon: order.coupon ?? "",
+      discount: order.discount,
+      purchase_type: "reactivation",
+      inactivity_days: 120,
       items: eventItems,
     });
   };
@@ -129,8 +147,11 @@ export default function ThankYou() {
                 <button type="button" onClick={simulateRepeatPurchase} disabled={Boolean(repeatSimulated)} className="rounded-full bg-[#0071E3] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-50" data-testid="thank-you-repeat-purchase-button">
                   {repeatSimulated ? "Repeat purchase simulated" : "Simulate repeat purchase"}
                 </button>
+                <button type="button" onClick={simulateReactivation} disabled={Boolean(reactivationSimulated)} className="rounded-full border border-[#D2D2D7] px-4 py-2 text-xs font-medium transition-colors hover:border-[#1D1D1F] disabled:cursor-not-allowed disabled:opacity-50" data-testid="thank-you-reactivation-button">
+                  {reactivationSimulated ? "Reactivation simulated" : "Simulate 120-day reactivation"}
+                </button>
               </div>
-              <p className="mt-2 text-[11px] text-[#86868B]">These controls emit demo analytics events only; they do not issue refunds or charge a payment method.</p>
+              <p className="mt-2 text-[11px] text-[#86868B]">These controls emit demo analytics events only; they do not issue refunds or charge a payment method. The reactivation control simulates a 120-day lapse.</p>
             </>
           ) : (
             <div className="mt-5 h-40 animate-pulse rounded-xl bg-[#F5F5F7]" />

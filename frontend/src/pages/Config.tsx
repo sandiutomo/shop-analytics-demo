@@ -104,6 +104,9 @@ export default function Config() {
   const invalid = enabled.filter((p) =>
     draft[p].id.trim().length < minLen(p) ||
     (p === "insider" && !draft[p].extra.trim()) ||
+    (p === "statsig" && !draft[p].id.trim().startsWith("client-")) ||
+    (p === "abtasty" && !/^\d+$/.test(draft[p].extra.trim())) ||
+    (p === "bingads" && !/^\d+$/.test(draft[p].id.trim())) ||
     (["d365", "salesforcedatacloud", "salesforcemc"].includes(p) && !isSecureScriptUrl(draft[p].id.trim())) ||
     (p === "googleads" && (!/^AW-\d+$/.test(draft[p].id.trim()) || !draft[p].extra.trim())),
   );
@@ -251,6 +254,10 @@ export default function Config() {
                         <Label htmlFor={`id-${p}`} className="text-xs text-[#6E6E73]">{meta.idLabel}</Label>
                         <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={["d365", "salesforcedatacloud", "salesforcemc"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())} data-testid={`config-analytics-id-input-${p}`} />
                         {["d365", "salesforcedatacloud", "salesforcemc"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
+                        {p === "statsig" && draft[p].id && !draft[p].id.trim().startsWith("client-") && <p className="mt-1 text-xs text-[#D32F2F]">Use a Statsig client SDK key starting with “client-”.</p>}
+                        {p === "statsig" && <p className="mt-1 text-xs text-[#6E6E73]">Create <code>hero_cta_v1</code> with a <code>variant</code> value of <code>control</code> or <code>treatment</code>. Configure both groups in the experiment allocation; assignment stays sticky per browser. Clear localStorage key <code>sdc.visitor.id</code> to test a new visitor.</p>}
+                        {p === "abtasty" && <p className="mt-1 text-xs text-[#6E6E73]">Name the campaign <code>hero_cta_v1</code> and its variations exactly <code>control</code> and <code>treatment</code>.</p>}
+                        {p === "bingads" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Microsoft UET tag ID.</p>}
                       </div>
                       {p in REPLAY_DEFAULT && (
                         <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-replay-row-${p}`}>
@@ -303,7 +310,8 @@ export default function Config() {
                       {meta.extraLabel && (
                         <div>
                           <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}</Label>
-                          <Input id={`extra-${p}`} type={p === "d365" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())} data-testid={`config-extra-input-${p}`} />
+                          <Input id={`extra-${p}`} type={p === "d365" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim()))} data-testid={`config-extra-input-${p}`} />
+                          {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
                         </div>
                       )}
                     </div>
@@ -328,9 +336,9 @@ export default function Config() {
                 <div className="flex-1">
                   <h2 className="text-base font-semibold">Google Tag Gateway</h2>
                   <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
-                    This applies only to Google tags (GA4, GTM, and Google Ads).
-                    Use the first-party base URL from a gateway already configured on your CDN, load balancer, or web server.
-                    <a className="ml-1 text-[#0071E3] hover:underline" href="https://www.analyticsmania.com/post/google-tag-gateway/" target="_blank" rel="noreferrer">Setup details</a>
+                    Applies only to Google tags (GA4, GTM, Google Ads).
+                    Use the base URL from a gateway already configured on your CDN, load balancer, or web server.
+                    <a className="ml-1 text-[#0071E3] hover:underline" href="https://www.analyticsmania.com/post/google-tag-gateway/" target="_blank" rel="noreferrer">Setup</a>
                   </p>
                 </div>
                 <button
@@ -373,7 +381,7 @@ export default function Config() {
             <div className="flex-1">
               <h2 className="text-base font-semibold">Cookie consent banner</h2>
               <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
-                SDKs are gated by their assigned purposes: analytics, advertising, or personalization. Google tags use Consent Mode v2; necessary storage is always granted.
+                SDKs are gated by their assigned purposes: analytics, advertising, or personalization.
               </p>
             </div>
             <button
@@ -429,7 +437,7 @@ export default function Config() {
             {!enabled.length
               ? "Select at least one platform to continue."
               : invalid.length
-                ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : ["d365", "salesforcedatacloud", "salesforcemc"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS tracking script URL)` : PLATFORM_META[p].short).join(", ")}.`
+                ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS tracking script URL)` : PLATFORM_META[p].short).join(", ")}.`
                 : invalidGatewayUrl
                   ? "Enter a valid HTTPS Google Tag Gateway base URL."
                   : `${enabled.length} platform${enabled.length > 1 ? "s" : ""} ready · currency IDR`}

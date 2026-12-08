@@ -9,9 +9,9 @@ import {
 
 describe("UTM attribution", () => {
   it("reads supported UTM values and trims blanks", () => {
-    expect(parseUtmParams(new URLSearchParams("utm_source=%20newsletter%20&utm_medium=email&utm_id=ignored"))).toEqual({
-      utm_source: "newsletter",
-      utm_medium: "email",
+    expect(parseUtmParams(new URLSearchParams("utm_source=%20google%20&utm_medium=cpc&utm_id=ignored"))).toEqual({
+      utm_source: "google",
+      utm_medium: "cpc",
     });
     expect(parseUtmParams(new URLSearchParams("utm_campaign=%20%20"))).toBeNull();
   });

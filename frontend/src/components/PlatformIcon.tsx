@@ -58,6 +58,11 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   d365: "#0F6CBD",
   salesforcedatacloud: "#00A1E0",
   salesforcemc: "#00A1E0",
+  abtasty: "#F15A24",
+  statsig: "#5B56E8",
+  bingads: "#008373",
+  snappixel: "#FFFC00",
+  spotify: "#1DB954",
   googleads: "#4285F4",
 };
 
@@ -112,6 +117,11 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   d365: "D365",
   salesforcedatacloud: "SF",
   salesforcemc: "MC",
+  abtasty: "ABT",
+  statsig: "SG",
+  bingads: "MS",
+  snappixel: "S",
+  spotify: "SP",
   googleads: "Ads",
 };
 
@@ -147,7 +157,7 @@ export default function PlatformIcon({ platform, size = 20, light = false }: { p
         width: size,
         height: size,
         backgroundColor: light ? "#FFFFFF" : PLATFORM_COLOR[platform],
-        color: light ? "#1D1D1F" : "#FFFFFF",
+        color: light || platform === "snappixel" ? "#1D1D1F" : "#FFFFFF",
         fontSize: Math.max(7, size * (monogram.length > 2 ? 0.38 : 0.48)),
       }}
     >
