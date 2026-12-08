@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 
 type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number }>;
+const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
 const emptyDraft = (): Draft =>
   Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100 }])) as Draft;
 
@@ -21,6 +22,15 @@ function isSecureGatewayUrl(value: string) {
   try {
     const url = new URL(value);
     return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password && !url.search && !url.hash;
+  } catch {
+    return false;
+  }
+}
+
+function isSecureScriptUrl(value: string) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password;
   } catch {
     return false;
   }
@@ -70,8 +80,8 @@ export default function Config() {
     for (const s of config.platforms)
       d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100 };
     setDraft(d);
-    setCustom(config.custom_params);
-    setUser(config.user_properties);
+    setCustom(config.custom_params.filter((row) => row.key !== "campaign_name"));
+    setUser(config.user_properties.filter((row) => row.key !== "customer_type"));
     setRequireConsent(config.require_consent);
     setGoogleTagGatewayEnabled(config.google_tag_gateway_enabled);
     setGoogleTagGatewayUrl(config.google_tag_gateway_url ?? "");
@@ -89,11 +99,12 @@ export default function Config() {
   });
 
   const enabled = PLATFORM_ORDER.filter((p) => draft[p].enabled);
-  const enabledGoogleTags = enabled.some((p) => p === "gtm" || p === "ga4" || p === "googleads");
+  const enabledGoogleTags = enabled.some((p) => GOOGLE_TAG_PLATFORMS.includes(p));
   const minLen = (p: Platform) => (p === "matomo" || p === "rybbit" ? 1 : 3);
   const invalid = enabled.filter((p) =>
     draft[p].id.trim().length < minLen(p) ||
     (p === "insider" && !draft[p].extra.trim()) ||
+    (["d365", "salesforcedatacloud", "salesforcemc"].includes(p) && !isSecureScriptUrl(draft[p].id.trim())) ||
     (p === "googleads" && (!/^AW-\d+$/.test(draft[p].id.trim()) || !draft[p].extra.trim())),
   );
   const invalidGatewayUrl = googleTagGatewayEnabled && enabledGoogleTags && !isSecureGatewayUrl(googleTagGatewayUrl);
@@ -139,6 +150,9 @@ export default function Config() {
   const PAQ_RIVAL: Partial<Record<Platform, Platform>> = { matomo: "piwikpro", piwikpro: "matomo" };
   const toggle = (p: Platform) => {
     const rival = PAQ_RIVAL[p];
+    const removingLastGoogleTag = draft[p].enabled && GOOGLE_TAG_PLATFORMS.includes(p) &&
+      !enabled.some((enabledPlatform) => enabledPlatform !== p && GOOGLE_TAG_PLATFORMS.includes(enabledPlatform));
+    if (removingLastGoogleTag) setGoogleTagGatewayEnabled(false);
     if (!draft[p].enabled && rival && draft[rival].enabled) {
       setDraft((d) => ({ ...d, [rival]: { ...d[rival], enabled: false } }));
       toast.info(`${PLATFORM_META[rival].short} turned off`, { description: "Matomo and Piwik PRO share the _paq queue — only one can run per page." });
@@ -167,7 +181,7 @@ export default function Config() {
               <h2 className="flex items-center gap-2 text-lg font-semibold"><Sparkles className="size-4 text-[#0071E3]" /> Demo presets</h2>
               <p className="min-w-0 text-sm text-[#86868B]">One click fills platforms, IDs, replay, and parameters.</p>
             </div>
-            <div className="-mx-1 flex snap-x gap-3 overflow-x-auto px-1 pb-2">
+            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
               {PRESETS.map((ps) => {
                 const active = presetId === ps.id;
                 return (
@@ -176,19 +190,19 @@ export default function Config() {
                     type="button"
                     onClick={() => applyPreset(ps)}
                     aria-pressed={active}
-                    className={`w-60 shrink-0 snap-start rounded-2xl border bg-white p-4 text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md ${active ? "border-[#0071E3] ring-2 ring-[#0071E3]/20" : "border-[#E5E5EA]"}`}
+                    className={`min-w-0 rounded-xl border bg-[#EAF4FF] p-3 text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md ${active ? "border-[#0071E3] ring-2 ring-[#0071E3]/20" : "border-[#E5E5EA]"}`}
                     data-testid={`config-preset-${ps.id}`}
                   >
                     <div className="flex items-center -space-x-1">
                       {(Object.keys(ps.platforms) as Platform[]).map((p) => (
-                        <span key={p} className="flex size-7 items-center justify-center rounded-full bg-[#F5F5F7] ring-2 ring-white">
-                          <PlatformIcon platform={p} size={14} />
+                        <span key={p} className="flex size-6 items-center justify-center rounded-full bg-[#F5F5F7] ring-2 ring-white">
+                          <PlatformIcon platform={p} size={12} />
                         </span>
                       ))}
                       {active && <Check className="ml-auto size-4 text-[#0071E3]" data-testid={`config-preset-active-${ps.id}`} />}
                     </div>
-                    <p className="mt-3 text-sm font-semibold">{ps.name}</p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">{ps.blurb}</p>
+                    <p className="mt-2 text-xs font-semibold">{ps.name}</p>
+                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#6E6E73]">{ps.blurb}</p>
                   </button>
                 );
               })}
@@ -235,7 +249,8 @@ export default function Config() {
                     <div className="mt-4 animate-fade-up space-y-3">
                       <div>
                         <Label htmlFor={`id-${p}`} className="text-xs text-[#6E6E73]">{meta.idLabel}</Label>
-                        <Input id={`id-${p}`} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" data-testid={`config-analytics-id-input-${p}`} />
+                        <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={["d365", "salesforcedatacloud", "salesforcemc"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())} data-testid={`config-analytics-id-input-${p}`} />
+                        {["d365", "salesforcedatacloud", "salesforcemc"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
                       </div>
                       {p in REPLAY_DEFAULT && (
                         <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-replay-row-${p}`}>
@@ -288,7 +303,7 @@ export default function Config() {
                       {meta.extraLabel && (
                         <div>
                           <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}</Label>
-                          <Input id={`extra-${p}`} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" data-testid={`config-extra-input-${p}`} />
+                          <Input id={`extra-${p}`} type={p === "d365" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())} data-testid={`config-extra-input-${p}`} />
                         </div>
                       )}
                     </div>
@@ -301,15 +316,20 @@ export default function Config() {
             ))}
           </fieldset>
 
-          {enabledGoogleTags && (
-            <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-google-tag-gateway-section">
-              <div className="flex items-start gap-4">
+          <div className="grid gap-6 xl:grid-cols-2">
+            <KVEditor title="Custom parameters" hint="Attached to every event sent to every platform." rows={custom} onChange={setCustom} testid="config-custom-param" />
+            <KVEditor title="User properties" hint="Set once on load via each platform's identify / user-properties call." rows={user} onChange={setUser} testid="config-user-prop" />
+          </div>
+        </div>
+
+        <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+          <section className="rounded-2xl border border-[#E5E5EA] bg-white p-4" data-testid="config-google-tag-gateway-section">
+              <div className="flex items-start gap-3">
                 <div className="flex-1">
-                  <h2 className="text-xl font-semibold">Google Tag Gateway</h2>
-                  <p className="mt-1 text-sm text-[#6E6E73]">
-                    Enter the first-party base URL from a gateway already configured on your CDN, load balancer, or web server.
-                    This changes where Google tag scripts load; it does not configure the proxy. The gateway can route eligible
-                    measurement requests through your domain, but some regional or Google Signals requests may still go directly to Google.
+                  <h2 className="text-base font-semibold">Google Tag Gateway</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
+                    This applies only to Google tags (GA4, GTM, and Google Ads).
+                    Use the first-party base URL from a gateway already configured on your CDN, load balancer, or web server.
                     <a className="ml-1 text-[#0071E3] hover:underline" href="https://www.analyticsmania.com/post/google-tag-gateway/" target="_blank" rel="noreferrer">Setup details</a>
                   </p>
                 </div>
@@ -318,15 +338,17 @@ export default function Config() {
                   role="switch"
                   aria-label="Google Tag Gateway"
                   aria-checked={googleTagGatewayEnabled}
+                  disabled={!enabledGoogleTags}
                   onClick={() => setGoogleTagGatewayEnabled((value) => !value)}
-                  className={`relative mt-1 h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${googleTagGatewayEnabled ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+                  className={`relative mt-1 h-6 w-10 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${googleTagGatewayEnabled ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
                   data-testid="config-google-tag-gateway-switch"
                 >
                   <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${googleTagGatewayEnabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
                 </button>
               </div>
-              {googleTagGatewayEnabled && (
-                <div className="mt-4">
+              {!enabledGoogleTags && <p className="mt-3 text-xs text-[#86868B]">Enable GA4, GTM, or Google Ads to turn this on.</p>}
+              {googleTagGatewayEnabled && enabledGoogleTags && (
+                <div className="mt-3">
                   <Label htmlFor="google-tag-gateway-url" className="text-xs text-[#6E6E73]">First-party gateway base URL</Label>
                   <Input
                     id="google-tag-gateway-url"
@@ -335,26 +357,23 @@ export default function Config() {
                     onFocus={() => setPreview(enabled.includes("gtm") ? "gtm" : enabled.includes("ga4") ? "ga4" : "googleads")}
                     onChange={(e) => setGoogleTagGatewayUrl(e.target.value)}
                     placeholder="https://shop.example.com/metrics"
-                    className="mt-1 h-10 bg-white font-mono text-sm"
+                    className="mt-1 h-9 bg-white font-mono text-sm"
                     aria-invalid={Boolean(invalidGatewayUrl)}
                     data-testid="config-google-tag-gateway-url"
                   />
                   {invalidGatewayUrl && <p className="mt-1 text-xs text-[#D32F2F]">Enter an HTTPS base URL without query parameters.</p>}
                 </div>
               )}
-            </section>
-          )}
+          </section>
 
-          <section className="flex items-start gap-4 rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-consent-section">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F7]">
-              <Cookie className="size-5" />
+          <section className="flex items-start gap-3 rounded-2xl border border-[#E5E5EA] bg-white p-4" data-testid="config-consent-section">
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7]">
+              <Cookie className="size-4" />
             </span>
             <div className="flex-1">
-              <h2 className="text-xl font-semibold">Cookie consent banner</h2>
-              <p className="mt-1 text-sm text-[#6E6E73]">
-                Shoppers must answer a banner first. Google tags start in consent mode v2 (all storage denied →
-                cookieless pings); Mixpanel, Amplitude, PostHog and Umami wait for <b>Analytics</b>, and Meta,
-                TikTok and LinkedIn wait for <b>Marketing</b>. Held events are released on accept, dropped on reject.
+              <h2 className="text-base font-semibold">Cookie consent banner</h2>
+              <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
+                SDKs are gated by their assigned purposes: analytics, advertising, or personalization. Google tags use Consent Mode v2; necessary storage is always granted.
               </p>
             </div>
             <button
@@ -362,20 +381,13 @@ export default function Config() {
               role="switch"
               aria-checked={requireConsent}
               onClick={() => setRequireConsent((v) => !v)}
-              className={`relative mt-1 h-7 w-12 shrink-0 rounded-full transition-colors duration-200 ${requireConsent ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+              className={`relative mt-1 h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${requireConsent ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
               data-testid="config-require-consent-switch"
             >
-              <span className={`absolute left-0 top-0.5 size-6 rounded-full bg-white shadow transition-transform duration-200 ${requireConsent ? "translate-x-[22px]" : "translate-x-0.5"}`} />
+              <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${requireConsent ? "translate-x-[18px]" : "translate-x-0.5"}`} />
             </button>
           </section>
 
-          <div className="grid gap-6 xl:grid-cols-2">
-            <KVEditor title="Custom parameters" hint="Attached to every event sent to every platform." rows={custom} onChange={setCustom} testid="config-custom-param" />
-            <KVEditor title="User properties" hint="Set once on load via each platform's identify / user-properties call. A user_id key becomes the user ID." rows={user} onChange={setUser} testid="config-user-prop" />
-          </div>
-        </div>
-
-        <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
           <div className="overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7]">
             <div className="flex items-center gap-2 border-b border-[#27272A] px-4 py-3 text-sm">
               <Code2 className="size-4 text-[#2997FF]" /> Install snippet
@@ -417,7 +429,7 @@ export default function Config() {
             {!enabled.length
               ? "Select at least one platform to continue."
               : invalid.length
-                ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : PLATFORM_META[p].short).join(", ")}.`
+                ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : ["d365", "salesforcedatacloud", "salesforcemc"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS tracking script URL)` : PLATFORM_META[p].short).join(", ")}.`
                 : invalidGatewayUrl
                   ? "Enter a valid HTTPS Google Tag Gateway base URL."
                   : `${enabled.length} platform${enabled.length > 1 ? "s" : ""} ready · currency IDR`}

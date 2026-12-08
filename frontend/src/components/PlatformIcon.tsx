@@ -52,6 +52,12 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   insider: "#E91E63",
   klaviyo: "#222222",
   clevertap: "#2355D8",
+  goatcounter: "#F04F88",
+  openpanel: "#635BFF",
+  onesignal: "#E54B4D",
+  d365: "#0F6CBD",
+  salesforcedatacloud: "#00A1E0",
+  salesforcemc: "#00A1E0",
   googleads: "#4285F4",
 };
 
@@ -100,6 +106,12 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   insider: "IN",
   klaviyo: "K",
   clevertap: "CT",
+  goatcounter: "GC",
+  openpanel: "OP",
+  onesignal: "1S",
+  d365: "D365",
+  salesforcedatacloud: "SF",
+  salesforcemc: "MC",
   googleads: "Ads",
 };
 

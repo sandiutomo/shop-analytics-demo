@@ -14,10 +14,16 @@ farm-ts/
   tests/     Playwright e2e workspace (pre-scaffolded)
 ```
 
-## Running
+## Running locally (including Codespaces)
 
-Two separate processes, managed by supervisor in the pod (see "Pod conventions"
-below); to run them by hand from two terminals instead:
+The backend stores configuration and orders in MongoDB. Start the local database
+first; `backend/.env` defaults to `mongodb://127.0.0.1:27017`:
+
+```bash
+docker compose up -d mongodb
+```
+
+Then run the backend and frontend in separate terminals:
 
 ```bash
 cd backend && uvicorn server:app --host 0.0.0.0 --port 8001 --reload   # http://localhost:8001
@@ -117,10 +123,22 @@ FastAPI, async throughout. `python` is the app venv interpreter
   yourself as a TS interface mirroring the endpoint's Pydantic model, and keeping
   the two in sync is a manual discipline. When you change a Pydantic model,
   change its TS interface in the same edit.
-- The GTM configuration includes an optional Google Tag Gateway switch. When
-  enabled, provide the HTTPS first-party GTM script URL configured with your CDN
-  or hosting provider; the browser loader and generated install snippet use it.
+- The Google Tag Gateway configuration is always visible, but can only be
+  enabled when GA4, GTM, or Google Ads is selected. It affects Google tags only,
+  not other analytics vendors. When enabled, provide the HTTPS first-party tag
+  URL configured with your CDN or hosting provider; the browser loader and
+  generated install snippet use it. It does not configure the gateway itself.
 - The analytics setup includes Insider One, Klaviyo, and CleverTap browser SDKs.
+- Other supported browser integrations include GoatCounter, OpenPanel, OneSignal,
+  Microsoft Dynamics 365 Customer Insights - Journeys, Salesforce Data Cloud Web
+  SDK, and Marketing Cloud Engagement Web Collect. Data Cloud event names and
+  properties must match the configured event schema; Marketing Cloud Web Collect
+  is configured for page activity only in this demo.
+- Demo presets use separate stacks for commerce measurement, Amplitude and
+  Mixpanel product analytics with 25% session-replay sampling, lifecycle
+  retention, and ad pixel tracking. Avoid enabling overlapping analytics or
+  lifecycle providers together unless you intentionally need vendor comparison
+  or duplicate collection.
   Clicking an active demo preset again clears its selections and restores the
   form defaults.
 - Heap replay can be enabled and sampled separately from Heap analytics events.

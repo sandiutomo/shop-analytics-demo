@@ -1,17 +1,25 @@
-import { useMemo } from "react";
+import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Lock, MousePointerClick, Star } from "lucide-react";
+import { ArrowRight, Search, Star } from "lucide-react";
 import { toItem, useShop } from "@/context/ShopContext";
 import { idr, useTrackOnce } from "@/hooks/useTrackOnce";
 import { FEATURED_ID, fetchProducts } from "@/lib/products";
 
 const LIST = { item_list_id: "home_featured", item_list_name: "Home – Featured Products" };
+const matchesSearch = (product: { title: string; brand?: string; category: string }, term: string) =>
+  `${product.title} ${product.brand ?? ""} ${product.category}`.toLowerCase().includes(term.toLowerCase());
 
 export default function Shop() {
   const { config, track } = useShop();
   const { data: products, isLoading, isError } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
   const featured = products?.find((p) => p.id === FEATURED_ID);
+  const [search, setSearch] = useState("");
+  const [query, setQuery] = useState("");
+  const filteredProducts = useMemo(
+    () => products?.filter((product) => matchesSearch(product, query)),
+    [products, query],
+  );
 
   const listParams = useMemo(
     () => (products ? { ...LIST, items: products.map((p, i) => toItem(p, 1, i)) } : null),
@@ -19,8 +27,17 @@ export default function Shop() {
   );
   useTrackOnce("view_item_list", listParams);
 
-  const onSelect = () => {
-    if (featured) track("select_item", { ...LIST, items: [toItem(featured, 1, 0)] });
+  const onSelect = (product: NonNullable<typeof products>[number], index: number) => {
+    track("select_item", { ...LIST, items: [toItem(product, 1, index)] });
+  };
+  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const term = search.trim();
+    setQuery(term);
+    if (term) {
+      const resultCount = products?.filter((product) => matchesSearch(product, term)).length;
+      track("search", { search_term: term, ...(resultCount === undefined ? {} : { result_count: resultCount }) });
+    }
   };
 
   return (
@@ -50,7 +67,7 @@ export default function Shop() {
             <div className="mt-8 flex flex-wrap items-center gap-5">
               <Link
                 to={`/product/${FEATURED_ID}`}
-                onClick={onSelect}
+                onClick={() => featured && onSelect(featured, products?.indexOf(featured) ?? 0)}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#0071E3] px-6 py-3 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-95"
                 data-testid="promo-banner-shop-button"
               >
@@ -76,10 +93,25 @@ export default function Shop() {
           <div>
             <h2 className="text-3xl font-semibold">The latest. <span className="text-[#86868B]">Take a look.</span></h2>
             <p className="mt-2 text-sm text-[#6E6E73]">
-              Live from dummyjson.com · only the highlighted product is clickable in this demo.
+              Search products and open any item to explore the instrumented journey.
             </p>
           </div>
+          <form onSubmit={submitSearch} className="flex w-full gap-2 sm:max-w-sm" role="search">
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search products"
+              aria-label="Search products"
+              className="h-10 min-w-0 flex-1 rounded-full border border-[#D2D2D7] bg-white px-4 text-sm outline-none focus:border-[#0071E3] focus:ring-2 focus:ring-[#0071E3]/20"
+              data-testid="product-search-input"
+            />
+            <button type="submit" className="inline-flex items-center gap-2 rounded-full bg-[#1D1D1F] px-4 text-sm font-medium text-white hover:bg-black" data-testid="product-search-submit">
+              <Search className="size-4" /> Search
+            </button>
+          </form>
         </div>
+        {query && <p className="mt-4 text-sm text-[#6E6E73]" data-testid="product-search-count">{filteredProducts?.length ?? 0} results for “{query}”</p>}
 
         {isError && (
           <p className="mt-8 rounded-2xl bg-white p-6 text-sm text-[#6E6E73]" data-testid="products-error">
@@ -92,8 +124,8 @@ export default function Shop() {
             Array.from({ length: 8 }).map((_, i) => (
               <div key={i} className="aspect-[3/4] animate-pulse rounded-2xl bg-white" />
             ))}
-          {products?.map((p, i) => {
-            const clickable = p.id === FEATURED_ID;
+          {filteredProducts?.map((p, i) => {
+            const listIndex = products?.indexOf(p) ?? i;
             const body = (
               <>
                 <div className="relative aspect-square overflow-hidden rounded-xl bg-[#F5F5F7]">
@@ -101,16 +133,8 @@ export default function Shop() {
                     src={p.thumbnail}
                     alt={p.title}
                     loading="lazy"
-                    className={`size-full object-contain p-4 transition-transform duration-500 ${clickable ? "group-hover:scale-105" : ""}`}
+                    className="size-full object-contain p-4 transition-transform duration-500 group-hover:scale-105"
                   />
-                  <span
-                    className={`absolute left-2 top-2 flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-medium ${
-                      clickable ? "bg-[#E8F0FE] text-[#1A73E8]" : "bg-white/90 text-[#86868B]"
-                    }`}
-                  >
-                    {clickable ? <MousePointerClick className="size-3" /> : <Lock className="size-3" />}
-                    {clickable ? "Clickable demo" : "Showcase only"}
-                  </span>
                 </div>
                 <div className="mt-4 px-1">
                   <p className="text-[11px] uppercase tracking-wide text-[#86868B]">{p.brand ?? p.category}</p>
@@ -126,30 +150,20 @@ export default function Shop() {
                 </div>
               </>
             );
-            return clickable ? (
+            return (
               <Link
                 key={p.id}
                 to={`/product/${p.id}`}
-                onClick={onSelect}
+                onClick={() => onSelect(p, listIndex)}
                 style={{ animationDelay: `${i * 50}ms` }}
-                className="group animate-fade-up rounded-2xl border-2 border-[#0071E3] bg-white p-3 shadow-[0_10px_40px_-12px_rgba(0,113,227,0.35)] transition-[transform,box-shadow] duration-200 hover:-translate-y-1"
-                data-testid={`product-card-${p.id}`}
-              >
-                <span data-testid="product-clickable-link-1">{body}</span>
-              </Link>
-            ) : (
-              <div
-                key={p.id}
-                title="Showcase only — just the highlighted product is clickable in this demo"
-                aria-disabled="true"
-                style={{ animationDelay: `${i * 50}ms` }}
-                className="animate-fade-up cursor-not-allowed rounded-2xl border border-[#E5E5EA] bg-white p-3 opacity-75"
+                className="group animate-fade-up rounded-2xl border border-[#E5E5EA] bg-white p-3 transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-[0_10px_40px_-12px_rgba(0,113,227,0.3)]"
                 data-testid={`product-card-${p.id}`}
               >
                 {body}
-              </div>
+              </Link>
             );
           })}
+          {filteredProducts?.length === 0 && <p className="col-span-full rounded-2xl bg-white p-8 text-center text-sm text-[#6E6E73]">No products match that search.</p>}
         </div>
       </section>
     </div>

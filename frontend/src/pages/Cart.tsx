@@ -66,16 +66,20 @@ export default function Cart() {
   const [card, setCard] = useState({ number: "4242 4242 4242 4242", expiry: "12/29", cvc: "123" });
   const [shippingDone, setShippingDone] = useState(false);
   const [paymentDone, setPaymentDone] = useState(false);
+  const [couponCode, setCouponCode] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
 
   const shipCost = TIERS.find((t) => t.id === shipping.shipping_tier)!.cost;
-  const tax = Math.round(subtotal * 0.11);
-  const total = subtotal + shipCost + tax;
+  const discount = appliedCoupon === "SANDBOX10" ? Math.round(subtotal * 0.1) : 0;
+  const discountedSubtotal = subtotal - discount;
+  const tax = Math.round(discountedSubtotal * 0.11);
+  const total = discountedSubtotal + shipCost + tax;
 
   const checkoutParams = useMemo(
-    () => (cart.length ? { currency: CURRENCY, value: subtotal, coupon: "", items } : null),
+    () => (cart.length ? { currency: CURRENCY, value: discountedSubtotal, coupon: appliedCoupon ?? "", discount, items } : null),
     // fire once on mount with the cart as it was
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [],
+    [cart, subtotal, discountedSubtotal, appliedCoupon, discount],
   );
   useTrackOnce("begin_checkout", checkoutParams);
 
@@ -100,6 +104,26 @@ export default function Cart() {
     setPaymentDone(true);
   };
 
+  const applyCoupon = () => {
+    const code = couponCode.trim().toUpperCase();
+    if (code !== "SANDBOX10") return toast.error("That demo coupon code isn’t valid");
+    if (appliedCoupon === code) return toast.info("Coupon already applied");
+    setAppliedCoupon(code);
+    track("coupon_applied", { coupon: code, discount: Math.round(subtotal * 0.1), currency: CURRENCY, items });
+    toast.success("SANDBOX10 applied · 10% off");
+  };
+
+  const abandonCheckout = () => {
+    track("checkout_abandoned", {
+      currency: CURRENCY,
+      value: discountedSubtotal,
+      coupon: appliedCoupon ?? "",
+      checkout_step: paymentDone ? "payment" : shippingDone ? "shipping" : "cart",
+      items,
+    });
+    navigate("/shop");
+  };
+
   const placeOrder = useMutation({
     mutationFn: (body: OrderCreate) => apiPost<Order>("/orders", body),
     onSuccess: (order) => {
@@ -109,7 +133,8 @@ export default function Cart() {
         value: order.total,
         tax: order.tax,
         shipping: order.shipping_cost,
-        coupon: "",
+        coupon: order.coupon ?? "",
+        discount: order.discount,
         items,
       });
       clearCart();
@@ -132,10 +157,17 @@ export default function Cart() {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-      <h1 className="text-4xl font-semibold animate-fade-up sm:text-5xl" data-testid="cart-title">
-        Review your bag.
-      </h1>
-      <p className="mt-2 text-[#6E6E73]">Free returns · secure (fake) checkout.</p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="text-4xl font-semibold animate-fade-up sm:text-5xl" data-testid="cart-title">
+            Review your bag.
+          </h1>
+          <p className="mt-2 text-[#6E6E73]">Free returns · secure (fake) checkout.</p>
+        </div>
+        <button type="button" onClick={abandonCheckout} className="text-sm text-[#6E6E73] underline decoration-dotted underline-offset-4 hover:text-[#1D1D1F]" data-testid="checkout-abandon-button">
+          Simulate checkout abandonment
+        </button>
+      </div>
 
       <div className="mt-10 grid gap-8 lg:grid-cols-[1fr_minmax(0,380px)]">
         <div className="space-y-6">
@@ -227,6 +259,19 @@ export default function Cart() {
           <h2 className="text-xl font-semibold">Order summary</h2>
           <dl className="mt-5 space-y-3 text-sm">
             <div className="flex justify-between"><dt className="text-[#6E6E73]">Subtotal</dt><dd data-testid="checkout-subtotal">{idr(subtotal)}</dd></div>
+            <div className="flex gap-2">
+              <Input value={couponCode} onChange={(event) => setCouponCode(event.target.value)} placeholder="Coupon code" aria-label="Coupon code" className="h-9 bg-white uppercase" data-testid="checkout-coupon-input" />
+              <Button type="button" variant="outline" onClick={applyCoupon} disabled={Boolean(appliedCoupon)} className="h-9 shrink-0 rounded-full px-4" data-testid="checkout-coupon-apply">
+                Apply
+              </Button>
+            </div>
+            <p className="-mt-2 text-[11px] text-[#86868B]">Try SANDBOX10 for 10% off.</p>
+            {appliedCoupon && (
+              <>
+                <div className="flex justify-between text-[#1E7E34]"><dt>Coupon · {appliedCoupon}</dt><dd data-testid="checkout-discount">−{idr(discount)}</dd></div>
+                <div className="flex justify-between"><dt className="text-[#6E6E73]">Discounted subtotal</dt><dd>{idr(discountedSubtotal)}</dd></div>
+              </>
+            )}
             <div className="flex justify-between"><dt className="text-[#6E6E73]">Shipping ({shipping.shipping_tier})</dt><dd data-testid="checkout-shipping-cost">{shipCost ? idr(shipCost) : "Free"}</dd></div>
             <div className="flex justify-between"><dt className="text-[#6E6E73]">PPN (11%)</dt><dd data-testid="checkout-tax">{idr(tax)}</dd></div>
             <div className="flex justify-between border-t border-[#E5E5EA] pt-3 text-base font-semibold"><dt>Total</dt><dd data-testid="checkout-total">{idr(total)}</dd></div>
@@ -246,6 +291,7 @@ export default function Cart() {
                 })),
                 shipping,
                 payment_type: PAYMENTS.find((p) => p.id === payment)!.label,
+                coupon: appliedCoupon,
               })
             }
             className="mt-6 h-12 w-full rounded-full bg-[#0071E3] text-base text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-[0.98]"

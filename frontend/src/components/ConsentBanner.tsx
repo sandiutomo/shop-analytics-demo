@@ -3,14 +3,10 @@ import { useLocation } from "react-router-dom";
 import { AnimatePresence, motion } from "motion/react";
 import { Cookie } from "lucide-react";
 import { useShop } from "@/context/ShopContext";
-import { CATEGORY, PLATFORM_META } from "@/lib/analytics";
+import { GOOGLE_TAG_PLATFORMS, PLATFORM_META, PLATFORM_PURPOSES } from "@/lib/analytics";
+import { CONSENT_PURPOSES, DEFAULT_CONSENT } from "@/lib/consent";
 import PlatformIcon from "@/components/PlatformIcon";
-import type { Platform } from "@/lib/types";
-
-const GROUPS = [
-  { key: "analytics" as const, title: "Analytics", body: "Measure how the store is used. Also sets Google analytics_storage." },
-  { key: "marketing" as const, title: "Marketing", body: "Ad pixels and conversion tags. Also sets Google ad_storage, ad_user_data and ad_personalization." },
-];
+import type { Consent, ConsentPurpose, Platform } from "@/lib/types";
 
 function Toggle({ on, onChange, testid }: { on: boolean; onChange: (v: boolean) => void; testid: string }) {
   return (
@@ -31,14 +27,14 @@ export default function ConsentBanner() {
   const { pathname } = useLocation();
   const { config, consent, setConsent, consentOpen, setConsentOpen } = useShop();
   const [custom, setCustom] = useState(false);
-  const [choice, setChoice] = useState({ analytics: consent?.analytics ?? false, marketing: consent?.marketing ?? false });
+  const [choice, setChoice] = useState<Consent>(() => consent ?? DEFAULT_CONSENT);
 
   const needsAnswer = !!config?.configured && config.require_consent && !consent && pathname !== "/";
   const visible = needsAnswer || (consentOpen && !!config?.require_consent);
   const showCustom = custom || consentOpen;
   const enabled = config?.platforms.map((p) => p.platform) ?? [];
-  const inGroup = (g: "analytics" | "marketing"): Platform[] =>
-    enabled.filter((p) => CATEGORY[p] === g || CATEGORY[p] === "google");
+  const inGroup = (purpose: ConsentPurpose): Platform[] =>
+    enabled.filter((platform) => PLATFORM_PURPOSES[platform].includes(purpose));
 
   return (
     <AnimatePresence>
@@ -61,23 +57,30 @@ export default function ConsentBanner() {
               <div>
                 <h2 className="text-lg font-semibold leading-tight">Your privacy choices</h2>
                 <p className="mt-1 text-sm text-[#6E6E73]">
-                  We use cookies to measure and improve this store. Until you choose, Google tags run in consent
-                  mode (cookieless) and every other tracker stays off — events wait in a queue.
+                  Choose which purposes may run. Necessary storage is always on; other integrations follow these choices.
+                  Google tags receive Consent Mode v2 signals while other SDKs wait for permission.
                 </p>
               </div>
             </div>
 
             {showCustom && (
               <div className="mt-4 space-y-3" data-testid="consent-customize-panel">
-                {GROUPS.map((g) => (
+                <div className="flex items-start gap-3 rounded-xl border border-[#E5E5EA] bg-[#F5F5F7] p-3" data-testid="consent-purpose-necessary">
+                  <div className="flex-1">
+                    <p className="text-sm font-medium">Necessary · Always on</p>
+                    <p className="mt-0.5 text-xs text-[#6E6E73]">Required for core store functions and security; cannot be disabled.</p>
+                  </div>
+                  <span className="rounded-full bg-white px-2.5 py-1 text-[11px] font-medium text-[#1E7E34]">Granted</span>
+                </div>
+                {CONSENT_PURPOSES.map((g) => (
                   <div key={g.key} className="flex items-start gap-3 rounded-xl border border-[#E5E5EA] bg-white p-3">
                     <div className="flex-1">
-                      <p className="text-sm font-medium">{g.title}</p>
-                      <p className="mt-0.5 text-xs text-[#6E6E73]">{g.body}</p>
+                      <p className="text-sm font-medium">{g.label}</p>
+                      <p className="mt-0.5 text-xs text-[#6E6E73]">{g.description}</p>
                       <div className="mt-2 flex flex-wrap gap-1.5">
                         {inGroup(g.key).map((p) => (
                           <span key={p} className="flex items-center gap-1 rounded-full bg-[#F5F5F7] px-2 py-0.5 text-[11px] text-[#1D1D1F]">
-                            <PlatformIcon platform={p} size={10} /> {PLATFORM_META[p].short}
+                            <PlatformIcon platform={p} size={10} /> {PLATFORM_META[p].short}{GOOGLE_TAG_PLATFORMS.has(p) ? " · Consent Mode" : ""}
                           </span>
                         ))}
                       </div>
@@ -91,7 +94,7 @@ export default function ConsentBanner() {
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setConsent({ analytics: false, marketing: false })}
+                onClick={() => setConsent({ ...DEFAULT_CONSENT }, "banner")}
                 className="rounded-full border border-[#D2D2D7] bg-white px-4 py-2 text-sm font-medium transition-colors duration-150 hover:border-[#1D1D1F]"
                 data-testid="consent-reject-button"
               >
@@ -100,7 +103,7 @@ export default function ConsentBanner() {
               {showCustom ? (
                 <button
                   type="button"
-                  onClick={() => setConsent(choice)}
+                  onClick={() => setConsent(choice, "banner")}
                   className="rounded-full border border-[#D2D2D7] bg-white px-4 py-2 text-sm font-medium transition-colors duration-150 hover:border-[#1D1D1F]"
                   data-testid="consent-save-button"
                 >
@@ -118,7 +121,7 @@ export default function ConsentBanner() {
               )}
               <button
                 type="button"
-                onClick={() => setConsent({ analytics: true, marketing: true })}
+                onClick={() => setConsent({ ...DEFAULT_CONSENT, analytics: true, advertising: true, personalization: true }, "banner")}
                 className="ml-auto rounded-full bg-[#0071E3] px-5 py-2 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-95"
                 data-testid="consent-accept-button"
               >

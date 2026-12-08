@@ -105,8 +105,9 @@ export default function ConsentReplay({ open, onOpenChange }: { open: boolean; o
                     {e.name === "consent_update" ? (
                       <tr data-testid="consent-replay-divider">
                         <td colSpan={platforms.length + 1} className="border-y-2 border-[#0071E3] bg-[#E8F0FE] px-4 py-2 text-[12px] font-medium text-[#0058B0]">
-                          {fmtTime(e.timestamp)} · Consent given — Analytics {e.payload.analytics ? "✓ granted" : "✕ denied"} · Marketing{" "}
-                          {e.payload.marketing ? "✓ granted" : "✕ denied"} → after consent
+                          {fmtTime(e.timestamp)} · Consent updated — Necessary ✓ · Analytics {e.payload.analytics ? "✓" : "✕"} · Advertising{" "}
+                          {(e.payload.advertising ?? e.payload.marketing) ? "✓" : "✕"} · Personalization{" "}
+                          {(e.payload.personalization ?? e.payload.marketing) ? "✓" : "✕"} · {typeof e.payload.source === "string" ? e.payload.source : "saved choice"}
                         </td>
                       </tr>
                     ) : (

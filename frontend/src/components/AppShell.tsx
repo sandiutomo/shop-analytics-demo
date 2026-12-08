@@ -27,8 +27,8 @@ export default function AppShell() {
       <header className="sticky top-0 z-40 w-full border-b border-black/[0.06] bg-white/80 backdrop-blur-xl">
         <div className="mx-auto flex h-14 max-w-7xl items-center gap-6 px-4 sm:px-6 lg:px-8">
           <Link to="/shop" className="flex items-baseline gap-2" data-testid="nav-brand-link">
-            <span className="font-heading text-lg font-semibold tracking-tight">AURA</span>
-            <span className="hidden text-xs text-[#86868B] sm:inline">Analytics Lab</span>
+            <span className="font-heading text-lg font-semibold tracking-tight">SANDBOX</span>
+            <span className="hidden text-xs text-[#86868B] sm:inline">Dummy Commerce</span>
           </Link>
           <nav className="hidden flex-1 items-center justify-center gap-1 md:flex" aria-label="Funnel steps">
             {STEPS.map((s, i) => (
@@ -100,7 +100,7 @@ export default function AppShell() {
               >
                 <Cookie className="size-3.5" />
                 <span className="hidden sm:inline">
-                  {consent ? `A ${consent.analytics ? "✓" : "✕"} · M ${consent.marketing ? "✓" : "✕"}` : "Consent pending"}
+                  {consent ? `A ${consent.analytics ? "✓" : "✕"} · Ad ${consent.advertising ? "✓" : "✕"} · P ${consent.personalization ? "✓" : "✕"}` : "Consent pending"}
                 </span>
               </button>
             )}

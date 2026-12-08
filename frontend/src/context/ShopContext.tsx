@@ -5,12 +5,17 @@ import { apiGet } from "@/lib/api";
 import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, setStatusListener, updateConsent } from "@/lib/analytics";
 import { setBlockedPlatforms } from "@/lib/netmon";
 import { CURRENCY } from "@/lib/products";
+import { consentEquals, consentFromTcfData, normalizeConsent } from "@/lib/consent";
+import { attributionEventParams, EMPTY_ATTRIBUTION, parseUtmParams, recordAttributionTouch } from "@/lib/attribution";
 import type { AnalyticsConfig, CartLine, Consent, Dispatch, DummyProduct, LoggedEvent, Platform } from "@/lib/types";
+import type { AttributionState, AttributionTouch } from "@/lib/attribution";
+import type { ConsentSource, TcfApiData } from "@/lib/consent";
 
 export const CONFIG_KEY = ["config"] as const;
 const EVENTS_KEY = "aura.events.v3";
 const CART_KEY = "aura.cart.idr";
 const CONSENT_KEY = "aura.consent.v1"; // per browser, like a real cookie banner
+const ATTRIBUTION_KEY = "aura.attribution.v1";
 const IDENTIFY_MARK = "aura.identify.mark";
 const BLOCKED_KEY = "aura.adblock.sim";
 
@@ -37,6 +42,12 @@ function settleStale(events: LoggedEvent[]): LoggedEvent[] {
   }));
 }
 
+function loadAttribution(): AttributionState {
+  const saved = load(sessionStorage, ATTRIBUTION_KEY, EMPTY_ATTRIBUTION);
+  const incoming = parseUtmParams(new URLSearchParams(window.location.search));
+  return incoming ? recordAttributionTouch(saved, incoming) : saved;
+}
+
 export function toItem(p: DummyProduct, quantity = 1, index?: number) {
   return {
     item_id: String(p.id),
@@ -61,7 +72,10 @@ interface ShopCtx {
   dockOpen: boolean;
   setDockOpen: (v: boolean) => void;
   consent: Consent | null;
-  setConsent: (c: Consent) => void;
+  setConsent: (c: Consent, source?: ConsentSource) => void;
+  attribution: AttributionState;
+  recordAttribution: (touch: AttributionTouch) => void;
+  clearAttribution: () => void;
   consentOpen: boolean;
   setConsentOpen: (v: boolean) => void;
   blocked: Platform[];
@@ -79,7 +93,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [events, setEvents] = useState<LoggedEvent[]>(() => settleStale(load(sessionStorage, EVENTS_KEY, [])));
   const [cart, setCart] = useState<CartLine[]>(() => load(sessionStorage, CART_KEY, []));
   const [dockOpen, setDockOpen] = useState(true);
-  const [consent, setConsentState] = useState<Consent | null>(() => load(localStorage, CONSENT_KEY, null));
+  const [consent, setConsentState] = useState<Consent | null>(() => normalizeConsent(load<unknown>(localStorage, CONSENT_KEY, null)));
+  const [attribution, setAttribution] = useState<AttributionState>(loadAttribution);
   const [consentOpen, setConsentOpen] = useState(false);
   const [recording, setRecording] = useState<Platform[]>([]);
   const [blocked, setBlocked] = useState<Platform[]>(() => {
@@ -98,6 +113,12 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => sessionStorage.setItem(EVENTS_KEY, JSON.stringify(events)), [events]);
   useEffect(() => sessionStorage.setItem(CART_KEY, JSON.stringify(cart)), [cart]);
+  useEffect(() => sessionStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(attribution)), [attribution]);
+
+  const recordAttribution = useCallback((touch: AttributionTouch) => {
+    setAttribution((current) => recordAttributionTouch(current, touch));
+  }, []);
+  const clearAttribution = useCallback(() => setAttribution(EMPTY_ATTRIBUTION), []);
 
   const addEvent = useCallback((id: string, name: string, payload: Record<string, unknown>, dispatches: Dispatch[]) => {
     if (!dispatches.length) return;
@@ -152,7 +173,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, [boot]);
 
   const setConsent = useCallback(
-    (c: Consent) => {
+    (c: Consent, source: ConsentSource = "banner") => {
       localStorage.setItem(CONSENT_KEY, JSON.stringify(c));
       setConsentState(c);
       setConsentOpen(false);
@@ -162,20 +183,36 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       const res = updateConsent(c, { consentId, identifyId });
       if (res.reload) return window.location.reload();
       setRecording(recordingPlatforms());
-      addEvent(consentId, "consent_update", { ...c }, res.consentRows);
+      addEvent(consentId, "consent_update", { ...c, source }, res.consentRows);
       addEvent(identifyId, "user_properties", kvToObject(config.user_properties), res.identify);
     },
     [config, addEvent],
   );
 
+  useEffect(() => {
+    const tcfapi = window.__tcfapi;
+    if (!config?.configured || !config.require_consent || !tcfapi) return;
+    let listenerId: number | undefined;
+    const onTcfUpdate = (data: TcfApiData, success: boolean) => {
+      if (typeof data.listenerId === "number") listenerId = data.listenerId;
+      if (!success || data.gdprApplies === false || !["tcloaded", "useractioncomplete"].includes(data.eventStatus ?? "")) return;
+      const next = consentFromTcfData(data);
+      if (!consentEquals(consentRef.current, next)) setConsent(next, "tcf-v2.2-cmp");
+    };
+    tcfapi("addEventListener", 2, onTcfUpdate);
+    return () => {
+      if (listenerId !== undefined) tcfapi("removeEventListener", 2, () => undefined, listenerId);
+    };
+  }, [config?.configured, config?.require_consent, setConsent]);
+
   const track = useCallback(
     (name: string, params: Record<string, unknown>) => {
       if (!config?.configured || !boot()) return;
       const id = crypto.randomUUID();
-      const payload = { ...params, ...kvToObject(config.custom_params) };
+      const payload = { ...params, ...kvToObject(config.custom_params), ...attributionEventParams(attribution) };
       addEvent(id, name, payload, dispatchAll(id, name, payload));
     },
-    [config, addEvent, boot],
+    [config, addEvent, boot, attribution],
   );
 
   const value = useMemo<ShopCtx>(
@@ -196,13 +233,16 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       setDockOpen,
       consent,
       setConsent,
+      attribution,
+      recordAttribution,
+      clearAttribution,
       consentOpen,
       setConsentOpen,
       blocked,
       toggleBlocked,
       recording,
     }),
-    [config, configLoading, events, track, cart, dockOpen, consent, setConsent, consentOpen, blocked, toggleBlocked, recording],
+    [config, configLoading, events, track, cart, dockOpen, consent, setConsent, attribution, recordAttribution, clearAttribution, consentOpen, blocked, toggleBlocked, recording],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

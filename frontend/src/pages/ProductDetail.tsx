@@ -12,11 +12,9 @@ export default function ProductDetail() {
   const { id = String(FEATURED_ID) } = useParams();
   const navigate = useNavigate();
   const { track, setCartLine } = useShop();
-  const showcaseOnly = Number(id) !== FEATURED_ID;
   const { data: product, isLoading, isError } = useQuery({
     queryKey: ["product", id],
     queryFn: () => fetchProduct(id),
-    enabled: !showcaseOnly,
   });
   const [qty, setQty] = useState(1);
   const [imgIdx, setImgIdx] = useState(0);
@@ -26,18 +24,6 @@ export default function ProductDetail() {
     [product],
   );
   useTrackOnce("view_item", viewParams);
-
-  if (showcaseOnly) {
-    return (
-      <div className="mx-auto max-w-xl px-4 py-24 text-center" data-testid="product-showcase-only">
-        <h1 className="text-3xl font-semibold">This product is showcase only.</h1>
-        <p className="mt-3 text-[#6E6E73]">Only the featured product is part of the demo funnel.</p>
-        <Link to={`/product/${FEATURED_ID}`} className="mt-6 inline-block text-[#0071E3] hover:underline">
-          View the featured product
-        </Link>
-      </div>
-    );
-  }
 
   const addToCart = () => {
     if (!product) return;

@@ -20,12 +20,50 @@ const FUNNEL = [
 export default function ThankYou() {
   const { orderId = "" } = useParams();
   const navigate = useNavigate();
-  const { events, clearEvents } = useShop();
+  const { events, clearEvents, track } = useShop();
   const { data: order, isError } = useQuery({
     queryKey: ["order", orderId],
     queryFn: () => apiGet<Order>(`/orders/${orderId}`),
   });
   const fired = new Set(events.map((e) => e.name));
+  const repeatTransactionId = order ? `${order.transaction_id}-R1` : null;
+  const refundSimulated = order && events.some((event) => event.name === "refund" && event.payload.transaction_id === order.transaction_id);
+  const repeatSimulated = repeatTransactionId && events.some((event) => event.name === "purchase" && event.payload.transaction_id === repeatTransactionId);
+  const eventItems = order?.items.map((item) => ({
+    item_id: String(item.item_id),
+    item_name: item.item_name,
+    item_brand: item.item_brand ?? "Generic",
+    item_category: item.item_category ?? "",
+    price: item.price,
+    quantity: item.quantity,
+  })) ?? [];
+
+  const simulateRefund = () => {
+    if (!order || refundSimulated) return;
+    track("refund", {
+      transaction_id: order.transaction_id,
+      currency: order.currency,
+      value: order.total,
+      coupon: order.coupon ?? "",
+      items: eventItems,
+      simulation: true,
+    });
+  };
+
+  const simulateRepeatPurchase = () => {
+    if (!order || !repeatTransactionId || repeatSimulated) return;
+    track("purchase", {
+      transaction_id: repeatTransactionId,
+      currency: order.currency,
+      value: order.total,
+      tax: order.tax,
+      shipping: order.shipping_cost,
+      coupon: order.coupon ?? "",
+      discount: order.discount,
+      purchase_type: "repeat",
+      items: eventItems,
+    });
+  };
 
   const exportLog = () => {
     const blob = new Blob([JSON.stringify([...events].reverse(), null, 2)], { type: "application/json" });
@@ -76,6 +114,7 @@ export default function ThankYou() {
               ))}
               <dl className="mt-6 space-y-2 border-t border-[#E5E5EA] pt-4 text-sm">
                 <div className="flex justify-between"><dt className="text-[#6E6E73]">Subtotal</dt><dd>{idr(order.subtotal)}</dd></div>
+                {order.discount > 0 && <div className="flex justify-between text-[#1E7E34]"><dt>Coupon · {order.coupon}</dt><dd>−{idr(order.discount)}</dd></div>}
                 <div className="flex justify-between"><dt className="text-[#6E6E73]">Shipping ({order.shipping.shipping_tier})</dt><dd>{order.shipping_cost ? idr(order.shipping_cost) : "Free"}</dd></div>
                 <div className="flex justify-between"><dt className="text-[#6E6E73]">PPN (11%)</dt><dd>{idr(order.tax)}</dd></div>
                 <div className="flex justify-between text-base font-semibold"><dt>Total</dt><dd data-testid="thank-you-total">{idr(order.total)}</dd></div>
@@ -83,6 +122,15 @@ export default function ThankYou() {
               <p className="mt-5 text-sm text-[#6E6E73]">
                 Paid with {order.payment_type} · Ships to {order.shipping.full_name}, {order.shipping.city}, {order.shipping.country}
               </p>
+              <div className="mt-5 flex flex-wrap gap-2 border-t border-[#E5E5EA] pt-4">
+                <button type="button" onClick={simulateRefund} disabled={Boolean(refundSimulated)} className="rounded-full border border-[#D2D2D7] px-4 py-2 text-xs font-medium transition-colors hover:border-[#1D1D1F] disabled:cursor-not-allowed disabled:opacity-50" data-testid="thank-you-refund-button">
+                  {refundSimulated ? "Refund event simulated" : "Simulate full refund"}
+                </button>
+                <button type="button" onClick={simulateRepeatPurchase} disabled={Boolean(repeatSimulated)} className="rounded-full bg-[#0071E3] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-50" data-testid="thank-you-repeat-purchase-button">
+                  {repeatSimulated ? "Repeat purchase simulated" : "Simulate repeat purchase"}
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] text-[#86868B]">These controls emit demo analytics events only; they do not issue refunds or charge a payment method.</p>
             </>
           ) : (
             <div className="mt-5 h-40 animate-pulse rounded-xl bg-[#F5F5F7]" />

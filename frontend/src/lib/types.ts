@@ -31,6 +31,12 @@ export type Platform =
   | "insider"
   | "klaviyo"
   | "clevertap"
+  | "goatcounter"
+  | "openpanel"
+  | "onesignal"
+  | "d365"
+  | "salesforcedatacloud"
+  | "salesforcemc"
   | "googleads";
 
 // backend/models/config.py → PlatformSetting
@@ -70,9 +76,13 @@ export interface AnalyticsConfigIn {
   google_tag_gateway_url: string | null;
 }
 
+export type ConsentPurpose = "analytics" | "advertising" | "personalization";
+
 export interface Consent {
+  necessary: true;
   analytics: boolean;
-  marketing: boolean;
+  advertising: boolean;
+  personalization: boolean;
 }
 
 export type ShippingTier = "Standard" | "Express";
@@ -104,6 +114,7 @@ export interface OrderCreate {
   items: OrderItem[];
   shipping: ShippingInfo;
   payment_type: string;
+  coupon?: string | null;
 }
 
 // backend/models/order.py → Order
@@ -115,6 +126,8 @@ export interface Order {
   payment_type: string;
   currency: string;
   subtotal: number;
+  coupon: string | null;
+  discount: number;
   shipping_cost: number;
   tax: number;
   total: number;

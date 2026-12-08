@@ -2,6 +2,7 @@ import unittest
 from pydantic import ValidationError
 
 from models.config import AnalyticsConfigIn
+from models.order import OrderCreate
 
 
 class GoogleTagGatewayConfigTests(unittest.TestCase):
@@ -54,11 +55,40 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
         self.assertIsNone(config.google_tag_gateway_url)
 
     def test_new_engagement_platforms_are_accepted(self):
-        names = ["insider", "klaviyo", "clevertap"]
+        names = ["insider", "klaviyo", "clevertap", "goatcounter", "openpanel", "onesignal"]
         config = AnalyticsConfigIn(
             platforms=[{"platform": name, "analytics_id": "demo123"} for name in names],
         )
         self.assertEqual([platform.platform for platform in config.platforms], names)
+
+    def test_dynamics_365_requires_an_https_tracking_script(self):
+        with self.assertRaisesRegex(ValidationError, "absolute HTTPS URL"):
+            AnalyticsConfigIn(platforms=[{"platform": "d365", "analytics_id": "demo123"}])
+
+        with self.assertRaisesRegex(ValidationError, "absolute HTTPS URL"):
+            AnalyticsConfigIn(
+                platforms=[{"platform": "d365", "analytics_id": "http://example.com/tracking.js"}],
+            )
+
+        config = AnalyticsConfigIn(
+            platforms=[{"platform": "d365", "analytics_id": "https://example.com/tracking.js"}],
+        )
+        self.assertEqual(config.platforms[0].platform, "d365")
+
+    def test_salesforce_web_tracking_scripts_require_https(self):
+        names = ["salesforcedatacloud", "salesforcemc"]
+        with self.assertRaisesRegex(ValidationError, "absolute HTTPS URL"):
+            AnalyticsConfigIn(platforms=[{"platform": names[0], "analytics_id": "http://example.com/sdk.js"}])
+
+        config = AnalyticsConfigIn(platforms=[
+            {"platform": names[0], "analytics_id": "https://cdn.c360a.salesforce.com/beacon/c360a/demo/scripts/c360a.min.js"},
+            {"platform": names[1], "analytics_id": "https://example.com/web-collect.js"},
+        ])
+        self.assertEqual([platform.platform for platform in config.platforms], names)
+
+    def test_airship_is_no_longer_a_supported_platform(self):
+        with self.assertRaises(ValidationError):
+            AnalyticsConfigIn(platforms=[{"platform": "airship", "analytics_id": "demo123"}])
 
     def test_google_ads_requires_conversion_id_and_purchase_label(self):
         config = AnalyticsConfigIn(
@@ -71,3 +101,37 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
 
         with self.assertRaisesRegex(ValidationError, "purchase conversion label"):
             AnalyticsConfigIn(platforms=[{"platform": "googleads", "analytics_id": "AW-123456789"}])
+
+
+class OrderCouponTests(unittest.TestCase):
+    def test_sandbox_coupon_is_normalized_and_unknown_codes_are_rejected(self):
+        body = OrderCreate(
+            items=[{"item_id": 1, "item_name": "Demo product", "price": 1000, "quantity": 1}],
+            shipping={
+                "full_name": "Demo Customer",
+                "email": "demo@example.com",
+                "address": "1 Demo Street",
+                "city": "Jakarta",
+                "postal_code": "12345",
+                "country": "Indonesia",
+                "shipping_tier": "Standard",
+            },
+            payment_type="Credit Card",
+            coupon="sandbox10",
+        )
+        self.assertEqual(body.coupon, "SANDBOX10")
+
+        with self.assertRaisesRegex(ValidationError, "Invalid coupon code"):
+            OrderCreate(
+                items=[{"item_id": 1, "item_name": "Demo product", "price": 1000, "quantity": 1}],
+                shipping={
+                    "full_name": "Demo Customer",
+                    "email": "demo@example.com",
+                    "address": "1 Demo Street",
+                    "city": "Jakarta",
+                    "postal_code": "12345",
+                    "country": "Indonesia",
+                },
+                payment_type="Credit Card",
+                coupon="NOTREAL",
+            )

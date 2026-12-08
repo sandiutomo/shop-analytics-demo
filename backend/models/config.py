@@ -1,5 +1,5 @@
-from datetime import datetime, timezone
 import re
+from datetime import datetime, timezone
 from typing import List, Literal, Optional
 from urllib.parse import urlsplit
 
@@ -10,7 +10,8 @@ Platform = Literal[
     "matomo", "simpleanalytics", "plausible", "rybbit", "adobe", "braze", "moengage",
     "segment", "clarity", "fullstory",
     "openai", "snowplow", "tealium", "treasuredata", "triplewhale", "elevar", "piwikpro", "heap",
-    "insider", "klaviyo", "clevertap", "googleads",
+    "insider", "klaviyo", "clevertap", "goatcounter", "openpanel", "onesignal", "d365",
+    "salesforcedatacloud", "salesforcemc", "googleads",
 ]
 
 
@@ -56,6 +57,30 @@ class AnalyticsConfigIn(BaseModel):
                     raise ValueError("Google Ads conversion ID must use the AW-######## format")
                 if not platform.extra or not platform.extra.strip():
                     raise ValueError("Google Ads purchase conversion label is required")
+        return self
+
+    @model_validator(mode="after")
+    def validate_d365_tracking_url(self):
+        for platform in self.platforms:
+            if platform.platform == "d365":
+                try:
+                    url = urlsplit(platform.analytics_id)
+                except ValueError as exc:
+                    raise ValueError("Dynamics 365 tracking script URL must be an absolute HTTPS URL") from exc
+                if url.scheme != "https" or not url.hostname or url.username or url.password:
+                    raise ValueError("Dynamics 365 tracking script URL must be an absolute HTTPS URL")
+        return self
+
+    @model_validator(mode="after")
+    def validate_salesforce_tracking_urls(self):
+        for platform in self.platforms:
+            if platform.platform in {"salesforcedatacloud", "salesforcemc"}:
+                try:
+                    url = urlsplit(platform.analytics_id)
+                except ValueError as exc:
+                    raise ValueError("Salesforce tracking script URL must be an absolute HTTPS URL") from exc
+                if url.scheme != "https" or not url.hostname or url.username or url.password:
+                    raise ValueError("Salesforce tracking script URL must be an absolute HTTPS URL")
         return self
 
 

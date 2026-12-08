@@ -51,15 +51,41 @@ const PATTERNS: Record<Platform, RegExp> = {
   insider: /\.api\.useinsider\.com\//,
   klaviyo: /klaviyo\.com\/(client\/(events|profiles)|onsite\/js)/,
   clevertap: /clevertap|cloudfront\.net\/js\/a\.js|\/1\/upload/,
+  goatcounter: /\/count(?:\?|$)/,
+  openpanel: /openpanel\.dev\/|api\.openpanel\.dev/i,
+  onesignal: /onesignal\.com\/(apps|notifications|users|events)/i,
+  d365: /dynamics\.com\/.*(tracking|event)/i,
+  salesforcedatacloud: /c360a\.salesforce\.com\/(?:beacon|web\/events)\//i,
+  salesforcemc: /(marketingcloud|exacttarget)\.com\//i,
   googleads: /googleadservices\.com\/pagead\/conversion|google\.com\/pagead\/(1p-)?conversion/i,
 };
+let googleGatewayPattern: RegExp | null = null;
+
+export function setGoogleTagGatewayUrl(baseUrl: string | null) {
+  if (!baseUrl) {
+    googleGatewayPattern = null;
+    return;
+  }
+  const url = new URL(baseUrl);
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash) {
+    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters");
+  }
+  const prefix = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
+  const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  googleGatewayPattern = prefix === url.origin
+    ? new RegExp(`^${escapedPrefix}/(?:g/collect|collect|gtm\\.js|gtag/js|pagead/)`, "i")
+    : new RegExp(`^${escapedPrefix}/`, "i");
+}
 
 // ---------- Ad Blocker Simulator ----------
 let blocked = new Set<Platform>();
 export const setBlockedPlatforms = (list: Platform[]) => {
   blocked = new Set(list);
 };
-const isBlocked = (url: string) => [...blocked].some((p) => PATTERNS[p].test(url));
+const matchesPlatform = (platform: Platform, url: string) =>
+  PATTERNS[platform].test(url) ||
+  (["ga4", "gtm", "googleads"].includes(platform) && googleGatewayPattern?.test(url) === true);
+const isBlocked = (url: string) => [...blocked].some((p) => matchesPlatform(p, url));
 const BLOCK_NOTE = "net::ERR_BLOCKED_BY_CLIENT (simulated ad blocker)";
 
 const TIMEOUT_MS = 10000;
@@ -67,7 +93,7 @@ const recent: RawHit[] = [];
 let pending: Expectation[] = [];
 let installed = false;
 
-const matchesAny = (url: string) => Object.values(PATTERNS).some((re) => re.test(url));
+const matchesAny = (url: string) => Object.keys(PATTERNS).some((p) => matchesPlatform(p as Platform, url));
 
 function decode(s: string) {
   try {
@@ -95,7 +121,7 @@ function emit(hit: RawHit) {
   recent.push(hit);
   if (recent.length > 300) recent.shift();
   pending = pending.filter((e) => {
-    if (!PATTERNS[e.platform].test(hit.url) || hit.time < e.since - 50) return true;
+    if (!matchesPlatform(e.platform, hit.url) || hit.time < e.since - 50) return true;
     if (!e.tests.every((t) => t.test(hit.text))) return true;
     clearTimeout(e.timer);
     e.done({

@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import List, Literal, Optional
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 ShippingTier = Literal["Standard", "Express"]
 
@@ -31,6 +31,17 @@ class OrderCreate(BaseModel):
     items: List[OrderItem] = Field(min_length=1)
     shipping: ShippingInfo
     payment_type: str = Field(min_length=1)
+    coupon: Optional[str] = None
+
+    @field_validator("coupon")
+    @classmethod
+    def validate_coupon(cls, value: Optional[str]) -> Optional[str]:
+        if value is None or not value.strip():
+            return None
+        coupon = value.strip().upper()
+        if coupon != "SANDBOX10":
+            raise ValueError("Invalid coupon code")
+        return coupon
 
 
 class Order(BaseModel):
@@ -41,6 +52,8 @@ class Order(BaseModel):
     payment_type: str
     currency: str = "IDR"
     subtotal: float
+    coupon: Optional[str] = None
+    discount: float = 0
     shipping_cost: float
     tax: float
     total: float

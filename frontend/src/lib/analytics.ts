@@ -1,7 +1,8 @@
 // Real, hardcoded vendor integrations. Each enabled platform loads its own official
 // snippet/script and receives every funnel event through its native API.
-import type { Consent, Dispatch, KeyValue, Platform, PlatformSetting } from "@/lib/types";
-import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, word } from "@/lib/netmon";
+import type { Consent, ConsentPurpose, Dispatch, KeyValue, Platform, PlatformSetting } from "@/lib/types";
+import { googleConsentSignals, purposeDecision } from "@/lib/consent";
+import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, setGoogleTagGatewayUrl, word } from "@/lib/netmon";
 
 type Params = Record<string, unknown>;
 type Item = { item_id: string; item_name: string; price: number; quantity: number };
@@ -11,11 +12,11 @@ const w = window as unknown as Record<string, any>;
 
 /** Platforms grouped by what they do — drives the Config page sections and the global ordering. */
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
-  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit"] },
+  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit", "goatcounter"] },
   { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
-  { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap"] },
+  { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "openpanel"] },
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory"] },
-  { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap"] },
+  { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
   { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "fbpixel", "tiktok", "linkedin", "openai", "triplewhale"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
@@ -116,12 +117,12 @@ export const PLATFORM_META: Record<
   Platform,
   { label: string; short: string; idLabel: string; placeholder: string; description: string; extraLabel?: string; extraPlaceholder?: string }
 > = {
-  ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "G-XXXXXXXXXX", description: "Hardcoded gtag.js · gtag('event', name, params)" },
+  ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "e.g. G-XXXXXXX", description: "Hardcoded gtag.js · gtag('event', name, params)" },
   gtm: { label: "GA4 via Google Tag Manager", short: "GTM", idLabel: "Container ID", placeholder: "GTM-XXXXXXX", description: "GTM container · dataLayer.push with GA4 ecommerce object" },
-  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "e.g. 3f2a9c…", description: "Hardcoded snippet · mixpanel.track(name, props)" },
-  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "e.g. a1b2c3d4…", description: "Browser SDK 2 · amplitude.track(type, props)" },
-  posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_…", description: "Hardcoded snippet · posthog.capture(name, props)", extraLabel: "API host (optional)", extraPlaceholder: "https://us.i.posthog.com" },
-  umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "xxxxxxxx-xxxx-…", description: "Tracker script · umami.track(name, data)", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cloud.umami.is/script.js" },
+  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "e.g. XXXXXXX", description: "Hardcoded snippet · mixpanel.track(name, props)" },
+  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "e.g. XXXXXXX", description: "Browser SDK 2 · amplitude.track(type, props)" },
+  posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "Hardcoded snippet · posthog.capture(name, props)", extraLabel: "API host (optional)", extraPlaceholder: "https://us.i.posthog.com" },
+  umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "Tracker script · umami.track(name, data)", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cloud.umami.is/script.js" },
   fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "e.g. 123456789012345", description: "fbevents.js · fbq('track', StandardEvent, params)" },
   tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "e.g. C4XXXXXXXXXXXX", description: "TikTok pixel · ttq.track(StandardEvent, params)" },
   matomo: { label: "Matomo", short: "Matomo", idLabel: "Site ID", placeholder: "e.g. 1", description: "Hardcoded _paq · trackEvent / ecommerce API", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
@@ -134,7 +135,7 @@ export const PLATFORM_META: Record<
   segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "e.g. aBcD1234…", description: "analytics.js · analytics.track(Spec event, props)" },
   clarity: { label: "Microsoft Clarity", short: "Clarity", idLabel: "Project ID", placeholder: "e.g. abcd1234ef", description: "Clarity tag · clarity('event', name) + clarity('set', key, value)" },
   fullstory: { label: "Fullstory", short: "Fullstory", idLabel: "Org ID", placeholder: "e.g. o-1ABC2D-na1", description: "FS v2 snippet · FS('trackEvent', { name, properties })" },
-  openai: { label: "OpenAI Ads Pixel", short: "OpenAI", idLabel: "Pixel ID", placeholder: "from Ads Manager → Conversions", description: "oaiq.min.js · oaiq('measure', event, { type: 'contents', … })" },
+  openai: { label: "OpenAI Ads Pixel", short: "OpenAI", idLabel: "Pixel ID", placeholder: "e.g. Xk3PqR8mZt2vLn7fHs5yBa", description: "oaiq.min.js · oaiq('measure', event, { type: 'contents', … })" },
   snowplow: { label: "Snowplow", short: "Snowplow", idLabel: "Collector endpoint", placeholder: "collector.example.com", description: "sp.js v3 · snowplow('trackStructEvent', { category, action, … })", extraLabel: "App ID (optional)", extraPlaceholder: "aura-shop" },
   tealium: { label: "Tealium iQ", short: "Tealium", idLabel: "account/profile/env", placeholder: "acme/main/dev", description: "utag.js · utag.link({ tealium_event, product_id: […] })" },
   treasuredata: { label: "Treasure Data", short: "Treasure", idLabel: "Write-only API key", placeholder: "1234/abcd…", description: "td-js-sdk · td.trackEvent(table, record)", extraLabel: "Database (optional)", extraPlaceholder: "aura_demo" },
@@ -145,6 +146,12 @@ export const PLATFORM_META: Record<
   insider: { label: "Insider One", short: "Insider", idLabel: "Partner ID", placeholder: "e.g. 1234567", description: "Insider Web SDK · custom_event queue", extraLabel: "Partner name (required)", extraPlaceholder: "your-partner-name" },
   klaviyo: { label: "Klaviyo", short: "Klaviyo", idLabel: "Public API key", placeholder: "e.g. AbC123", description: "Onsite JavaScript API · klaviyo.track(event, properties)" },
   clevertap: { label: "CleverTap", short: "CleverTap", idLabel: "Account ID", placeholder: "e.g. ABC-123", description: "Web SDK · clevertap.event.push(event, properties)", extraLabel: "Region (optional)", extraPlaceholder: "e.g. in1" },
+  goatcounter: { label: "GoatCounter", short: "GoatCounter", idLabel: "Count endpoint", placeholder: "https://shop.goatcounter.com/count", description: "count.js · goatcounter.count({ path, event: true })" },
+  openpanel: { label: "OpenPanel", short: "OpenPanel", idLabel: "Client ID", placeholder: "e.g. op_demo123", description: "OpenPanel JS · op('track', event, properties)" },
+  onesignal: { label: "OneSignal", short: "OneSignal", idLabel: "App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", description: "Web SDK v16 · OneSignal.User.trackEvent(event, properties)" },
+  d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "Customer Insights web tracking · automatic page activity" },
+  salesforcedatacloud: { label: "Salesforce Data Cloud", short: "Data Cloud", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "Data Cloud Web SDK · SalesforceInteractions.sendEvent" },
+  salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "Marketing Cloud Web Collect · page activity tracking" },
   googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "Google tag · sends Purchase conversions only", extraLabel: "Purchase conversion label (required)", extraPlaceholder: "e.g. AbCDefGhIjK" },
   linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "e.g. 1234567", description: "Insight Tag page tracking · lintrk conversion on purchase", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "e.g. 9876543" },
 };
@@ -186,6 +193,9 @@ const ALLOY_STUB = `!function(n,o){o.forEach(function(o){n[o]||((n.__alloyNS=n._
 const BRAZE_SRC = "https://js.appboycdn.com/web-sdk/5.6/braze.min.js";
 const BRAZE_URL = "sdk.iad-01.braze.com";
 const MOE_SRC = "https://cdn.moengage.com/webpush/moe_webSdk.min.latest.js";
+const GOATCOUNTER_SRC = "https://gc.zgo.at/count.js";
+const OPENPANEL_SRC = "https://openpanel.dev/op1.js";
+const ONESIGNAL_SRC = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
 const SEGMENT_SNIPPET = `!function(){var i="analytics",analytics=window[i]=window[i]||[];if(!analytics.initialize)if(analytics.invoked)window.console&&console.error&&console.error("Segment snippet included twice.");else{analytics.invoked=!0;analytics.methods=["trackSubmit","trackClick","trackLink","trackForm","pageview","identify","reset","group","track","ready","alias","debug","page","screen","once","off","on","addSourceMiddleware","addIntegrationMiddleware","setAnonymousId","addDestinationMiddleware","register"];analytics.factory=function(e){return function(){if(window[i].initialized)return window[i][e].apply(window[i],arguments);var n=Array.prototype.slice.call(arguments);n.unshift(e);analytics.push(n);return analytics}};for(var n=0;n<analytics.methods.length;n++){var key=analytics.methods[n];analytics[key]=analytics.factory(key)}analytics.load=function(key,n){var t=document.createElement("script");t.type="text/javascript";t.async=!0;t.setAttribute("data-global-segment-analytics-key",i);t.src="https://cdn.segment.com/analytics.js/v1/"+key+"/analytics.min.js";var r=document.getElementsByTagName("script")[0];r.parentNode.insertBefore(t,r);analytics._loadOptions=n};analytics.SNIPPET_VERSION="5.2.0"}}();`;
 const CLARITY_SNIPPET = (id: string) => `(function(c,l,a,r,i,t,y){c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};t=l.createElement(r);t.async=1;t.src="https://www.clarity.ms/tag/"+i;y=l.getElementsByTagName(r)[0];y.parentNode.insertBefore(t,y);})(window,document,"clarity","script",${JSON.stringify(id)});`;
 const FULLSTORY_SNIPPET = `!function(m,n,e,t,l,o,g,y){var s,f,a=function(h){return!(h in m)||(m.console&&m.console.log&&m.console.log('FullStory namespace conflict. Please set window["_fs_namespace"].'),!1)}(e);function p(b){var h,d=[];function j(){h&&(d.forEach((function(b){var d;try{d=b[h[0]]&&b[h[0]](h[1])}catch(h){return void(b[3]&&b[3](h))}d&&d.then?d.then(b[2],b[3]):b[2]&&b[2](d)})),d.length=0)}function r(b){return function(d){h||(h=[b,d],j())}}return b(r(0),r(1)),{then:function(b,h){return p((function(r,i){d.push([b,h,r,i]),j()}))}}}a&&(g=m[e]=function(){var b=function(b,d,j,r){function i(i,c){h(b,d,j,i,c,r)}r=r||2;var c,u=/Async$/;return u.test(b)?(b=b.replace(u,""),"function"==typeof Promise?new Promise(i):p(i)):h(b,d,j,c,c,r)};function h(h,d,j,r,i,c){return b._api?b._api(h,d,j,r,i,c):(b.q&&b.q.push([h,d,j,r,i,c]),null)}return b.q=[],b}(),y=function(b){function h(h){"function"==typeof h[4]&&h[4](new Error(b))}var d=g.q;if(d){for(var j=0;j<d.length;j++)h(d[j]);d.length=0,d.push=h}},function(){(o=n.createElement(t)).async=!0,o.crossOrigin="anonymous",o.src="https://"+l,o.onerror=function(){y("Error loading "+l)};var b=n.getElementsByTagName(t)[0];b&&b.parentNode?b.parentNode.insertBefore(o,b):n.head.appendChild(o)}(),s="fetch",f="XMLHttpRequest",g._w={},g._w[f]=m[f],g._w[s]=m[s],m[s]&&(m[s]=function(){return g._w[s].apply(this,arguments)}),g._v="2.0.0")}(window,document,window._fs_namespace,"script",window._fs_script);`;
@@ -229,7 +239,7 @@ export function installCode(s: PlatformSetting, user: Params, consentMode = fals
 
 function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean, gatewayUrl: string | null): string {
   const cm = consentMode
-    ? `\n  gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', wait_for_update: 500 });`
+    ? `\n  gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', personalization_storage: 'denied', functionality_storage: 'granted', security_storage: 'granted', wait_for_update: 500 });`
     : "";
   const id = s.analytics_id || PLATFORM_META[s.platform].placeholder;
   const uid = user.user_id as string | undefined;
@@ -325,23 +335,63 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       const profile = Object.fromEntries(Object.entries(user).map(([k, v]) => [k === "user_id" ? "Identity" : k === "email" ? "Email" : k === "phone" || k === "phone_number" ? "Phone" : k, v]));
       return `<script>\n  window.clevertap = { event: [], profile: [], account: [], onUserLogin: [], notifications: [], privacy: [] };\n  clevertap.account.push({ id: '${id}'${s.extra ? `, region: '${s.extra}'` : ""} });\n  (function(){ var s=document.createElement('script'); s.async=true; s.src='https://d2r1yp2w7bby2u.cloudfront.net/js/a.js'; var e=document.getElementsByTagName('script')[0]; e.parentNode.insertBefore(s,e); })();\n  ${hasKeys(profile) ? `clevertap.${user.user_id ? "onUserLogin" : "profile"}.push({ Site: ${JSON.stringify(profile)} });` : ""}\n  clevertap.event.push('Viewed Product', { source: 'aura-demo' });\n</script>`;
     }
+    case "goatcounter":
+      return `<script data-goatcounter="${id}" async src="${GOATCOUNTER_SRC}"></script>\n<script>\n  goatcounter.count({ path: 'example_event', title: 'Example event', event: true });\n</script>`;
+    case "openpanel":
+      return `<script>window.op=window.op||function(){var n=[];return new Proxy(function(){arguments.length&&n.push([].slice.call(arguments))},{get:function(t,r){return"q"===r?n:function(){n.push([r].concat([].slice.call(arguments))) }},has:function(t,r){return"q"===r}})}();\n  window.op('init', { clientId: '${id}', trackScreenViews: false, trackOutgoingLinks: false, trackAttributes: false });\n</script>\n<script src="${OPENPANEL_SRC}" defer async></script>\n<script>window.op('track', 'example_event', { source: 'sandbox-dummy-commerce' });</script>`;
+    case "onesignal":
+      return `<script src="${ONESIGNAL_SRC}" defer></script>\n<script>\n  window.OneSignalDeferred = window.OneSignalDeferred || [];\n  OneSignalDeferred.push(async function(OneSignal) {\n    await OneSignal.init({ appId: '${id}' });\n    ${uid ? `await OneSignal.login('${uid}');\n    OneSignal.User.trackEvent('example_event', { source: 'sandbox-dummy-commerce' });` : "// Custom Events require a logged-in OneSignal user; call OneSignal.login(externalId) first."}\n  });\n</script>`;
+    case "d365":
+      return `<script async src="${id}"></script>\n<!-- Customer Insights - Journeys web tracking records page activity; no generic ecommerce event API is exposed here. -->`;
+    case "salesforcedatacloud":
+      return `<script async src="${id}"></script>\n<script>\n  window.trackDataCloudInteraction = function(name, properties) {\n    SalesforceInteractions.sendEvent({ interaction: { name: name, ...properties } });\n  };\n  // Call after the Web SDK loads, using fields from your Data Cloud event schema.\n</script>`;
+    case "salesforcemc":
+      return `<script async src="${id}"></script>\n<!-- Marketing Cloud Engagement Web Collect records page activity; ecommerce event collection is not sent by this integration. -->`;
     case "linkedin":
       return `<script>\n  _linkedin_partner_id = "${id}";\n  window._linkedin_data_partner_ids = window._linkedin_data_partner_ids || [];\n  window._linkedin_data_partner_ids.push(_linkedin_partner_id);\n</script>\n<script>/* Insight Tag loader → insight.min.js */</script>${s.extra ? `\n<!-- purchase → lintrk('track', { conversion_id: ${s.extra} }) -->` : ""}`;
   }
 }
 
-// ---------- runtime ----------
-type Category = "google" | "analytics" | "marketing";
-export const CATEGORY: Record<Platform, Category> = {
-  ga4: "google", gtm: "google", mixpanel: "analytics", amplitude: "analytics", posthog: "analytics",
-  umami: "analytics", fbpixel: "marketing", tiktok: "marketing", linkedin: "marketing",
-  matomo: "analytics", simpleanalytics: "analytics", plausible: "analytics", rybbit: "analytics", adobe: "analytics",
-  braze: "marketing", moengage: "marketing",
-  segment: "analytics", clarity: "analytics", fullstory: "analytics",
-  snowplow: "analytics", tealium: "analytics", treasuredata: "analytics", elevar: "analytics",
-  openai: "marketing", triplewhale: "marketing",
-  piwikpro: "analytics", heap: "analytics",
-  insider: "marketing", klaviyo: "marketing", clevertap: "marketing", googleads: "google",
+// Demo purpose mapping; Google tags use Consent Mode rather than SDK load gating.
+export const GOOGLE_TAG_PLATFORMS = new Set<Platform>(["ga4", "gtm", "googleads"]);
+export const PLATFORM_PURPOSES: Record<Platform, ConsentPurpose[]> = {
+  ga4: ["analytics"],
+  gtm: ["analytics", "advertising", "personalization"],
+  mixpanel: ["analytics"],
+  amplitude: ["analytics"],
+  posthog: ["analytics"],
+  umami: ["analytics"],
+  fbpixel: ["advertising"],
+  linkedin: ["advertising"],
+  tiktok: ["advertising"],
+  matomo: ["analytics"],
+  simpleanalytics: ["analytics"],
+  plausible: ["analytics"],
+  rybbit: ["analytics"],
+  adobe: ["analytics"],
+  braze: ["personalization"],
+  moengage: ["personalization"],
+  segment: ["analytics"],
+  clarity: ["analytics"],
+  fullstory: ["analytics"],
+  openai: ["advertising"],
+  snowplow: ["analytics"],
+  tealium: ["analytics"],
+  treasuredata: ["analytics"],
+  triplewhale: ["advertising"],
+  elevar: ["analytics"],
+  piwikpro: ["analytics"],
+  heap: ["analytics"],
+  insider: ["personalization"],
+  klaviyo: ["personalization"],
+  clevertap: ["personalization"],
+  goatcounter: ["analytics"],
+  openpanel: ["analytics"],
+  onesignal: ["personalization"],
+  d365: ["personalization"],
+  salesforcedatacloud: ["analytics"],
+  salesforcemc: ["personalization"],
+  googleads: ["advertising", "personalization"],
 };
 
 type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released">>;
@@ -395,16 +445,11 @@ function markReady(p: Platform) {
 
 /** true = may send · false = declined · null = waiting for the visitor's answer */
 function allowed(p: Platform): boolean | null {
-  if (!requireConsent || CATEGORY[p] === "google") return true;
-  if (!consent) return null;
-  return consent[CATEGORY[p] as "analytics" | "marketing"];
+  if (!requireConsent || GOOGLE_TAG_PLATFORMS.has(p)) return true;
+  return purposeDecision(PLATFORM_PURPOSES[p], consent);
 }
 
-export function googleConsent(c: Consent | null) {
-  const a = c?.analytics ? "granted" : "denied";
-  const m = c?.marketing ? "granted" : "denied";
-  return { analytics_storage: a, ad_storage: m, ad_user_data: m, ad_personalization: m };
-}
+export const googleConsent = googleConsentSignals;
 
 function ensureGtag() {
   w.dataLayer = w.dataLayer || [];
@@ -621,6 +666,33 @@ function load(s: PlatformSetting) {
         w.clevertap.account.push({ id, ...(s.extra ? { region: s.extra } : {}) });
         injectScript("https://d2r1yp2w7bby2u.cloudfront.net/js/a.js", {}, () => markReady("clevertap"));
         break;
+      case "goatcounter":
+        injectScript(GOATCOUNTER_SRC, { "data-goatcounter": id }, () => markReady("goatcounter"));
+        break;
+      case "openpanel":
+        w.op = w.op || function (...args: unknown[]) { (w.op.q = w.op.q || []).push(args); };
+        w.op("init", { clientId: id, trackScreenViews: false, trackOutgoingLinks: false });
+        injectScript(OPENPANEL_SRC, {}, () => markReady("openpanel"));
+        break;
+      case "onesignal": {
+        w.OneSignalDeferred = w.OneSignalDeferred || [];
+        w.OneSignalDeferred.push(async (OneSignal: { init: (options: { appId: string }) => Promise<void> }) => {
+          await OneSignal.init({ appId: id });
+          w.__onesignal = OneSignal;
+          markReady("onesignal");
+        });
+        injectScript(ONESIGNAL_SRC);
+        break;
+      }
+      case "d365":
+        injectScript(id, {}, () => markReady("d365"));
+        break;
+      case "salesforcedatacloud":
+        injectScript(id, {}, () => markReady("salesforcedatacloud"));
+        break;
+      case "salesforcemc":
+        injectScript(id, {}, () => markReady("salesforcemc"));
+        break;
       case "linkedin":
         w._linkedin_partner_id = id;
         w._linkedin_data_partner_ids = w._linkedin_data_partner_ids || [];
@@ -744,6 +816,28 @@ function identifyFor(s: PlatformSetting): Built | null {
         note: "CleverTap queues the profile update until the SDK is ready.",
       };
     }
+    case "openpanel":
+      return {
+        code: uid ? call("op", "identify", { profileId: uid, properties: user }) : call("op", "setGlobalProperties", user),
+        run: () => whenReady("openpanel", () => uid ? w.op?.("identify", { profileId: uid, properties: user }) : w.op?.("setGlobalProperties", user)),
+        tests: [],
+      };
+    case "onesignal": {
+      const tags = Object.fromEntries(Object.entries(user).filter(([key]) => key !== "user_id").map(([key, value]) => [key, String(value)]));
+      return {
+        code: `OneSignalDeferred.push(async function(OneSignal) {\n  ${uid ? `await OneSignal.login('${uid}');` : "// Set a stable user ID before tracking OneSignal Custom Events."}${hasKeys(tags) ? `\n  OneSignal.User.addTags(${JSON.stringify(tags)});` : ""}\n});`,
+        run: () => whenReady("onesignal", () => {
+          if (uid) w.__onesignal?.login(uid);
+          if (hasKeys(tags)) w.__onesignal?.User?.addTags(tags);
+        }),
+        tests: [],
+      };
+    }
+    case "goatcounter":
+    case "d365":
+    case "salesforcedatacloud":
+    case "salesforcemc":
+      return null;
     case "linkedin":
       return { code: "// LinkedIn Insight Tag has no user-properties API.", run: () => undefined, tests: null };
     case "openai":
@@ -1115,6 +1209,55 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
         run: () => whenReady("clevertap", () => w.clevertap?.event?.push(name, params)),
         tests: [word(name)],
       };
+    case "goatcounter":
+      return {
+        code: call("goatcounter.count", { path: name, title: name, event: true }),
+        run: () => whenReady("goatcounter", () => w.goatcounter?.count({ path: name, title: name, event: true })),
+        tests: [word(name)],
+        note: "GoatCounter custom events are reported as event paths.",
+      };
+    case "openpanel":
+      return {
+        code: call("op", "track", name, params),
+        run: () => whenReady("openpanel", () => w.op?.("track", name, params)),
+        tests: [word(name)],
+      };
+    case "onesignal":
+      if (!userProps.user_id) {
+        return {
+          code: "// OneSignal Custom Events require a logged-in user; no event was sent because user_id is unset.",
+          run: () => undefined,
+          tests: null,
+          note: "Set a stable user_id to enable OneSignal Custom Events.",
+        };
+      }
+      return {
+        code: call("OneSignal.User.trackEvent", name, params),
+        run: () => whenReady("onesignal", () => w.__onesignal?.User?.trackEvent(name, params)),
+        tests: [word(name)],
+        note: "OneSignal Custom Events require a logged-in user and Web SDK 16.5.0 or later.",
+      };
+    case "d365":
+      return {
+        code: "// Customer Insights - Journeys Web Tracking records page activity automatically; it has no generic browser ecommerce-event API.",
+        run: () => undefined,
+        tests: null,
+        note: "Only page activity is sent by the configured web tracking script; ecommerce events are not sent.",
+      };
+    case "salesforcedatacloud":
+      return {
+        code: call("SalesforceInteractions.sendEvent", { interaction: { name, ...params } }),
+        run: () => whenReady("salesforcedatacloud", () => w.SalesforceInteractions?.sendEvent({ interaction: { name, ...params } })),
+        tests: [/\/web\/events\//i],
+        note: "Sends an interaction through the Data Cloud Web SDK; fields must match your configured event schema.",
+      };
+    case "salesforcemc":
+      return {
+        code: "// Marketing Cloud Engagement Web Collect records page activity; no ecommerce event was sent.",
+        run: () => undefined,
+        tests: null,
+        note: "Only page activity is collected by Web Collect; ecommerce events are not sent.",
+      };
     case "moengage":
       return { code: call("Moengage.track_event", name, params), run: () => whenReady("moengage", () => w.Moengage?.track_event(name, params)), tests: [] };
     case "linkedin":
@@ -1132,11 +1275,11 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
 
 function googleNote(p: Platform) {
   if (p === "googleads") {
-    if (!requireConsent || consent?.marketing) return undefined;
-    return "Consent mode: ad_storage denied — Google Ads sends cookieless conversion pings only.";
+    if (!requireConsent || (consent?.advertising && consent.personalization)) return undefined;
+    return `Consent Mode v2: ad_storage ${consent?.advertising ? "granted" : "denied"}, ad_user_data ${consent?.advertising ? "granted" : "denied"}, ad_personalization ${consent?.personalization ? "granted" : "denied"}.`;
   }
-  if (!requireConsent || CATEGORY[p] !== "google" || consent?.analytics) return undefined;
-  return "Consent mode: analytics_storage denied — GA sends cookieless pings only.";
+  if (!requireConsent || !GOOGLE_TAG_PLATFORMS.has(p) || consent?.analytics) return undefined;
+  return "Consent Mode v2: analytics_storage denied — Google Analytics can send cookieless pings.";
 }
 
 /** Run a built call now and start watching the network for its hit. */
@@ -1185,6 +1328,7 @@ export function initAnalytics(
   requireConsent = opts.requireConsent;
   consent = opts.consent;
   googleTagGatewayUrl = opts.googleTagGatewayUrl;
+  setGoogleTagGatewayUrl(googleTagGatewayUrl);
   installNetMon();
   const toLoad = platforms.filter((s) => allowed(s.platform) === true);
   toLoad.forEach(load);
@@ -1195,21 +1339,21 @@ export function initAnalytics(
  *  then flush (or drop) every held event. */
 export function updateConsent(c: Consent, ids: { consentId: string; identifyId: string }) {
   consent = c;
-  const revoked = settings.some((s) => CATEGORY[s.platform] !== "google" && loaded[s.platform] && !allowed(s.platform));
+  const revoked = settings.some((s) => !GOOGLE_TAG_PLATFORMS.has(s.platform) && loaded[s.platform] && !allowed(s.platform));
   if (revoked) return { reload: true, consentRows: [] as Dispatch[], identify: [] as Dispatch[] };
 
   const consentRows: Dispatch[] = [];
   const g = googleConsent(c);
   for (const s of settings) {
-    if (CATEGORY[s.platform] === "google") {
-      consentRows.push({ platform: s.platform, code: call("gtag", "consent", "update", g), status: "na", note: "Google consent mode updated for every Google tag." });
+    if (GOOGLE_TAG_PLATFORMS.has(s.platform)) {
+      consentRows.push({ platform: s.platform, code: call("gtag", "consent", "update", g), status: "na", note: "Google Consent Mode v2 signals updated for every Google tag." });
     } else if (allowed(s.platform)) {
-      consentRows.push({ platform: s.platform, code: `// ${CATEGORY[s.platform]} consent granted → ${PLATFORM_META[s.platform].label} SDK loaded`, status: "na" });
+      consentRows.push({ platform: s.platform, code: `// Required purposes granted → ${PLATFORM_META[s.platform].label} SDK loaded`, status: "na" });
     } else {
-      consentRows.push({ platform: s.platform, code: `// ${CATEGORY[s.platform]} consent declined → ${PLATFORM_META[s.platform].label} never loads`, status: "dropped" });
+      consentRows.push({ platform: s.platform, code: `// Required purpose denied → ${PLATFORM_META[s.platform].label} never loads`, status: "dropped" });
     }
   }
-  if (settings.some((s) => CATEGORY[s.platform] === "google")) w.gtag?.("consent", "update", g);
+  if (settings.some((s) => GOOGLE_TAG_PLATFORMS.has(s.platform))) w.gtag?.("consent", "update", g);
 
   const fresh = settings.filter((s) => allowed(s.platform) && !loaded[s.platform]);
   fresh.forEach(load);
