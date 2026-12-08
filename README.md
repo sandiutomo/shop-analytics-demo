@@ -29,20 +29,36 @@ cd backend && uvicorn server:app --host 0.0.0.0 --port 8001 --reload   # http://
 cd frontend && yarn dev                                                # http://localhost:3000
 ```
 
-## Vercel multi-service deployment
+## Vercel production deployment
 
 The root `vercel.json` defines two services: `backend` (FastAPI, rooted at
 `backend/`) and `frontend` (Vite, rooted at `frontend/`). Requests under
 `/api/*` are routed to the backend; all other paths are routed to the frontend.
 The frontend service rewrites client-side routes such as `/shop` to its app
 entry point, so refreshing or directly opening a store page serves the SPA.
-The frontend's existing relative `/api` requests therefore work without a
-service binding, since they are browser requests handled by the public rewrite.
+The frontend's relative `/api` requests therefore work without a service
+binding, since browser requests use the public rewrite.
 
-Configure `MONGO_URL` and `DB_NAME` in the Vercel project environment for the
-backend. `MONGO_URL` must refer to a MongoDB instance reachable by the deployed
-backend; the local `mongodb://127.0.0.1:27017` development value is not suitable
-for Vercel.
+Production deploys run through
+`.github/workflows/vercel-production.yml`. The workflow downloads the exact
+commit as a GitHub API archive, builds it with `vercel build`, then uploads the
+prebuilt output. This avoids Vercel having to clone the repository. The
+`vercel.json` Git setting disables Vercel's automatic production deployment
+from `main`; other branches can still create Vercel preview deployments.
+
+Add these repository Actions secrets before enabling the workflow:
+
+- `VERCEL_TOKEN` — a Vercel access token.
+- `VERCEL_ORG_ID` — the Vercel team or account ID.
+- `VERCEL_PROJECT_ID` — this Vercel project's ID.
+
+The IDs are available in `.vercel/project.json` or in `.vercel/repo.json`
+(`orgId` and the matching project's `id`), and in Vercel project settings.
+Keep the token in GitHub Actions secrets; do not add it to the repository.
+Configure `MONGO_URL` and `DB_NAME` in the Vercel project environment for
+production. `MONGO_URL` must refer to a MongoDB instance reachable by the
+deployed backend; the local `mongodb://127.0.0.1:27017` development value is
+not suitable for Vercel.
 
 ## The `/api` proxy convention
 
