@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check, Code2, Cookie, Plus, Sparkles, Video, X } from "lucide-react";
+import { ArrowRight, Check, Code2, Cookie, Plus, RotateCcw, Sparkles, Video, X } from "lucide-react";
 import { DEMO_CUSTOM_PARAMETERS, DEMO_USER_PROPERTIES, PRESETS, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
@@ -122,6 +122,15 @@ export default function Config() {
   const shownSetting = settings.find((s) => s.platform === shown);
 
   const [presetId, setPresetId] = useState<string | null>(null);
+  const resetPlatformSelection = () => {
+    setDraft(emptyDraft());
+    setPresetId(null);
+    setPreview(null);
+    setGoogleTagGatewayEnabled(false);
+    setGoogleTagGatewayUrl("");
+    toast.info("Platform selections reset", { description: "Platform IDs and replay options were cleared. Other settings were kept." });
+  };
+
   const applyPreset = (ps: Preset) => {
     if (presetId === ps.id) {
       setDraft(emptyDraft());
@@ -213,6 +222,22 @@ export default function Config() {
           </section>
           <fieldset className="space-y-8" data-testid="config-platform-group">
             <legend className="sr-only">Analytics platforms</legend>
+            <div className="flex flex-wrap items-center justify-between gap-3" data-testid="config-platform-selection-controls">
+              <div>
+                <h2 className="text-lg font-semibold">Platforms</h2>
+                <p className="text-sm text-[#86868B]">Select integrations and enter their configuration IDs.</p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={resetPlatformSelection}
+                className="shrink-0 rounded-full"
+                data-testid="config-platform-reset-button"
+              >
+                <RotateCcw className="size-4" /> Reset selections
+              </Button>
+            </div>
             {PLATFORM_GROUPS.map((g) => (
             <section key={g.id} data-testid={`config-category-${g.id}`}>
               <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
