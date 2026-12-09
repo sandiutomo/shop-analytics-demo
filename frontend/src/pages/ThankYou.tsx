@@ -1,32 +1,54 @@
+import { useEffect, useMemo, useRef } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { Check, RotateCcw } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { useShop } from "@/context/ShopContext";
+import { buildUserData } from "@/lib/userData";
 import { idr } from "@/hooks/useTrackOnce";
 import type { Order } from "@/lib/types";
 
 export default function ThankYou() {
   const { orderId = "" } = useParams();
   const navigate = useNavigate();
-  const { events, clearEvents, track } = useShop();
+  const { config, events, clearEvents, track } = useShop();
   const { data: order, isError } = useQuery({
     queryKey: ["order", orderId],
     queryFn: () => apiGet<Order>(`/orders/${orderId}`),
   });
   const repeatTransactionId = order ? `${order.transaction_id}-R1` : null;
-  const reactivationTransactionId = order ? `${order.transaction_id}-REACTIVATION` : null;
   const refundSimulated = order && events.some((event) => event.name === "refund" && event.payload.transaction_id === order.transaction_id);
   const repeatSimulated = repeatTransactionId && events.some((event) => event.name === "purchase" && event.payload.transaction_id === repeatTransactionId);
-  const reactivationSimulated = reactivationTransactionId && events.some((event) => event.name === "purchase" && event.payload.transaction_id === reactivationTransactionId);
-  const eventItems = order?.items.map((item) => ({
+  const eventItems = useMemo(() => order?.items.map((item) => ({
     item_id: String(item.item_id),
     item_name: item.item_name,
     item_brand: item.item_brand ?? "Generic",
     item_category: item.item_category ?? "",
     price: item.price,
     quantity: item.quantity,
-  })) ?? [];
+  })) ?? [], [order]);
+
+  // Purchase fires here, not on Cart: track() synthesizes this route's
+  // page_view ahead of it, so page_view always precedes purchase.
+  const purchaseFiredRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!order || !config?.configured || purchaseFiredRef.current === order.transaction_id) return;
+    if (events.some((event) => event.name === "purchase" && event.payload.transaction_id === order.transaction_id)) {
+      purchaseFiredRef.current = order.transaction_id;
+      return;
+    }
+    purchaseFiredRef.current = order.transaction_id;
+    track("purchase", {
+      transaction_id: order.transaction_id,
+      currency: order.currency,
+      value: order.total,
+      tax: order.tax,
+      shipping: order.shipping_cost,
+      coupon: order.coupon ?? "",
+      discount: order.discount,
+      items: eventItems,
+    }, undefined, buildUserData(order.shipping));
+  }, [order, config, events, track, eventItems]);
 
   const simulateRefund = () => {
     if (!order || refundSimulated) return;
@@ -51,22 +73,6 @@ export default function ThankYou() {
       coupon: order.coupon ?? "",
       discount: order.discount,
       purchase_type: "repeat",
-      items: eventItems,
-    });
-  };
-
-  const simulateReactivation = () => {
-    if (!order || !reactivationTransactionId || reactivationSimulated) return;
-    track("purchase", {
-      transaction_id: reactivationTransactionId,
-      currency: order.currency,
-      value: order.total,
-      tax: order.tax,
-      shipping: order.shipping_cost,
-      coupon: order.coupon ?? "",
-      discount: order.discount,
-      purchase_type: "reactivation",
-      inactivity_days: 120,
       items: eventItems,
     });
   };
@@ -120,17 +126,14 @@ export default function ThankYou() {
                 Paid with {order.payment_type} · Ships to {order.shipping.full_name}, {order.shipping.city}, {order.shipping.country}
               </p>
               <div className="mt-5 flex flex-wrap gap-2 border-t border-[#E5E5EA] pt-4">
-                <button type="button" onClick={simulateRefund} disabled={Boolean(refundSimulated)} className="rounded-full border border-[#D2D2D7] px-4 py-2 text-xs font-medium transition-colors hover:border-[#1D1D1F] disabled:cursor-not-allowed disabled:opacity-50" data-testid="thank-you-refund-button">
+                <button type="button" onClick={simulateRefund} disabled={Boolean(refundSimulated)} className="rounded-full border border-[#FF3B30]/30 bg-[#FF3B30]/10 px-4 py-2 text-xs font-medium text-[#D70015] transition-colors hover:bg-[#FF3B30]/20 disabled:cursor-not-allowed disabled:opacity-50" data-testid="thank-you-refund-button">
                   {refundSimulated ? "Refund event simulated" : "Simulate full refund"}
                 </button>
                 <button type="button" onClick={simulateRepeatPurchase} disabled={Boolean(repeatSimulated)} className="rounded-full bg-[#0071E3] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-50" data-testid="thank-you-repeat-purchase-button">
                   {repeatSimulated ? "Repeat purchase simulated" : "Simulate repeat purchase"}
                 </button>
-                <button type="button" onClick={simulateReactivation} disabled={Boolean(reactivationSimulated)} className="rounded-full border border-[#D2D2D7] px-4 py-2 text-xs font-medium transition-colors hover:border-[#1D1D1F] disabled:cursor-not-allowed disabled:opacity-50" data-testid="thank-you-reactivation-button">
-                  {reactivationSimulated ? "Reactivation simulated" : "Simulate 120-day reactivation"}
-                </button>
               </div>
-              <p className="mt-2 text-[11px] text-[#86868B]">These controls emit demo analytics events only; they do not issue refunds or charge a payment method. The reactivation control simulates a 120-day lapse.</p>
+              <p className="mt-2 text-[11px] text-[#86868B]">These controls emit demo analytics events only; they do not issue refunds or charge a payment method.</p>
             </>
           ) : (
             <div className="mt-5 h-40 animate-pulse rounded-xl bg-[#F5F5F7]" />

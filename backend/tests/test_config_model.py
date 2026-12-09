@@ -102,6 +102,25 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
         ])
         self.assertEqual([platform.platform for platform in config.platforms], names)
 
+    def test_adobe_launch_fathom_and_piano_are_accepted(self):
+        config = AnalyticsConfigIn(platforms=[
+            {"platform": "adobelaunch", "analytics_id": "https://assets.adobedtm.com/demo/launch-EN123.min.js"},
+            {"platform": "fathom", "analytics_id": "ABCDEFGH"},
+            {"platform": "piano", "analytics_id": "123456789", "extra": "https://demo.pa-cd.com"},
+        ])
+        self.assertEqual([platform.platform for platform in config.platforms], ["adobelaunch", "fathom", "piano"])
+
+        with self.assertRaisesRegex(ValidationError, "absolute HTTPS URL"):
+            AnalyticsConfigIn(platforms=[{"platform": "adobelaunch", "analytics_id": "http://assets.adobedtm.com/launch.js"}])
+        with self.assertRaisesRegex(ValidationError, "site ID must be numeric"):
+            AnalyticsConfigIn(platforms=[{"platform": "piano", "analytics_id": "site-id"}])
+        with self.assertRaisesRegex(ValidationError, "collection domain is required"):
+            AnalyticsConfigIn(platforms=[{"platform": "piano", "analytics_id": "123456789"}])
+        with self.assertRaisesRegex(ValidationError, "collection domain"):
+            AnalyticsConfigIn(platforms=[{"platform": "piano", "analytics_id": "123456789", "extra": "http://demo.pa-cd.com"}])
+        with self.assertRaisesRegex(ValidationError, "Fathom script URL"):
+            AnalyticsConfigIn(platforms=[{"platform": "fathom", "analytics_id": "ABCDEFGH", "extra": "http://cdn.example.com/script.js"}])
+
     def test_airship_is_no_longer_a_supported_platform(self):
         with self.assertRaises(ValidationError):
             AnalyticsConfigIn(platforms=[{"platform": "airship", "analytics_id": "demo123"}])
@@ -118,8 +137,68 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "purchase conversion label"):
             AnalyticsConfigIn(platforms=[{"platform": "googleads", "analytics_id": "AW-123456789"}])
 
+    def test_debug_mode_is_optional_per_platform(self):
+        config = AnalyticsConfigIn(platforms=[
+            {"platform": "ga4", "analytics_id": "G-DEMO123", "debug_mode": True},
+            {"platform": "posthog", "analytics_id": "phc_demo", "debug_mode": False},
+            {"platform": "mixpanel", "analytics_id": "demo123"},
+        ])
+
+        self.assertEqual([platform.debug_mode for platform in config.platforms], [True, False, None])
+
+    def test_user_data_enabled_is_optional_per_platform(self):
+        config = AnalyticsConfigIn(platforms=[
+            {"platform": "ga4", "analytics_id": "G-DEMO123", "user_data_enabled": True},
+            {"platform": "googleads", "analytics_id": "AW-123456789", "extra": "AbCDefGhIjK", "user_data_enabled": False},
+            {"platform": "mixpanel", "analytics_id": "demo123"},
+        ])
+
+        self.assertEqual([platform.user_data_enabled for platform in config.platforms], [True, False, None])
+
+    def test_autocapture_options_are_optional_per_platform(self):
+        config = AnalyticsConfigIn(platforms=[
+            {"platform": "mixpanel", "analytics_id": "demo123", "autocapture_options": {"click": True, "pageview": False}},
+            {"platform": "heap", "analytics_id": "demo123", "autocapture_options": {"change": False}},
+            {"platform": "amplitude", "analytics_id": "demo123"},
+        ])
+
+        self.assertEqual(
+            [platform.autocapture_options for platform in config.platforms],
+            [{"click": True, "pageview": False}, {"change": False}, None],
+        )
+
 
 class OrderCouponTests(unittest.TestCase):
+    def test_shipping_phone_is_optional(self):
+        body = OrderCreate(
+            items=[{"item_id": 1, "item_name": "Demo product", "price": 1000, "quantity": 1}],
+            shipping={
+                "full_name": "Demo Customer",
+                "email": "demo@example.com",
+                "address": "1 Demo Street",
+                "city": "Jakarta",
+                "postal_code": "12345",
+                "country": "Indonesia",
+            },
+            payment_type="Credit Card",
+        )
+        self.assertEqual(body.shipping.phone, "")
+
+        with_phone = OrderCreate(
+            items=[{"item_id": 1, "item_name": "Demo product", "price": 1000, "quantity": 1}],
+            shipping={
+                "full_name": "Demo Customer",
+                "email": "demo@example.com",
+                "phone": "+6281234567890",
+                "address": "1 Demo Street",
+                "city": "Jakarta",
+                "postal_code": "12345",
+                "country": "Indonesia",
+            },
+            payment_type="Credit Card",
+        )
+        self.assertEqual(with_phone.shipping.phone, "+6281234567890")
+
     def test_sandbox_coupon_is_normalized_and_unknown_codes_are_rejected(self):
         body = OrderCreate(
             items=[{"item_id": 1, "item_name": "Demo product", "price": 1000, "quantity": 1}],

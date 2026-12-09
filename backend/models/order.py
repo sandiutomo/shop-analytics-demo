@@ -20,6 +20,7 @@ class OrderItem(BaseModel):
 class ShippingInfo(BaseModel):
     full_name: str = Field(min_length=1)
     email: str = Field(min_length=3)
+    phone: str = ""  # optional; E.164 normalization happens client-side for Google user_data
     address: str = Field(min_length=1)
     city: str = Field(min_length=1)
     postal_code: str = Field(min_length=1)

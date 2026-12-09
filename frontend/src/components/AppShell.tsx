@@ -5,6 +5,7 @@ import { useShop } from "@/context/ShopContext";
 import PlatformIcon from "@/components/PlatformIcon";
 import { PLATFORM_META } from "@/lib/analytics";
 import EventDock from "@/components/EventDock";
+import DemoScriptCoach from "@/components/DemoScriptCoach";
 import ConsentBanner from "@/components/ConsentBanner";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -26,7 +27,7 @@ export default function AppShell() {
 
   useEffect(() => {
     if (!config?.configured) return;
-    if (pathname === "/") {
+    if (pathname === "/" || pathname === "/insights") {
       lastPageView.current = null;
       return;
     }
@@ -161,6 +162,7 @@ export default function AppShell() {
         <Outlet />
       </main>
       <EventDock />
+      <DemoScriptCoach />
       <ConsentBanner key={consentOpen ? "open" : "closed"} />
       <Toaster richColors />
     </div>

@@ -12,6 +12,7 @@ export interface Preset {
   blurb: string;
   platforms: Partial<Record<Platform, PresetPlatform>>;
   custom: KeyValue[];
+  userId: string;
   user: KeyValue[];
   requireConsent: boolean;
 }
@@ -23,8 +24,9 @@ export const DEMO_CUSTOM_PARAMETERS: KeyValue[] = [
   { key: "environment", value: "demo" },
 ];
 
+export const DEMO_USER_ID = "cust_demo_1042";
+
 export const DEMO_USER_PROPERTIES: KeyValue[] = [
-  { key: "user_id", value: "cust_demo_1042" },
   { key: "loyalty_tier", value: "gold" },
   { key: "lifetime_order_count", value: "4" },
   { key: "lifetime_spend_idr", value: "1250000" },
@@ -44,6 +46,7 @@ export const PRESETS: Preset[] = [
     },
     custom: DEMO_CUSTOM_PARAMETERS,
     user: DEMO_USER_PROPERTIES,
+    userId: DEMO_USER_ID,
     requireConsent: true,
   },
   {
@@ -56,6 +59,7 @@ export const PRESETS: Preset[] = [
     },
     custom: DEMO_CUSTOM_PARAMETERS,
     user: DEMO_USER_PROPERTIES,
+    userId: DEMO_USER_ID,
     requireConsent: true,
   },
   {
@@ -67,6 +71,7 @@ export const PRESETS: Preset[] = [
     },
     custom: DEMO_CUSTOM_PARAMETERS,
     user: DEMO_USER_PROPERTIES,
+    userId: DEMO_USER_ID,
     requireConsent: true,
   },
   {
@@ -81,6 +86,7 @@ export const PRESETS: Preset[] = [
     },
     custom: DEMO_CUSTOM_PARAMETERS,
     user: DEMO_USER_PROPERTIES,
+    userId: DEMO_USER_ID,
     requireConsent: true,
   },
 ];

@@ -90,3 +90,7 @@ android-sdk/
 # overlay black-box crash/user-report dumps — session data, never history
 **/.emergent/recordings/
 .env*
+
+# Local agent tooling + duplicate lockfile (yarn.lock canonical)
+.agents/
+frontend/package-lock.json

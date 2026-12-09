@@ -43,3 +43,11 @@ async def save_config(body: AnalyticsConfigIn):
         {"key": CONFIG_KEY}, {"key": CONFIG_KEY, **cfg.model_dump()}, upsert=True
     )
     return cfg
+
+
+@router.delete("/config", status_code=204)
+async def delete_config():
+    # Full demo reset: drop the saved stack entirely (PUT requires >= 1 platform,
+    # so an empty-config reset has to go through DELETE). GET then returns the
+    # never-configured default and Config re-seeds its demo params/user defaults.
+    await db.analytics_config.delete_one({"key": CONFIG_KEY})

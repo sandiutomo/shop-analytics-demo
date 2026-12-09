@@ -1,6 +1,6 @@
 // Network Hit Inspector: observes requests leaving the browser (fetch, XHR, sendBeacon and
 // image/other resources) and resolves "did platform X really send event Y?" expectations.
-import type { HitInfo, Platform } from "@/lib/types";
+import type { AutoHit, HitInfo, Platform } from "@/lib/types";
 
 interface RawHit {
   url: string;
@@ -35,10 +35,14 @@ const PATTERNS: Record<Platform, RegExp> = {
   plausible: /\/api\/event(\?|$)/,
   rybbit: /\/api\/(track|identify)(\?|$)/,
   adobe: /adobedc\.net\/ee\/|demdex\.net\/ee\//,
+  adobelaunch: /assets\.adobedtm\.com\//i,
+  fathom: /cdn\.usefathom\.com\/|usefathom\.com\/(?:collect|api\/)/i,
+  piano: /\.pa-cd\.com\/|log\.xiti\.com\/hit|atinternet\.com\/.*(?:hit|event)/i,
   braze: /braze\.(com|eu)\/api\/v3\/data/,
   moengage: /sdk-\d+\.moengage\.com\//,
   segment: /api\.segment\.io\/v1\//,
   clarity: /\.clarity\.ms\/collect/,
+  contentsquare: /contentsquare\.net\//i,
   fullstory: /rs\.fullstory\.com\/rec\//,
   openai: /bzr\.openai\.com\//,
   snowplow: /\/com\.snowplowanalytics\.snowplow\/tp2|\/i\?e=/,
@@ -122,16 +126,54 @@ async function bodyToText(body: unknown): Promise<string> {
   return "";
 }
 
+/** GA4 automatic events: sent by gtag.js itself, never dispatched by the demo. */
+export const AUTOMATIC_EVENT_NAMES = ["session_start", "first_visit", "user_engagement", "screen_view"] as const;
+
+const autoListeners = new Set<(h: AutoHit) => void>();
+export function onAutoHit(cb: (h: AutoHit) => void): () => void {
+  autoListeners.add(cb);
+  return () => { autoListeners.delete(cb); };
+}
+
+export function parseAutoHitNames(text: string): string[] {
+  const names = new Set<string>();
+  for (const m of text.matchAll(/(?:^|[?&;\s])en=([^&\s]+)/g)) {
+    const name = decode(m[1]);
+    if ((AUTOMATIC_EVENT_NAMES as readonly string[]).includes(name)) names.add(name);
+  }
+  return [...names];
+}
+
+const paramValue = (text: string, key: string) => {
+  const m = text.match(new RegExp(`(?:^|[?&;\\s])${key}=([^&\\s]*)`));
+  return m ? decode(m[1]) : null;
+};
+
+function notifyAutoHits(hit: RawHit) {
+  if (!autoListeners.size) return;
+  const names = parseAutoHitNames(hit.text);
+  if (!names.length) return;
+  const platform = (Object.keys(PATTERNS) as Platform[]).find((p) => matchesPlatform(p, hit.url));
+  if (!platform) return;
+  for (const name of names) {
+    const auto: AutoHit = { name, platform, at: new Date(hit.time).toISOString(), status: hit.status, ok: hit.ok, transport: hit.transport, gcs: paramValue(hit.text, "gcs"), gcd: paramValue(hit.text, "gcd") };
+    autoListeners.forEach((cb) => cb(auto));
+  }
+}
+
 function emit(hit: RawHit) {
   recent.push(hit);
   if (recent.length > 300) recent.shift();
+  notifyAutoHits(hit);
   pending = pending.filter((e) => {
     if (!matchesPlatform(e.platform, hit.url) || hit.time < e.since - 50) return true;
     if (!e.tests.every((t) => t.test(hit.text))) return true;
     clearTimeout(e.timer);
+    // Google enhanced conversions reports field problems in the hit's `em` parameter (URL or beacon body).
+    const emMatch = hit.text.match(/(?:^|[?&;\s])em=([^&\s]*)/);
     e.done({
       ok: hit.ok,
-      hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString() },
+      hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString(), em: emMatch ? decode(emMatch[1]) : null },
     });
     return false;
   });

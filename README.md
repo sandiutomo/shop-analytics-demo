@@ -144,6 +144,12 @@ FastAPI, async throughout. `python` is the app venv interpreter
   URL configured with your CDN or hosting provider; the browser loader and
   generated install snippet use it. It does not configure the gateway itself.
 - The analytics setup includes Insider One, Klaviyo, and CleverTap browser SDKs.
+- Adobe Experience Platform Launch loads a Launch embed script and maps each
+  event to `_satellite.track(name)` Direct Call rules. Fathom Analytics runs
+  cookieless with automatic pageviews disabled, so route changes call
+  `fathom.trackPageview()` and funnel events call `fathom.trackEvent()`. Piano
+  Analytics loads `piano-analytics.js` and sends its standard ecommerce events
+  (`page.display`, `product.*`, `cart.*`, `transaction.confirmation`).
 - Other supported browser integrations include GoatCounter, OpenPanel, OneSignal,
   Microsoft Dynamics 365 Customer Insights - Journeys, Salesforce Data Cloud Web
   SDK, and Marketing Cloud Engagement Web Collect. Data Cloud event names and
@@ -171,11 +177,20 @@ FastAPI, async throughout. `python` is the app venv interpreter
 - Heap replay can be enabled and sampled separately from Heap analytics events.
   Google Ads tracks completed purchases only and requires an `AW-` conversion
   ID plus the purchase conversion label from Google Ads.
+- Each platform card shows a **Debug mode** switch only where the vendor exposes
+  a documented client-side debug flag: GA4, Google Ads, Mixpanel, Amplitude,
+  PostHog, Adobe Web SDK, Adobe Launch, Braze, MoEngage, Segment, TikTok, and
+  OneSignal.
+  The choice is saved per platform as `debug_mode`; a blank value falls back to
+  the platform default (on for the SDKs that were previously hardcoded to debug,
+  off for the rest). The install snippet reflects the current switch state.
 - The frontend uses Noto Sans for headings, body copy, and code.
 - The `/insights` Analytics Lab previews CTA experiment activity recorded in the
   current browser tab and includes a reference library of common analytics
   cookies for supported integrations plus the demo's localStorage and
-  sessionStorage keys. Reset stats clears this tab's Event Log; analytics
+  sessionStorage keys. Fathom is cookieless and contributes no storage entries.
+  Route tracking suppresses `page_view` on the Config and Insights pages.
+  Reset stats clears this tab's Event Log; analytics
   events are dispatched from the browser and are not stored by the backend.
 - The featured-store CTA runs a provider-assigned visitor-level `control` /
   `treatment` copy test when a supported provider is configured. Exposure and

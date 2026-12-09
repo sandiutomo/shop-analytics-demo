@@ -1,11 +1,16 @@
 // Real, hardcoded vendor integrations. Each enabled platform loads its own official
 // snippet/script and receives every funnel event through its native API.
 import type { Consent, Dispatch, KeyValue, Platform, PlatformSetting } from "@/lib/types";
-import { googleConsentSignals, purposeDecision } from "@/lib/consent";
+import { googleConsentSignals, purposeDecision, type GoogleConsentSignals } from "@/lib/consent";
 import { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
+import { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, replayOn, replaySample } from "@/lib/platformReplay";
 import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, setGoogleTagGatewayUrl, word } from "@/lib/netmon";
 import { StatsigClient } from "@statsig/js-client";
-import { readAdobeVisitorId, readHeapVisitorId, readMoEngageDeviceId, readPiwikVisitorId } from "@/lib/analyticsIdentity";
+import { readAbTastyVisitorIdCookie, readAdobeVisitorId, readCleverTapGuid, readContentsquareVisitorId, readContentsquareVisitorIdCookie, readFullstoryIdCookie, readGclAuBrowserIdCookie, readGclAwClickIdCookie, readHeapVisitorIdCookie, readKlaviyoIdCookie, readMoEngageDeviceIdCookie, readMoEngageDeviceIdFromStorage, readPianoVisitorIdCookie, readPiwikVisitorIdCookie, readSnowplowVisitorIdCookie, readTealiumVisitorIdCookie } from "@/lib/analyticsIdentity";
+import { debugOn } from "@/lib/platformDebug";
+import { parseEcEm, userDataAllowed, type UserDataObject } from "@/lib/userData";
+import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
+import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
 
 export { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 
@@ -17,33 +22,18 @@ const w = window as unknown as Record<string, any>;
 
 /** Platforms grouped by what they do — drives the Config page sections and the global ordering. */
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
-  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit", "goatcounter"] },
-  { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
+  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "fathom", "piano", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit", "goatcounter"] },
+  { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "adobelaunch", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
   { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "openpanel"] },
-  { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory"] },
+  { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
   { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
   { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "statsig"] },
   { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "fbpixel", "snappixel", "tiktok", "linkedin", "openai", "spotify", "triplewhale"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 
-/** Platforms with a session-replay feature and their default (replay-first tools default on). */
-export const REPLAY_DEFAULT: Partial<Record<Platform, boolean>> = {
-  clarity: true, fullstory: true, mixpanel: false, amplitude: false, posthog: false, matomo: false, heap: false,
-};
-export const REPLAY_HINT: Partial<Record<Platform, string>> = {
-  clarity: "Replay is Clarity's core — an unsampled or off session calls clarity('stop'), which also stops its events.",
-  fullstory: "_fs_capture_on_startup follows the per-session sample roll — when false Fullstory captures nothing, events included.",
-  mixpanel: "Native: record_sessions_percent = sample rate.",
-  amplitude: "Native: Session Replay plugin with sampleRate = rate / 100.",
-  posthog: "Sampled per session here → disable_session_recording when not picked.",
-  matomo: "Sampled per session here; needs the Heatmap & Session Recording plugin.",
-  heap: "Heap's disableSessionReplay option turns replay off for sessions outside the selected sample.",
-};
-export const replayOn = (s: PlatformSetting) => s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false;
-export const replaySample = (s: PlatformSetting) => s.replay_sample ?? 100;
-/** Native sampling (SDK option) vs. per-session dice roll done here for SDKs without a client-side rate. */
-export const NATIVE_SAMPLING: Partial<Record<Platform, boolean>> = { mixpanel: true, amplitude: true };
+/** Session-replay defaults/helpers live in platformReplay (pure, unit-testable); re-exported here for existing imports. */
+export { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, replayOn, replaySample };
 
 /** Roll once per browser session per platform+rate, so a session is consistently recorded or not. */
 function sampled(s: PlatformSetting): boolean {
@@ -75,14 +65,60 @@ const within = <T,>(pr: Promise<T>, ms = 1500) => Promise.race([pr, new Promise<
 const str = (v: unknown) => (v === undefined || v === null || v === "" ? null : String(v));
 
 export interface PlatformIdentity {
-  identifiers: { name: string; value: string | null }[];
+  identifiers: { name: string; value: string | null; source: string }[];
   unavailableReason?: string;
 }
+
+/** Last Adobe Alloy configure() rejection, surfaced in the identity panel instead of a silent blank. */
+let adobeConfigureError: string | null = null;
 
 function readCookie(name: string): string | null {
   const prefix = `${name}=`;
   const value = document.cookie.split(";").map((cookie) => cookie.trim()).find((cookie) => cookie.startsWith(prefix))?.slice(prefix.length);
   return value || null;
+}
+
+function decodeCookieValue(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+/**
+ * Single deviceId shared by the Amplitude analytics SDK and the Session Replay plugin.
+ * Amplitude warns when their device IDs differ, so resolve one ID up front — from the SDK's
+ * own `AMP_<apiKey[0:10]>` identity cookie when present, else a persisted demo seed —
+ * and pass it to both `amplitude.init({ deviceId })` and `sessionReplay.plugin({ deviceId })`.
+ * Pinning also bypasses the SDK's legacy/marketing-cookie deviceId priority chain, which
+ * can resurrect a stale ID that the replay plugin does not share.
+ */
+function resolveAmplitudeDeviceId(apiKey: string): string {
+  const key10 = apiKey.slice(0, 10);
+  const raw = readCookie(`AMP_${key10}`);
+  if (raw) {
+    try {
+      const parsed: unknown = JSON.parse(decodeURIComponent(raw));
+      const deviceId = (parsed as { deviceId?: unknown } | null)?.deviceId;
+      if (typeof deviceId === "string" && deviceId) return deviceId;
+    } catch {
+      const legacy = decodeURIComponent(raw).split(".")[0];
+      if (/^[0-9a-fA-F-]{8,}$/.test(legacy)) return legacy;
+    }
+  }
+  const seedKey = `aura.amplitude.deviceId.${key10}`;
+  const stored = localStorage.getItem(seedKey);
+  if (stored) return stored;
+  const fresh = typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (char) => {
+        const rand = Math.floor(Math.random() * 16);
+        return (char === "x" ? rand : (rand & 0x3) | 0x8).toString(16);
+      });
+  localStorage.setItem(seedKey, fresh);
+  return fresh;
 }
 
 export async function readPlatformIdentity(platform: Platform, analyticsId: string): Promise<PlatformIdentity> {
@@ -93,106 +129,318 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
         w.gtag("get", analyticsId, "client_id", (value: unknown) => resolve(value));
       }));
       const gaCookie = readCookie("_ga");
-      const cookieClientId = gaCookie?.split(".").slice(-2).join(".");
-      return { identifiers: [{ name: "client_id", value: str(clientId) ?? cookieClientId ?? null }] };
+      const cookieClientId = gaCookie?.split(".").slice(-2).join(".") ?? null;
+      const fromTag = str(clientId);
+      return {
+        identifiers: [{
+          name: "client_id",
+          value: fromTag ?? cookieClientId,
+          source: fromTag ? "gtag client_id" : "_ga cookie",
+        }],
+      };
     }
     case "mixpanel":
       return {
         identifiers: [
-          { name: "distinct_id", value: str(w.mixpanel?.get_distinct_id?.()) },
-          { name: "device_id", value: str(w.mixpanel?.get_property?.("$device_id")) },
+          { name: "distinct_id", value: str(w.mixpanel?.get_distinct_id?.()), source: "SDK get_distinct_id()" },
+          { name: "device_id", value: str(w.mixpanel?.get_property?.("$device_id")), source: "SDK $device_id" },
         ],
       };
     case "amplitude":
-      return { identifiers: [{ name: "device_id", value: str(w.amplitude?.getDeviceId?.()) }] };
+      return { identifiers: [{ name: "device_id", value: str(w.amplitude?.getDeviceId?.() ?? w.amplitude?.options?.deviceId), source: "SDK getDeviceId()" }] };
     case "posthog":
       return {
         identifiers: [
-          { name: "distinct_id", value: str(w.posthog?.get_distinct_id?.()) },
-          { name: "device_id", value: str(w.posthog?.get_property?.("$device_id")) },
+          { name: "distinct_id", value: str(w.posthog?.get_distinct_id?.()), source: "SDK get_distinct_id()" },
+          { name: "device_id", value: str(w.posthog?.get_property?.("$device_id")), source: "SDK $device_id" },
         ],
       };
-    case "matomo":
-      return { identifiers: [{ name: "visitor_id", value: str(w.Matomo?.getAsyncTracker?.()?.getVisitorId?.()) ?? readPiwikVisitorId(document.cookie, analyticsId) }] };
-    case "piwikpro":
-      return { identifiers: [{ name: "visitor_id", value: readPiwikVisitorId(document.cookie, analyticsId) }] };
-    case "segment":
-      return { identifiers: [{ name: "anonymousId", value: str(w.analytics?.user?.()?.anonymousId?.()) }] };
-    case "braze":
-      return { identifiers: [{ name: "device_id", value: str(w.braze?.getDeviceId?.()) }] };
-    case "heap":
-      return { identifiers: [{ name: "heap_user_id", value: readHeapVisitorId(document.cookie, analyticsId) }] };
-    case "adobe": {
-      const identity = typeof w.alloy === "function"
-        ? await within(Promise.resolve().then(() => w.alloy("getIdentity")).catch(() => null))
-        : null;
-      const ecid = str(identity?.identity?.ECID);
-      const cookieIdentity = readAdobeVisitorId(document.cookie);
+    case "matomo": {
+      const fromSdk = str(w.Matomo?.getAsyncTracker?.()?.getVisitorId?.());
+      const fromCookie = readPiwikVisitorIdCookie(document.cookie, analyticsId);
       return {
         identifiers: [{
-          name: ecid ? "ECID" : cookieIdentity?.name ?? "ECID",
-          value: ecid ?? cookieIdentity?.value ?? null,
+          name: "visitor_id",
+          value: fromSdk ?? fromCookie?.value ?? null,
+          source: fromSdk ? "SDK getVisitorId()" : fromCookie ? `${fromCookie.name} cookie` : "SDK / _pk_id cookie",
         }],
       };
     }
+    case "piwikpro": {
+      const fromCookie = readPiwikVisitorIdCookie(document.cookie, analyticsId);
+      return { identifiers: [{ name: "visitor_id", value: fromCookie?.value ?? null, source: fromCookie ? `${fromCookie.name} cookie` : "_pk_id cookie" }] };
+    }
+    case "segment":
+      return { identifiers: [{ name: "anonymousId", value: str(w.analytics?.user?.()?.anonymousId?.()), source: "SDK user().anonymousId()" }] };
+    case "braze":
+      return { identifiers: [{ name: "device_id", value: str(w.braze?.getDeviceId?.()), source: "SDK getDeviceId()" }] };
+    case "heap": {
+      const fromCookie = readHeapVisitorIdCookie(document.cookie, analyticsId);
+      return { identifiers: [{ name: "heap_user_id", value: fromCookie?.value ?? null, source: fromCookie ? `${fromCookie.name} userId` : "_hp5_meta/_hp2_id cookie" }] };
+    }
+    case "adobe": {
+      const orgId = settings.find((s) => s.platform === "adobe")?.extra || "ABC123@AdobeOrg";
+      let identityError: string | null = null;
+      const identity = typeof w.alloy === "function"
+        ? await within(Promise.resolve().then(() => w.alloy("getIdentity")).catch((error: unknown) => {
+            identityError = error instanceof Error ? error.message : String(error);
+            return null;
+          }), 5000)
+        : null;
+      const ecid = str(identity?.identity?.ECID);
+      if (ecid) {
+        return { identifiers: [{ name: "ECID", value: ecid, source: "SDK getIdentity()" }] };
+      }
+      const cookieIdentity = readAdobeVisitorId(document.cookie, orgId);
+      if (cookieIdentity) {
+        return { identifiers: [{ name: "ECID", value: cookieIdentity.value, source: `${cookieIdentity.name} MCMID` }] };
+      }
+      const failure = adobeConfigureError ?? identityError;
+      return {
+        identifiers: [],
+        unavailableReason: failure
+          ? `ECID unavailable — Alloy failed: ${failure} (check Datastream ID + IMS Org ID in Config)`
+          : "ECID not minted yet — Alloy not configured or still loading (check Datastream ID + IMS Org ID)",
+      };
+    }
+    case "piano": {
+      const fromSdk = str(w.pa?.getVisitorId?.());
+      const fromCookie = readPianoVisitorIdCookie(document.cookie);
+      return {
+        identifiers: [{
+          name: "visitor_id",
+          value: fromSdk ?? fromCookie?.value ?? null,
+          source: fromSdk ? "SDK getVisitorId()" : fromCookie ? `${fromCookie.name} cookie` : "SDK / _pcid cookie",
+        }],
+      };
+    }
+    case "fathom":
+      return { identifiers: [], unavailableReason: COOKIELESS_REASON };
+    case "adobelaunch":
+      return { identifiers: [], unavailableReason: "Tag manager — IDs come from your configured tags." };
     case "clarity": {
       const metadata = await within(new Promise<{ userId?: string } | null>((resolve) => {
         if (typeof w.clarity !== "function") return resolve(null);
         w.clarity("metadata", (value: { userId?: string } | null) => resolve(value), false, true, true);
       }));
       const clarityCookie = readCookie("_clck")?.split("|")[0] ?? null;
-      return { identifiers: [{ name: "userId", value: str(metadata?.userId) ?? clarityCookie }] };
+      const fromSdk = str(metadata?.userId);
+      return {
+        identifiers: [{
+          name: "userId",
+          value: fromSdk ?? clarityCookie,
+          source: fromSdk ? "SDK metadata" : "_clck cookie",
+        }],
+      };
+    }
+    case "contentsquare": {
+      // _cs_id first segment is the visitor UUID (cookieless projects keep the same value in localStorage).
+      const fromCookie = readContentsquareVisitorIdCookie(document.cookie);
+      const fromStorage = fromCookie ? null : readContentsquareVisitorId(localStorage.getItem("_cs_id"));
+      return {
+        identifiers: [{
+          name: "visitor_id",
+          value: fromCookie?.value ?? fromStorage?.value ?? null,
+          source: fromCookie ? "_cs_id cookie" : fromStorage ? "localStorage _cs_id" : "_cs_id cookie",
+        }],
+      };
     }
     case "fbpixel":
-      return { identifiers: [{ name: "browser_id", value: readCookie("_fbp") }] };
+      return { identifiers: [{ name: "browser_id", value: readCookie("_fbp"), source: "_fbp cookie" }] };
     case "tiktok":
-      return { identifiers: [{ name: "browser_id", value: readCookie("_ttp") }] };
-    case "bingads":
-      return { identifiers: [{ name: "visitor_id", value: readCookie("_uetvid")?.split("|")[0] ?? null }] };
-    case "snappixel":
-      return { identifiers: [{ name: "browser_id", value: readCookie("_scid") }] };
-    case "clevertap": {
-      const cleverTapId = await within(new Promise<unknown>((resolve) => {
-        if (typeof w.clevertap?.getCleverTapID !== "function") return resolve(null);
-        w.clevertap.getCleverTapID((value: unknown) => resolve(value));
-      }));
-      return { identifiers: [{ name: "clevertap_id", value: str(cleverTapId) }] };
+      return { identifiers: [{ name: "browser_id", value: readCookie("_ttp"), source: "_ttp cookie" }] };
+    case "bingads": {
+      // UET writes _uetvid (GUID, optionally GUID|insights-data) and mirrors it to localStorage under the same key.
+      const fromCookie = readCookie("_uetvid")?.split("|")[0] ?? null;
+      const fromStorage = fromCookie ? null : str(localStorage.getItem("_uetvid"))?.split("|")[0] ?? null;
+      return { identifiers: [{ name: "visitor_id", value: fromCookie ?? fromStorage, source: fromCookie ? "_uetvid cookie" : "localStorage _uetvid" }] };
     }
-    case "onesignal":
-      return { identifiers: [{ name: "onesignalId", value: str(w.__onesignal?.User?.onesignalId) }] };
-    case "moengage":
-      return { identifiers: [{ name: "device_id", value: readMoEngageDeviceId(document.cookie) }] };
+    case "snappixel":
+      return { identifiers: [{ name: "browser_id", value: readCookie("_scid"), source: "_scid cookie" }] };
+    case "clevertap": {
+      // Current CleverTap SDK: getCleverTapID() returns the GUID synchronously (no callback).
+      let fromSdk: string | null = null;
+      try {
+        fromSdk = str(w.clevertap?.getCleverTapID?.());
+      } catch {
+        fromSdk = null;
+      }
+      if (!fromSdk && typeof w.clevertap?.getCleverTapID === "function") {
+        fromSdk = str(await within(new Promise<unknown>((resolve) => {
+          try {
+            w.clevertap.getCleverTapID((value: unknown) => resolve(value));
+          } catch {
+            resolve(null);
+          }
+        })));
+      }
+      // Fallback: the same GUID lives in localStorage/cookie WZRK_G.
+      const fromStorage = fromSdk ? null : readCleverTapGuid(localStorage.getItem("WZRK_G"), document.cookie);
+      return {
+        identifiers: [{
+          name: "clevertap_id",
+          value: fromSdk ?? fromStorage?.value ?? null,
+          source: fromSdk ? "SDK getCleverTapID()" : fromStorage ? "WZRK_G localStorage/cookie" : "SDK getCleverTapID() / WZRK_G",
+        }],
+      };
+    }
+    case "onesignal": {
+      // Web SDK v16 exposes User.onesignalId as a property getter; there is no getOnesignalId() method.
+      const sdk = w.__onesignal ?? w.OneSignal ?? null;
+      let fromSdk: string | null = null;
+      try {
+        fromSdk = str(sdk?.User?.onesignalId);
+      } catch {
+        fromSdk = null;
+      }
+      return { identifiers: [{ name: "onesignalId", value: fromSdk, source: "SDK User.onesignalId" }] };
+    }
+    case "moengage": {
+      // Current SDK: identity lives in localStorage MOE_DATA (USER_DATA.deviceUuid);
+      // cookies (moe_uuid / moe_u_d / moe_d_d) are legacy/cross-subdomain fallbacks.
+      const fromStorage = readMoEngageDeviceIdFromStorage(localStorage.getItem("MOE_DATA"));
+      const fromCookie = fromStorage ? null : readMoEngageDeviceIdCookie(document.cookie);
+      return {
+        identifiers: [{
+          name: "device_id",
+          value: fromStorage?.value ?? fromCookie?.value ?? null,
+          source: fromStorage ? "localStorage MOE_DATA" : fromCookie ? `${fromCookie.name} cookie` : "localStorage MOE_DATA / moe_uuid cookie",
+        }],
+      };
+    }
+    case "d365": {
+      // Microsoft Customer Insights web tracking stores its visitor identifier in the `_msci` cookie.
+      const raw = readCookie("_msci");
+      let value: string | null = raw;
+      try {
+        value = raw ? decodeURIComponent(raw) : null;
+      } catch {
+        value = raw;
+      }
+      return { identifiers: [{ name: "visitor_id", value: str(value), source: "_msci cookie" }] };
+    }
+    case "treasuredata":
+      return { identifiers: [{ name: "global_id", value: readCookie("_td_global"), source: "_td_global cookie" }] };
+    case "linkedin": {
+      // Insight Tag persists its ads/browser ID as li_adsId — localStorage first, 180-day cookie fallback
+      // (Bn() in insight.min.js). bcookie is set on LinkedIn's own domains, not by the tag on advertiser sites.
+      const fromStorage = str(localStorage.getItem("li_adsId"));
+      const fromCookie = fromStorage ? null : decodeCookieValue(readCookie("li_adsId"));
+      return { identifiers: [{ name: "browser_id", value: fromStorage ?? fromCookie, source: fromStorage ? "localStorage li_adsId" : "li_adsId cookie" }] };
+    }
+    case "rybbit": {
+      // Rybbit has no window visitor-ID getter. Its anonymous visitor ID is generated
+      // ephemerally per page load and only persisted (plain string, <=64 chars) to
+      // localStorage `<namespace>-visitor-id` when server feature flags are enabled.
+      // After identify(), the user ID is persisted to `<namespace>-user-id` instead.
+      const visitorKey = localStorage.getItem("rybbit-visitor-id") ? "rybbit-visitor-id"
+        : Object.keys(localStorage).find((candidate) => candidate.endsWith("-visitor-id")) ?? null;
+      const storedVisitor = visitorKey ? str(localStorage.getItem(visitorKey)) : null;
+      if (storedVisitor && storedVisitor.length <= 64) {
+        return { identifiers: [{ name: "visitor_id", value: storedVisitor, source: `localStorage ${visitorKey}` }] };
+      }
+      const userKey = Object.keys(localStorage).find((candidate) => candidate.endsWith("-user-id")) ?? null;
+      const storedUser = userKey ? str(localStorage.getItem(userKey)) : null;
+      if (storedUser) {
+        return { identifiers: [{ name: "user_id", value: storedUser, source: `localStorage ${userKey}` }] };
+      }
+      return { identifiers: [], unavailableReason: "ephemeral per-load visitor ID — nothing persisted to read (no cookie)" };
+    }
+    case "snowplow": {
+      const fromCookie = readSnowplowVisitorIdCookie(document.cookie);
+      const localKey = fromCookie ? null : Object.keys(localStorage).find((candidate) => candidate.startsWith("_sp_id")) ?? null;
+      const fromLocal = !fromCookie && localKey
+        ? (readSnowplowVisitorIdCookie(`${localKey}=${localStorage.getItem(localKey) ?? ""}`)?.value ?? null)
+        : null;
+      return { identifiers: [{ name: "domain_userid", value: fromCookie?.value ?? fromLocal, source: fromCookie ? `${fromCookie.name} cookie` : "localStorage" }] };
+    }
+    case "tealium": {
+      const fromCookie = readTealiumVisitorIdCookie(document.cookie);
+      return { identifiers: [{ name: "v_id", value: fromCookie?.value ?? null, source: fromCookie ? `${fromCookie.name} cookie` : "utag_main cookie" }] };
+    }
+    case "klaviyo": {
+      const fromCookie = readKlaviyoIdCookie(document.cookie);
+      return { identifiers: [{ name: "profile_id", value: fromCookie?.value ?? null, source: "__kla_id cookie (Base64 identity)" }] };
+    }
+    case "abtasty": {
+      const fromCookie = readAbTastyVisitorIdCookie(document.cookie);
+      return { identifiers: [{ name: "visitor_id", value: fromCookie?.value ?? null, source: "ABTasty cookie uid" }] };
+    }
+    case "statsig": {
+      const raw = localStorage.getItem("STATSIG_LOCAL_STORAGE_STABLE_ID");
+      let value: string | null = raw;
+      try {
+        const parsed: unknown = raw ? JSON.parse(raw) : null;
+        if (typeof parsed === "object" && parsed !== null) {
+          const field = (parsed as Record<string, unknown>).id ?? (parsed as Record<string, unknown>).stableID;
+          if (typeof field === "string" || typeof field === "number") value = String(field);
+        }
+      } catch { /* stored as a plain string */ }
+      return { identifiers: [{ name: "stable_id", value: str(value), source: "localStorage" }] };
+    }
+    case "spotify": {
+      // ping.min.js persists its ID in the __spdt cookie (legacy __pdst when window.pdst existed before load).
+      const spdt = readCookie("__spdt");
+      const pdst = spdt ? null : readCookie("__pdst");
+      return { identifiers: [{ name: "browser_id", value: spdt ?? pdst, source: spdt ? "__spdt cookie" : "__pdst cookie" }] };
+    }
+    case "fullstory": {
+      const fromCookie = readFullstoryIdCookie(document.cookie, analyticsId);
+      const localKey = fromCookie ? null : Object.keys(localStorage).find((candidate) => candidate.startsWith("fs_uid")) ?? null;
+      return { identifiers: [{ name: "uid", value: fromCookie?.value ?? (localKey ? str(localStorage.getItem(localKey))?.split(/[&|]/)[0] ?? null : null), source: fromCookie ? `${fromCookie.name} cookie` : "localStorage" }] };
+    }
     case "goatcounter":
       return {
         identifiers: [],
-        unavailableReason: "GoatCounter keeps its visitor UUID server-side for an 8-hour session; it is not exposed to the browser.",
+        unavailableReason: COOKIELESS_REASON,
       };
+    case "googleads": {
+      // The Google tag mints _gcl_au (1.<hash>.<random>.<ts>) as its persistent Ads browser ID;
+      // _gcl_aw additionally carries the GCLID after an ad click.
+      const au = readGclAuBrowserIdCookie(document.cookie);
+      const aw = readGclAwClickIdCookie(document.cookie);
+      return {
+        identifiers: [
+          { name: "browser_id", value: au?.value ?? null, source: "_gcl_au cookie" },
+          ...(aw ? [{ name: "click_id", value: aw.value, source: "_gcl_aw cookie" }] : []),
+        ],
+      };
+    }
+    case "openai": {
+      // oaiq.min.js persists its browser reference (sent as obref on every event) in the __obref cookie (v4 UUID, 365 days).
+      return { identifiers: [{ name: "browser_id", value: decodeCookieValue(readCookie("__obref")), source: "__obref cookie" }] };
+    }
     case "gtm":
     case "umami":
     case "simpleanalytics":
     case "plausible":
-    case "rybbit":
-    case "fullstory":
-    case "openai":
-    case "snowplow":
-    case "tealium":
-    case "treasuredata":
-    case "triplewhale":
     case "elevar":
     case "insider":
-    case "klaviyo":
     case "openpanel":
-    case "d365":
     case "salesforcedatacloud":
     case "salesforcemc":
-    case "abtasty":
-    case "statsig":
-    case "spotify":
-    case "googleads":
-    case "linkedin":
-      return { identifiers: [] };
+    case "triplewhale":
+      return { identifiers: [], unavailableReason: NO_ID_REASON[platform] };
   }
 }
+
+/** Cookieless platforms surface no visitor ID in the browser: identity is hashed/handled
+ *  server-side (or simply not exposed publicly), never via cookie/storage. */
+const COOKIELESS_REASON = "no browser visitor ID — cookieless, server-hashed / not surfaced";
+
+/** Where each platform without a readable window/cookie ID keeps its visitor ID instead. */
+const NO_ID_REASON: Partial<Record<Platform, string>> = {
+  gtm: "container — no own ID",
+  umami: COOKIELESS_REASON,
+  plausible: COOKIELESS_REASON,
+  simpleanalytics: COOKIELESS_REASON,
+  elevar: "data-layer forwarder — no own ID",
+  insider: "no public visitor-ID getter — ID kept in Insider SDK",
+  openpanel: "IDs in SDK storage, no getter",
+  salesforcedatacloud: "no public getter — ID internal to SalesforceInteractions",
+  salesforcemc: "no browser visitor ID surfaced — activity recorded server-side",
+  triplewhale: "no browser visitor ID — identity resolved server-side",
+};
 
 async function sessionFor(p: Platform): Promise<Omit<ReplaySession, "platform">> {
   switch (p) {
@@ -216,6 +464,12 @@ async function sessionFor(p: Platform): Promise<Omit<ReplaySession, "platform">>
     case "fullstory": {
       const url = await within<unknown>(Promise.resolve(w.FS?.("getSessionAsync", { format: "url" })).catch(() => null));
       return { id: str(typeof url === "string" ? url.split("/").pop() : null), url: str(url) };
+    }
+    case "contentsquare": {
+      // Integration _cs_rl_<integration> cookies hold the quick-playback replay URL when enabled.
+      const rl = document.cookie.split(";").map((c) => c.trim()).find((c) => c.startsWith("_cs_rl_"));
+      const url = rl ? decodeCookieValue(rl.slice(rl.indexOf("=") + 1)) : null;
+      return { id: null, url: url && /^https?:\/\//.test(url) ? url : null };
     }
     case "heap":
       return { id: str(w.heap?.getSessionId?.()), url: null };
@@ -243,48 +497,52 @@ export const PLATFORM_META: Record<
   Platform,
   { label: string; short: string; idLabel: string; placeholder: string; description: string; extraLabel?: string; extraPlaceholder?: string }
 > = {
-  ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "G-XXXXXXX", description: "Hardcoded gtag.js · gtag('event', name, params)" },
-  gtm: { label: "GA4 via Google Tag Manager", short: "GTM", idLabel: "Container ID", placeholder: "GTM-XXXXXXX", description: "GTM container · dataLayer.push with GA4 ecommerce object" },
-  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "Hardcoded snippet · mixpanel.track(name, props)" },
-  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "Browser SDK 2 · amplitude.track(type, props)" },
-  posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "Hardcoded snippet · posthog.capture(name, props)", extraLabel: "API host (optional)", extraPlaceholder: "https://us.i.posthog.com" },
-  umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "Tracker script · umami.track(name, data)", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cloud.umami.is/script.js" },
-  fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js · fbq('track', StandardEvent, params)" },
-  tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "TikTok pixel · ttq.track(StandardEvent, params)" },
-  matomo: { label: "Matomo", short: "Matomo", idLabel: "Site ID", placeholder: "1", description: "Hardcoded _paq · trackEvent / ecommerce API", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
-  simpleanalytics: { label: "Simple Analytics", short: "Simple", idLabel: "Hostname", placeholder: "shop.example.com", description: "latest.js · sa_event(name, metadata)" },
-  plausible: { label: "Plausible", short: "Plausible", idLabel: "Domain", placeholder: "shop.example.com", description: "script.manual.js · plausible(name, { props, revenue })", extraLabel: "Script URL (optional)", extraPlaceholder: "https://plausible.io/js/script.manual.js" },
-  rybbit: { label: "Rybbit", short: "Rybbit", idLabel: "Site ID", placeholder: "123", description: "script.js · rybbit.event(name, props)", extraLabel: "Script URL (optional)", extraPlaceholder: "https://app.rybbit.io/api/script.js" },
-  adobe: { label: "Adobe Analytics (Web SDK)", short: "Adobe", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.js · alloy('sendEvent', { xdm, data })", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
-  braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "Web SDK · braze.logCustomEvent / logPurchase", extraLabel: "SDK endpoint (optional)", extraPlaceholder: "sdk.iad-01.braze.com" },
-  moengage: { label: "MoEngage", short: "MoEngage", idLabel: "Workspace (App) ID", placeholder: "ABCD1234EFGH", description: "Web SDK · Moengage.track_event(name, attrs)", extraLabel: "Data center (optional)", extraPlaceholder: "DC_1" },
-  segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.js · analytics.track(Spec event, props)" },
-  clarity: { label: "Microsoft Clarity", short: "Clarity", idLabel: "Project ID", placeholder: "abcd1234ef", description: "Clarity tag · clarity('event', name) + clarity('set', key, value)" },
-  fullstory: { label: "Fullstory", short: "Fullstory", idLabel: "Org ID", placeholder: "o-1ABC2D-na1", description: "FS v2 snippet · FS('trackEvent', { name, properties })" },
-  openai: { label: "OpenAI Ads Pixel", short: "OpenAI", idLabel: "Pixel ID", placeholder: "Xk3PqR8mZt2vLn7fHs5yBa", description: "oaiq.min.js · oaiq('measure', event, { type: 'contents', … })" },
-  snowplow: { label: "Snowplow", short: "Snowplow", idLabel: "Collector endpoint", placeholder: "collector.example.com", description: "sp.js v3 · snowplow('trackStructEvent', { category, action, … })", extraLabel: "App ID (optional)", extraPlaceholder: "aura-shop" },
-  tealium: { label: "Tealium iQ", short: "Tealium", idLabel: "account/profile/env", placeholder: "acme/main/dev", description: "utag.js · utag.link({ tealium_event, product_id: […] })" },
-  treasuredata: { label: "Treasure Data", short: "Treasure", idLabel: "Write-only API key", placeholder: "1234/abcd…", description: "td-js-sdk · td.trackEvent(table, record)", extraLabel: "Database (optional)", extraPlaceholder: "aura_demo" },
-  triplewhale: { label: "Triple Whale (Triple Pixel)", short: "Triple Whale", idLabel: "Shop domain", placeholder: "yourshop.myshopify.com", description: "TriplePixel('AddToCart' | 'Purchase' | 'custom', …)", extraLabel: "Pixel loader URL (from Triple Whale)", extraPlaceholder: "https://…/triplepixel.js" },
-  elevar: { label: "Elevar", short: "Elevar", idLabel: "Elevar config ID", placeholder: "a1b2c3…", description: "ElevarDataLayer.push({ event: 'dl_add_to_cart', ecommerce })", extraLabel: "Elevar script URL (headless)", extraPlaceholder: "https://shopify-gtm-suite.getelevar.com/…" },
-  piwikpro: { label: "Piwik PRO", short: "Piwik PRO", idLabel: "Site / App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-…", description: "ppms.js · _paq ecommerceAddToCart / ecommerceOrder / trackEvent", extraLabel: "Account URL", extraPlaceholder: "https://yourname.piwik.pro/" },
-  heap: { label: "Heap", short: "Heap", idLabel: "Environment ID", placeholder: "1234567890", description: "Heap v5 · heap.track(name, props) + addUserProperties" },
-  insider: { label: "Insider One", short: "Insider", idLabel: "Partner ID", placeholder: "1234567", description: "Insider Web SDK · custom_event queue", extraLabel: "Partner name (required)", extraPlaceholder: "your-partner-name" },
-  klaviyo: { label: "Klaviyo", short: "Klaviyo", idLabel: "Public API key", placeholder: "AbC123", description: "Onsite JavaScript API · klaviyo.track(event, properties)" },
-  clevertap: { label: "CleverTap", short: "CleverTap", idLabel: "Account ID", placeholder: "ABC-123", description: "Web SDK · clevertap.event.push(event, properties)", extraLabel: "Region (optional)", extraPlaceholder: "in1" },
-  goatcounter: { label: "GoatCounter", short: "GoatCounter", idLabel: "Count endpoint", placeholder: "https://shop.goatcounter.com/count", description: "count.js · goatcounter.count({ path, event: true })" },
-  openpanel: { label: "OpenPanel", short: "OpenPanel", idLabel: "Client ID", placeholder: "op_demo123", description: "OpenPanel JS · op('track', event, properties)" },
-  onesignal: { label: "OneSignal", short: "OneSignal", idLabel: "App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", description: "Web SDK v16 · OneSignal.User.trackEvent(event, properties)" },
-  d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "Customer Insights web tracking · page-view activity only; no ecommerce events" },
-  salesforcedatacloud: { label: "Salesforce Data Cloud", short: "Data Cloud", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "Data Cloud Web SDK · SalesforceInteractions.sendEvent" },
-  salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "Web Collect · page-view activity only; no ecommerce events" },
-  abtasty: { label: "AB Tasty", short: "AB Tasty", idLabel: "Tag identifier", placeholder: "1234567", description: "AB Tasty hosted tag · CTA assignment and experiment events", extraLabel: "CTA campaign ID (required)", extraPlaceholder: "246802" },
-  statsig: { label: "Statsig", short: "Statsig", idLabel: "Client SDK key", placeholder: "client-…", description: "Statsig JavaScript SDK · assigns the hero CTA experiment and logs events" },
-  bingads: { label: "Microsoft Advertising (Bing) UET", short: "Bing UET", idLabel: "UET tag ID", placeholder: "12345678", description: "Microsoft UET tag · event goals and purchase revenue" },
-  snappixel: { label: "Snap Pixel", short: "Snap Pixel", idLabel: "Pixel ID", placeholder: "12345678-ABCD-1234-EFGH-1234567890AB", description: "Snap Pixel · ecommerce standard and custom events" },
-  spotify: { label: "Spotify Ads Pixel", short: "Spotify", idLabel: "Pixel ID", placeholder: "1234567890", description: "Spotify Pixel · view, cart, checkout, and purchase events" },
-  googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "Google tag · sends Purchase conversions only", extraLabel: "Purchase conversion label (required)", extraPlaceholder: "AbCDefGhIjK" },
-  linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "1234567", description: "Insight Tag page tracking · lintrk conversion on purchase", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "9876543" },
+  ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "G-XXXXXXX", description: "gtag.js" },
+  gtm: { label: "GA4 via Google Tag Manager", short: "GTM", idLabel: "Container ID", placeholder: "GTM-XXXXXXX", description: "gtm.js" },
+  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js" },
+  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js" },
+  posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", extraLabel: "API host (optional)", extraPlaceholder: "https://us.i.posthog.com" },
+  umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "script.js", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cloud.umami.is/script.js" },
+  fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js" },
+  tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "events.js" },
+  matomo: { label: "Matomo", short: "Matomo", idLabel: "Site ID", placeholder: "1", description: "matomo.js", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
+  simpleanalytics: { label: "Simple Analytics", short: "Simple", idLabel: "Hostname", placeholder: "shop.example.com", description: "latest.js" },
+  plausible: { label: "Plausible", short: "Plausible", idLabel: "Domain", placeholder: "shop.example.com", description: "script.manual.js", extraLabel: "Script URL (optional)", extraPlaceholder: "https://plausible.io/js/script.manual.js" },
+  rybbit: { label: "Rybbit", short: "Rybbit", idLabel: "Site ID", placeholder: "123", description: "script.js", extraLabel: "Script URL (optional)", extraPlaceholder: "https://app.rybbit.io/api/script.js" },
+  adobe: { label: "Adobe Analytics (Web SDK)", short: "Adobe", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
+  adobelaunch: { label: "Adobe Experience Platform Launch", short: "Adobe Launch", idLabel: "Launch embed script URL", placeholder: "https://assets.adobedtm.com/…/launch-EN….min.js", description: "launch.min.js" },
+  fathom: { label: "Fathom Analytics", short: "Fathom", idLabel: "Site ID", placeholder: "ABCDEFGH", description: "script.js", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cdn.usefathom.com/script.js" },
+  piano: { label: "Piano Analytics", short: "Piano", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
+  braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "braze.min.js", extraLabel: "SDK endpoint (optional)", extraPlaceholder: "sdk.iad-01.braze.com" },
+  moengage: { label: "MoEngage", short: "MoEngage", idLabel: "Workspace (App) ID", placeholder: "ABCD1234EFGH", description: "moe_webSdk.min.latest.js", extraLabel: "Data center (optional)", extraPlaceholder: "DC_1" },
+  segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.min.js" },
+  clarity: { label: "Microsoft Clarity", short: "Clarity", idLabel: "Project ID", placeholder: "abcd1234ef", description: "clarity.js" },
+  fullstory: { label: "Fullstory", short: "Fullstory", idLabel: "Org ID", placeholder: "o-1ABC2D-na1", description: "fs.js" },
+  contentsquare: { label: "Contentsquare", short: "Contentsquare", idLabel: "Tag ID", placeholder: "769238b6e1309", description: "uxa/<id>.js" },
+  openai: { label: "OpenAI Ads Pixel", short: "OpenAI", idLabel: "Pixel ID", placeholder: "Xk3PqR8mZt2vLn7fHs5yBa", description: "oaiq.min.js" },
+  snowplow: { label: "Snowplow", short: "Snowplow", idLabel: "Collector endpoint", placeholder: "collector.example.com", description: "sp.min.js", extraLabel: "App ID (optional)", extraPlaceholder: "aura-shop" },
+  tealium: { label: "Tealium iQ", short: "Tealium", idLabel: "account/profile/env", placeholder: "acme/main/dev", description: "utag.js" },
+  treasuredata: { label: "Treasure Data", short: "Treasure", idLabel: "Write-only API key", placeholder: "1234/abcd…", description: "td.min.js", extraLabel: "Database (optional)", extraPlaceholder: "aura_demo" },
+  triplewhale: { label: "Triple Whale (Triple Pixel)", short: "Triple Whale", idLabel: "Shop domain", placeholder: "yourshop.myshopify.com", description: "triplepixel.js", extraLabel: "Pixel loader URL (from Triple Whale)", extraPlaceholder: "https://…/triplepixel.js" },
+  elevar: { label: "Elevar", short: "Elevar", idLabel: "Elevar config ID", placeholder: "a1b2c3…", description: "elevar.js", extraLabel: "Elevar script URL (headless)", extraPlaceholder: "https://shopify-gtm-suite.getelevar.com/…" },
+  piwikpro: { label: "Piwik PRO", short: "Piwik PRO", idLabel: "Site / App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-…", description: "ppms.js", extraLabel: "Account URL", extraPlaceholder: "https://yourname.piwik.pro/" },
+  heap: { label: "Heap", short: "Heap", idLabel: "Environment ID", placeholder: "1234567890", description: "heap_config.js" },
+  insider: { label: "Insider One", short: "Insider", idLabel: "Partner ID", placeholder: "1234567", description: "ins.js", extraLabel: "Partner name", extraPlaceholder: "your-partner-name" },
+  klaviyo: { label: "Klaviyo", short: "Klaviyo", idLabel: "Public API key", placeholder: "AbC123", description: "klaviyo.js" },
+  clevertap: { label: "CleverTap", short: "CleverTap", idLabel: "Account ID", placeholder: "ABC-123", description: "a.js", extraLabel: "Region (optional)", extraPlaceholder: "in1" },
+  goatcounter: { label: "GoatCounter", short: "GoatCounter", idLabel: "Count endpoint", placeholder: "https://shop.goatcounter.com/count", description: "count.js" },
+  openpanel: { label: "OpenPanel", short: "OpenPanel", idLabel: "Client ID", placeholder: "op_demo123", description: "op1.js" },
+  onesignal: { label: "OneSignal", short: "OneSignal", idLabel: "App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", description: "OneSignalSDK.page.js" },
+  d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "webtracking.js" },
+  salesforcedatacloud: { label: "Salesforce Data Cloud", short: "Data Cloud", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "c360a.min.js" },
+  salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "web-collect.js" },
+  abtasty: { label: "AB Tasty", short: "AB Tasty", idLabel: "Tag identifier", placeholder: "1234567", description: "<id>.js", extraLabel: "CTA campaign ID", extraPlaceholder: "246802" },
+  statsig: { label: "Statsig", short: "Statsig", idLabel: "Client SDK key", placeholder: "client-…", description: "js-client.js" },
+  bingads: { label: "Microsoft Advertising (Bing) UET", short: "Bing UET", idLabel: "UET tag ID", placeholder: "12345678", description: "bat.js" },
+  snappixel: { label: "Snap Pixel", short: "Snap Pixel", idLabel: "Pixel ID", placeholder: "12345678-ABCD-1234-EFGH-1234567890AB", description: "scevent.min.js" },
+  spotify: { label: "Spotify Ads Pixel", short: "Spotify", idLabel: "Pixel ID", placeholder: "1234567890", description: "ping.min.js" },
+  googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "gtag.js", extraLabel: "Purchase conversion label", extraPlaceholder: "AbCDefGhIjK" },
+  linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "1234567", description: "insight.min.js", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "9876543" },
 };
 
 export const kvToObject = (kvs: KeyValue[]): Params =>
@@ -323,6 +581,8 @@ const MATOMO_URL = "https://demo.matomo.cloud/";
 const SA_SRC = "https://scripts.simpleanalyticscdn.com/latest.js";
 const PLAUSIBLE_SRC = "https://plausible.io/js/script.manual.js";
 const RYBBIT_SRC = "https://app.rybbit.io/api/script.js";
+const FATHOM_SRC = "https://cdn.usefathom.com/script.js";
+const PIANO_SRC = "https://tag.aticdn.net/piano-analytics.js";
 const ALLOY_SRC = "https://cdn1.adoberesources.net/alloy/2.24.0/alloy.min.js";
 const ALLOY_STUB = `!function(n,o){o.forEach(function(o){n[o]||((n.__alloyNS=n.__alloyNS||[]).push(o),n[o]=function(){var u=arguments;return new Promise(function(i,l){n[o].q.push([i,l,u])})},n[o].q=[])})}(window,["alloy"]);`;
 const BRAZE_SRC = "https://js.appboycdn.com/web-sdk/5.6/braze.min.js";
@@ -369,7 +629,16 @@ export const ttUser = (user: Params) => mapKeys(user, TT_KEYS);
 /** Human-readable install code for the Config page preview. */
 export function installCode(s: PlatformSetting, user: Params, consentMode = false, gatewayUrl: string | null = null): string {
   const base = installCodeBase(s, user, consentMode, gatewayUrl);
-  return REPLAY_DEFAULT[s.platform] === undefined ? base : `${base}\n<!-- session replay: ${replayOn(s) ? `ON · ${replaySample(s)}% of sessions` : "OFF"} — ${REPLAY_HINT[s.platform]} -->`;
+  const notes: string[] = [];
+  if (REPLAY_DEFAULT[s.platform] !== undefined) {
+    notes.push(`<!-- session replay: ${replayOn(s) ? `ON · ${replaySample(s)}% of sessions` : "OFF"} — ${REPLAY_HINT[s.platform]} -->`);
+  }
+  if (autocaptureSupported(s.platform)) {
+    const values = autocaptureValues(s);
+    const on = Object.keys(values).filter((key) => values[key]);
+    notes.push(`<!-- autocapture: ${on.length ? `ON · ${on.join(", ")}` : "OFF"} -->`);
+  }
+  return notes.length ? `${base}\n${notes.join("\n")}` : base;
 }
 
 function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean, gatewayUrl: string | null): string {
@@ -380,10 +649,11 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   const uid = user.user_id as string | undefined;
   switch (s.platform) {
     case "ga4":
-      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}', { send_page_view: false${uid ? `, user_id: '${uid}'` : ""} });${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}\n</script>`;
+      const gaEc = s.user_data_enabled ? "\n  // Enhanced conversions (user-provided data): add user_data to purchase events, only with consent. Send plain values — Google normalizes + SHA-256 hashes them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });" : "";
+      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}', { ${debugOn(s) ? "debug_mode: true, " : ""}send_page_view: false${uid ? `, user_id: '${uid}'` : ""} });${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}${gaEc}\n</script>`;
     case "googleads": {
       const label = s.extra || "PURCHASE_CONVERSION_LABEL";
-      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)});\n  function reportGoogleAdsPurchase(value, currency, transactionId) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}, value, currency, transaction_id: transactionId });\n  }\n  // Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
+      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)}${debugOn(s) ? ", { debug_mode: true }" : ""});\n  function reportGoogleAdsPurchase(value, currency, transactionId${s.user_data_enabled ? ", userData" : ""}) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}${debugOn(s) ? ", debug_mode: true" : ""}, value, currency, transaction_id: transactionId${s.user_data_enabled ? ", ...(userData ? { user_data: userData } : {})" : ""} });\n  }\n  ${s.user_data_enabled ? "// Enhanced conversions: pass consented userData as the 4th argument; omit it without ad_user_data consent.\n  " : ""}// Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
     }
     case "gtm": {
       let loader = "https://www.googletagmanager.com/gtm.js";
@@ -397,17 +667,23 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}`;
     }
     case "mixpanel":
-      return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { track_pageview: false });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) ? `\n  mixpanel.people.set(${JSON.stringify(user)});` : ""}\n</script>`;
-    case "amplitude":
-      return `<script src="${AMPLITUDE_SRC}"></script>\n<script>\n  amplitude.init('${id}', { autocapture: false });${uid ? `\n  amplitude.setUserId('${uid}');` : ""}${hasKeys(user) ? `\n  const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `  identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\n  amplitude.identify(identify);` : ""}\n</script>`;
+      return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { debug: ${debugOn(s)}, track_pageview: false, autocapture: ${JSON.stringify(mixpanelAutocaptureValue(s))} });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) ? `\n  mixpanel.people.set(${JSON.stringify(user)});` : ""}\n</script>`;
+    case "amplitude": {
+      // No deviceId override here: the plugin inherits the SDK config deviceId at
+      // setup, which is exactly the matching behavior Amplitude requires.
+      const replayAdd = replayOn(s)
+        ? `\n  amplitude.add(window.sessionReplay.plugin({ sampleRate: ${replaySample(s) / 100} }));`
+        : "";
+      return `${replayOn(s) ? `<script src="${AMPLITUDE_REPLAY_SRC}"></script>\n` : ""}<script src="${AMPLITUDE_SRC}"></script>\n<script>\n  amplitude.init('${id}', { autocapture: ${JSON.stringify(amplitudeAutocaptureValue(s))}${debugOn(s) ? ", logLevel: 3" : ""} });${replayAdd}${uid ? `\n  amplitude.setUserId('${uid}');` : ""}${hasKeys(user) ? `\n  const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `  identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\n  amplitude.identify(identify);` : ""}\n</script>`;
+    }
     case "posthog":
-      return `<script>/* PostHog JS snippet */</script>\n<script>\n  posthog.init('${id}', { api_host: '${s.extra || POSTHOG_HOST}' });${hasKeys(user) ? (uid ? `\n  posthog.identify('${uid}', ${JSON.stringify(user)});` : `\n  posthog.setPersonProperties(${JSON.stringify(user)});`) : ""}\n</script>`;
+      return `<script>/* PostHog JS snippet */</script>\n<script>\n  posthog.init('${id}', { api_host: '${s.extra || POSTHOG_HOST}', autocapture: ${autocaptureEnabled(s, "autocapture")}, rageclick: ${autocaptureEnabled(s, "rageclick")}, capture_dead_clicks: ${autocaptureEnabled(s, "capture_dead_clicks")}${debugOn(s) ? ", debug: true" : ""} });${hasKeys(user) ? (uid ? `\n  posthog.identify('${uid}', ${JSON.stringify(user)});` : `\n  posthog.setPersonProperties(${JSON.stringify(user)});`) : ""}\n</script>`;
     case "umami":
       return `<script defer src="${s.extra || UMAMI_SRC}"\n  data-website-id="${id}"></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
     case "fbpixel":
       return `<script>/* Meta Pixel base code */</script>\n<script>\n  fbq('init', '${id}'${hasKeys(fbUser(user)) ? `, ${JSON.stringify(fbUser(user))}` : ""});\n  fbq('track', 'PageView');\n</script>`;
     case "tiktok":
-      return `<script>/* TikTok Pixel base code */</script>\n<script>\n  ttq.load('${id}');\n  ttq.page();${hasKeys(ttUser(user)) ? `\n  ttq.identify(${JSON.stringify(ttUser(user))});` : ""}\n</script>`;
+      return `<script>/* TikTok Pixel base code */</script>\n<script>\n  ttq.load('${id}');${debugOn(s) ? "\n  ttq.debug(true);" : ""}\n  ttq.page();${hasKeys(ttUser(user)) ? `\n  ttq.identify(${JSON.stringify(ttUser(user))});` : ""}\n</script>`;
     case "matomo":
       return `<script>\n  var _paq = window._paq = window._paq || [];${uid ? `\n  _paq.push(['setUserId', '${uid}']);` : ""}\n  _paq.push(['trackPageView']);\n  _paq.push(['enableLinkTracking']);\n  _paq.push(['setTrackerUrl', '${s.extra || MATOMO_URL}matomo.php']);\n  _paq.push(['setSiteId', '${id}']);\n</script>\n<script async src="${s.extra || MATOMO_URL}matomo.js"></script>`;
     case "simpleanalytics":
@@ -417,11 +693,19 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "rybbit":
       return `<script src="${s.extra || RYBBIT_SRC}" data-site-id="${id}" defer></script>${uid ? `\n<script>rybbit.identify('${uid}', ${JSON.stringify(user)});</script>` : ""}`;
     case "adobe":
-      return `<script>/* Adobe Web SDK base code */</script>\n<script async src="${ALLOY_SRC}"></script>\n<script>\n  alloy('configure', { datastreamId: '${id}', orgId: '${s.extra || "ABC123@AdobeOrg"}' });\n  alloy('sendEvent', { xdm: { eventType: 'web.webpagedetails.pageViews' } });\n</script>`;
+      return `<script>/* Adobe Web SDK base code */</script>\n<script async src="${ALLOY_SRC}"></script>\n<script>\n  alloy('configure', { datastreamId: '${id}', orgId: '${s.extra || "ABC123@AdobeOrg"}', debugEnabled: ${debugOn(s)} });\n  alloy('sendEvent', { xdm: { eventType: 'web.webpagedetails.pageViews' } });\n</script>`;
+    case "adobelaunch":
+      return `<script async src="${id}"></script>\n<script>\n  _satellite.setDebug(${debugOn(s)});\n  _satellite.track('page_view');\n  // Define one Direct Call rule per event name in your Launch property.\n</script>`;
+    case "fathom":
+      return `<script src="${s.extra || FATHOM_SRC}" data-site="${id}" data-auto="false" defer></script>\n<script>\n  fathom.trackPageview();\n  fathom.trackEvent('example_event', { _value: 100 }); // value is in cents\n</script>`;
+    case "piano": {
+      const site = /^\d+$/.test(id) ? id : JSON.stringify(id);
+      return `<script src="${PIANO_SRC}"></script>\n<script>\n  pa.setConfigurations({ site: ${site}, collectDomain: ${JSON.stringify(s.extra || "https://xxxxxxx.pa-cd.com")} });\n  pa.sendEvent('page.display', { page: 'page name' });\n</script>`;
+    }
     case "braze":
-      return `<script src="${BRAZE_SRC}"></script>\n<script>\n  braze.initialize('${id}', { baseUrl: '${s.extra || BRAZE_URL}' });${uid ? `\n  braze.changeUser('${uid}');` : ""}\n  braze.openSession();\n</script>`;
+      return `<script src="${BRAZE_SRC}"></script>\n<script>\n  braze.initialize('${id}', { baseUrl: '${s.extra || BRAZE_URL}', enableLogging: ${debugOn(s)} });${uid ? `\n  braze.changeUser('${uid}');` : ""}\n  braze.openSession();\n</script>`;
     case "moengage":
-      return `<script src="${MOE_SRC}"></script>\n<script>\n  window.Moengage = moe({ app_id: '${id}', cluster: '${s.extra || "DC_1"}' });${uid ? `\n  Moengage.add_unique_user_id('${uid}');` : ""}\n</script>`;
+      return `<script src="${MOE_SRC}"></script>\n<script>\n  window.Moengage = moe({ app_id: '${id}', cluster: '${s.extra || "DC_1"}', debug_logs: ${debugOn(s) ? 1 : 0} });${uid ? `\n  Moengage.add_unique_user_id('${uid}');` : ""}\n</script>`;
     case "openai":
       return `<script>/* OpenAI Ads pixel loader → bzrcdn.openai.com/sdk/oaiq.min.js */</script>\n<script>\n  oaiq('init', { pixelId: '${id}' });\n  oaiq('measure', 'page_viewed');\n</script>`;
     case "snowplow":
@@ -437,20 +721,26 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "elevar":
       return `<script>\n  window.ElevarDataLayer = window.ElevarDataLayer || [];${hasKeys(user) ? `\n  ElevarDataLayer.push({ event: 'dl_user_data', user_properties: ${JSON.stringify(user)} });` : ""}\n</script>${s.extra ? `\n<script type="module" src="${s.extra}"></script>` : "\n<!-- add your Elevar headless script URL -->"}`;
     case "segment":
-      return `<script>/* Segment analytics.js snippet */</script>\n<script>\n  analytics.load('${id}');\n  analytics.page();${uid ? `\n  analytics.identify('${uid}', ${JSON.stringify(user)});` : ""}\n</script>`;
+      return `<script>/* Segment analytics.js snippet */</script>\n<script>\n  analytics.load('${id}');${debugOn(s) ? "\n  analytics.debug();" : ""}\n  analytics.page();${uid ? `\n  analytics.identify('${uid}', ${JSON.stringify(user)});` : ""}\n</script>`;
     case "clarity":
       return `<script>/* Clarity tag */ (window,document,"clarity","script","${id}");</script>${uid ? `\n<script>clarity('identify', '${uid}');</script>` : ""}`;
     case "fullstory":
       return `<script>\n  window['_fs_host'] = 'fullstory.com';\n  window['_fs_script'] = 'edge.fullstory.com/s/fs.js';\n  window['_fs_org'] = '${id}';\n  window['_fs_namespace'] = 'FS';\n  window['_fs_capture_on_startup'] = ${replayOn(s)};\n</script>\n<script>/* Fullstory v2 snippet */</script>${uid ? `\n<script>FS('setIdentity', { uid: '${uid}' });</script>` : ""}`;
+    case "contentsquare": {
+      const props = Object.fromEntries(Object.entries(user).filter(([k]) => k !== "user_id"));
+      return `<script type="text/javascript">\n  (function () {\n    window._uxa = window._uxa || [];${debugOn(s) ? `\n    document.cookie = '_cs_debug=compressionDisabled; path=/'; // debug: uncompressed payloads` : ""}${uid ? `\n    window._uxa.push(['identify', '${uid}']);` : ""}${hasKeys(props) ? `\n    window._uxa.push(['addUserProperties', ${JSON.stringify(props)}]);` : ""}\n    if (typeof CS_CONF === 'undefined') {\n      window._uxa.push(['setPath', window.location.pathname]);\n      var mt = document.createElement('script'); mt.type = 'text/javascript'; mt.async = true;\n      mt.src = 'https://t.contentsquare.net/uxa/${id}.js';\n      document.getElementsByTagName('head')[0].appendChild(mt);\n    } else {\n      window._uxa.push(['trackPageview', window.location.pathname]);\n    }\n  })();\n</script>${replayOn(s) ? "" : `\n<!-- session replay off: push ['optout'] before this snippet so the tag collects nothing -->`}`;
+    }
     case "piwikpro": {
       const base = s.extra || PIWIK_URL;
       return `<script>\n  var _paq = window._paq = window._paq || [];${uid ? `\n  _paq.push(['setUserId', '${uid}']);` : ""}\n  _paq.push(['trackPageView'], ['enableLinkTracking']);\n  _paq.push(['setTrackerUrl', '${base}ppms.php'], ['setSiteId', '${id}']);\n</script>\n<script async src="${base}ppms.js"></script>`;
     }
     case "heap": {
+      const heapAc = heapAutocaptureConfig(s);
+      const heapAcSnippet = `, disablePageviewAutocapture: ${heapAc.disablePageviewAutocapture}, disableInteractionEvents: ${JSON.stringify(heapAc.disableInteractionEvents)}`;
       const rate = replaySample(s);
       const sampling = replayOn(s)
-        ? `var heapReplayRate = ${rate};\n  var heapReplayKey = 'aura.replay.heap';\n  var heapReplayChoice = sessionStorage.getItem(heapReplayKey);\n  if (!heapReplayChoice || !heapReplayChoice.startsWith(heapReplayRate + ':')) {\n    heapReplayChoice = heapReplayRate + ':' + (Math.random() * 100 < heapReplayRate ? '1' : '0');\n    sessionStorage.setItem(heapReplayKey, heapReplayChoice);\n  }\n  heap.load('${id}', { disableSessionReplay: heapReplayChoice.endsWith(':0') });`
-        : `heap.load('${id}', { disableSessionReplay: true });`;
+        ? `var heapReplayRate = ${rate};\n  var heapReplayKey = 'aura.replay.heap';\n  var heapReplayChoice = sessionStorage.getItem(heapReplayKey);\n  if (!heapReplayChoice || !heapReplayChoice.startsWith(heapReplayRate + ':')) {\n    heapReplayChoice = heapReplayRate + ':' + (Math.random() * 100 < heapReplayRate ? '1' : '0');\n    sessionStorage.setItem(heapReplayKey, heapReplayChoice);\n  }\n  heap.load('${id}', { disableSessionReplay: heapReplayChoice.endsWith(':0')${heapAcSnippet} });`
+        : `heap.load('${id}', { disableSessionReplay: true${heapAcSnippet} });`;
       return `<script>/* Heap v5 snippet */</script>\n<script>\n  ${sampling}${uid ? `\n  heap.identify('${uid}');` : ""}${hasKeys(user) ? `\n  heap.addUserProperties(${JSON.stringify(user)});` : ""}\n</script>`;
     }
     case "insider": {
@@ -475,7 +765,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "openpanel":
       return `<script>window.op=window.op||function(){var n=[];return new Proxy(function(){arguments.length&&n.push([].slice.call(arguments))},{get:function(t,r){return"q"===r?n:function(){n.push([r].concat([].slice.call(arguments))) }},has:function(t,r){return"q"===r}})}();\n  window.op('init', { clientId: '${id}', trackScreenViews: false, trackOutgoingLinks: false, trackAttributes: false });\n</script>\n<script src="${OPENPANEL_SRC}" defer async></script>\n<script>window.op('track', 'example_event', { source: 'sandbox-dummy-commerce' });</script>`;
     case "onesignal":
-      return `<script src="${ONESIGNAL_SRC}" defer></script>\n<script>\n  window.OneSignalDeferred = window.OneSignalDeferred || [];\n  OneSignalDeferred.push(async function(OneSignal) {\n    await OneSignal.init({ appId: '${id}' });\n    ${uid ? `await OneSignal.login('${uid}');\n    OneSignal.User.trackEvent('example_event', { source: 'sandbox-dummy-commerce' });` : "// Custom Events require a logged-in OneSignal user; call OneSignal.login(externalId) first."}\n  });\n</script>`;
+      return `<script src="${ONESIGNAL_SRC}" defer></script>\n<script>\n  window.OneSignalDeferred = window.OneSignalDeferred || [];\n  OneSignalDeferred.push(async function(OneSignal) {\n    await OneSignal.init({ appId: '${id}' });${debugOn(s) ? "\n    OneSignal.Debug.setLogLevel(OneSignal.Debug.LogLevel.Debug);" : ""}\n    ${uid ? `await OneSignal.login('${uid}');\n    OneSignal.User.trackEvent('example_event', { source: 'sandbox-dummy-commerce' });` : "// Custom Events require a logged-in OneSignal user; call OneSignal.login(externalId) first."}\n  });\n</script>`;
     case "d365":
       return `<script async src="${id}"></script>\n<!-- Customer Insights - Journeys web tracking records page activity; no generic ecommerce event API is exposed here. -->`;
     case "salesforcedatacloud":
@@ -497,7 +787,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   }
 }
 
-type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released">>;
+type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released" | "ec">>;
 let onStatus: (eventId: string, platform: Platform, patch: StatusPatch) => void = () => undefined;
 export const setStatusListener = (cb: typeof onStatus) => {
   onStatus = cb;
@@ -508,6 +798,7 @@ interface Built {
   run: () => void;
   tests: RegExp[] | null; // null → no network request is expected
   note?: string;
+  ecAttached?: boolean; // code carries consented Google user_data (enhanced conversions)
 }
 
 let activeKey: string | null = null;
@@ -515,6 +806,7 @@ let settings: PlatformSetting[] = [];
 let userProps: Params = {};
 let requireConsent = false;
 let consent: Consent | null = null;
+let scenarioDefaultConsent: Consent | null = null; // pre-answer defaults (geo scenario); visitor choice overrides
 let googleTagGatewayUrl: string | null = null;
 let googleConsentSet = false;
 let gtagStarted = false;
@@ -609,13 +901,43 @@ export async function resolveAbtastyVariant(setting: PlatformSetting): Promise<"
   return variant === "control" || variant === "treatment" ? variant : null;
 }
 
-/** true = may send · false = declined · null = waiting for the visitor's answer */
+/** true = may send · false = declined · null = waiting for the visitor's answer.
+ *  Before any answer, the geo-scenario default applies (US-CA opt-out lets
+ *  analytics run; EU opt-in holds everything). */
 function allowed(p: Platform): boolean | null {
   if (!requireConsent || GOOGLE_TAG_PLATFORMS.has(p)) return true;
-  return purposeDecision(PLATFORM_PURPOSES[p], consent);
+  return purposeDecision(PLATFORM_PURPOSES[p], consent ?? scenarioDefaultConsent);
 }
 
 export const googleConsent = googleConsentSignals;
+
+/** Google consent signals for the enabled Google tags. GA4 debug is the one deliberate
+ *  test-mode override: Google hides DebugView events while analytics_storage is denied,
+ *  so with the GA4 debug toggle on, analytics_storage is granted for the Google tags
+ *  (the Event Log note on each GA4 dispatch says so). */
+function googleSignalsFor(c: Consent | null): GoogleConsentSignals {
+  const signals = googleConsentSignals(c ?? scenarioDefaultConsent);
+  if (requireConsent && settings.some((s) => s.platform === "ga4" && debugOn(s)))
+    signals.analytics_storage = "granted";
+  return signals;
+}
+
+/** The four gcd-encoded signals out of a full Google signal set. */
+function gcdSignalValues(g: GoogleConsentSignals): ConsentSignalValues {
+  return {
+    ad_storage: g.ad_storage,
+    analytics_storage: g.analytics_storage,
+    ad_user_data: g.ad_user_data,
+    ad_personalization: g.ad_personalization,
+  };
+}
+
+const ALL_DENIED_SIGNALS: ConsentSignalValues = {
+  ad_storage: "denied",
+  analytics_storage: "denied",
+  ad_user_data: "denied",
+  ad_personalization: "denied",
+};
 
 function ensureGtag() {
   w.dataLayer = w.dataLayer || [];
@@ -627,7 +949,7 @@ function ensureGtag() {
     };
   if (requireConsent && !googleConsentSet) {
     googleConsentSet = true;
-    w.gtag("consent", "default", { ...googleConsent(consent), wait_for_update: 500 });
+    w.gtag("consent", "default", { ...googleSignalsFor(consent), wait_for_update: 500 });
   }
 }
 
@@ -657,11 +979,11 @@ function load(s: PlatformSetting) {
       case "ga4":
         startGtag(id);
         if (hasKeys(userProps)) w.gtag("set", "user_properties", userProps);
-        w.gtag("config", id, { debug_mode: true, send_page_view: false, ...(uid ? { user_id: uid } : {}) });
+        w.gtag("config", id, { ...(debugOn(s) ? { debug_mode: true } : {}), send_page_view: false, ...(uid ? { user_id: uid } : {}) });
         break;
       case "googleads":
         startGtag(id);
-        w.gtag("config", id);
+        w.gtag("config", id, debugOn(s) ? { debug_mode: true } : undefined);
         break;
       case "gtm":
         ensureGtag();
@@ -672,24 +994,40 @@ function load(s: PlatformSetting) {
         break;
       case "mixpanel":
         injectInline(MIXPANEL_SNIPPET);
-        w.mixpanel.init(id, { debug: true, track_pageview: false, persistence: "localStorage", api_payload_format: "json", batch_flush_interval_ms: 1000, record_sessions_percent: replayOn(s) ? replaySample(s) : 0 });
+        w.mixpanel.init(id, { ...(debugOn(s) ? { debug: true } : {}), track_pageview: false, autocapture: mixpanelAutocaptureValue(s), persistence: "localStorage", api_payload_format: "json", batch_flush_interval_ms: 1000, record_sessions_percent: replayOn(s) ? replaySample(s) : 0 });
         break;
-      case "amplitude":
+      case "amplitude": {
+        // One pinned deviceId for both the analytics SDK and the Session Replay plugin —
+        // mismatched IDs make Amplitude drop the replay↔event link ("device IDs do not
+        // match the Session Replay data"). The plugin is registered with add() before
+        // init (SDK 2.11.1 ignores init `plugins: []` — verified in the bundle; add()
+        // queues until config exists, then setup receives that same config).
+        const amplitudeDeviceId = replayOn(s) ? resolveAmplitudeDeviceId(id) : null;
         injectScript(AMPLITUDE_SRC, {}, () => {
           const start = () => {
-            w.amplitude.init(id, { autocapture: false, logLevel: 3, flushIntervalMillis: 1000 });
+            try {
+              if (amplitudeDeviceId && w.sessionReplay?.plugin) {
+                w.amplitude.add(w.sessionReplay.plugin({ sampleRate: replaySample(s) / 100, deviceId: amplitudeDeviceId }));
+              }
+              w.amplitude.init(id, {
+                autocapture: amplitudeAutocaptureValue(s),
+                ...(debugOn(s) ? { logLevel: 3 } : {}),
+                flushIntervalMillis: 1000,
+                ...(amplitudeDeviceId ? { deviceId: amplitudeDeviceId } : {}),
+              });
+            } catch (err) {
+              console.warn("analytics init failed for amplitude (session replay)", err);
+            }
             markReady("amplitude");
           };
-          if (!replayOn(s)) return start();
-          injectScript(AMPLITUDE_REPLAY_SRC, {}, () => {
-            if (w.sessionReplay?.plugin) w.amplitude.add(w.sessionReplay.plugin({ sampleRate: replaySample(s) / 100 }));
-            start();
-          });
+          if (!amplitudeDeviceId) return start();
+          injectScript(AMPLITUDE_REPLAY_SRC, {}, start);
         });
         break;
+      }
       case "posthog":
         injectInline(POSTHOG_SNIPPET);
-        w.posthog.init(id, { api_host: s.extra || POSTHOG_HOST, person_profiles: "identified_only", request_batching: false, disable_compression: true, disable_session_recording: !sampled(s) });
+        w.posthog.init(id, { api_host: s.extra || POSTHOG_HOST, person_profiles: "identified_only", autocapture: autocaptureEnabled(s, "autocapture"), rageclick: autocaptureEnabled(s, "rageclick"), capture_dead_clicks: autocaptureEnabled(s, "capture_dead_clicks"), request_batching: false, disable_compression: true, disable_session_recording: !sampled(s), ...(debugOn(s) ? { debug: true } : {}) });
         break;
       case "umami":
         injectScript(s.extra || UMAMI_SRC, { "data-website-id": id }, () => markReady("umami"));
@@ -703,6 +1041,7 @@ function load(s: PlatformSetting) {
       case "tiktok":
         injectInline(TIKTOK_SNIPPET);
         w.ttq.load(id);
+        if (debugOn(s)) w.ttq.debug(true);
         w.ttq.page();
         break;
       case "matomo": {
@@ -729,19 +1068,41 @@ function load(s: PlatformSetting) {
       case "adobe":
         injectInline(ALLOY_STUB);
         injectScript(ALLOY_SRC);
-        w.alloy("configure", { datastreamId: id, orgId: s.extra || "ABC123@AdobeOrg", debugEnabled: true, clickCollectionEnabled: false }).catch(() => undefined);
-        w.alloy("sendEvent", { xdm: { eventType: "web.webpagedetails.pageViews" } }).catch(() => undefined);
+        adobeConfigureError = null;
+        w.alloy("configure", { datastreamId: id, orgId: s.extra || "ABC123@AdobeOrg", debugEnabled: debugOn(s), clickCollectionEnabled: false })
+          .then(() => { adobeConfigureError = null; })
+          .catch((error: unknown) => {
+            adobeConfigureError = error instanceof Error ? error.message : String(error);
+          });
+        w.alloy("sendEvent", { xdm: { eventType: "web.webpagedetails.pageViews" } }).catch((error: unknown) => {
+          adobeConfigureError ??= error instanceof Error ? error.message : String(error);
+        });
+        break;
+      case "adobelaunch":
+        injectScript(id, {}, () => {
+          if (debugOn(s)) w._satellite?.setDebug?.(true);
+          markReady("adobelaunch");
+        });
+        break;
+      case "fathom":
+        injectScript(s.extra || FATHOM_SRC, { "data-site": id, "data-auto": "false" }, () => markReady("fathom"));
+        break;
+      case "piano":
+        injectScript(PIANO_SRC, {}, () => {
+          w.pa?.setConfigurations?.({ site: /^\d+$/.test(id) ? Number(id) : id, collectDomain: s.extra });
+          markReady("piano");
+        });
         break;
       case "braze":
         injectScript(BRAZE_SRC, {}, () => {
-          w.braze.initialize(id, { baseUrl: s.extra || BRAZE_URL, enableLogging: true });
+          w.braze.initialize(id, { baseUrl: s.extra || BRAZE_URL, enableLogging: debugOn(s) });
           w.braze.openSession();
           markReady("braze");
         });
         break;
       case "moengage":
         injectScript(MOE_SRC, {}, () => {
-          w.Moengage = w.moe({ app_id: id, cluster: s.extra || "DC_1", debug_logs: 1 });
+          w.Moengage = w.moe({ app_id: id, cluster: s.extra || "DC_1", debug_logs: debugOn(s) ? 1 : 0 });
           markReady("moengage");
         });
         break;
@@ -782,6 +1143,7 @@ function load(s: PlatformSetting) {
         injectInline(SEGMENT_SNIPPET);
         w.analytics._writeKey = id;
         w.analytics.load(id);
+        if (debugOn(s)) w.analytics.debug();
         w.analytics.page();
         break;
       case "clarity":
@@ -796,6 +1158,17 @@ function load(s: PlatformSetting) {
         w._fs_capture_on_startup = sampled(s);
         injectInline(FULLSTORY_SNIPPET);
         break;
+      case "contentsquare": {
+        w._uxa = w._uxa || [];
+        if (debugOn(s)) document.cookie = "_cs_debug=compressionDisabled; path=/";
+        if (!sampled(s)) {
+          w._uxa.push(["optout"]);
+          markReady("contentsquare");
+          break;
+        }
+        injectScript(`https://t.contentsquare.net/uxa/${encodeURIComponent(id)}.js`, {}, () => markReady("contentsquare"));
+        break;
+      }
       case "piwikpro": {
         const base = s.extra || PIWIK_URL;
         w._paq = w._paq || [];
@@ -806,7 +1179,7 @@ function load(s: PlatformSetting) {
       }
       case "heap":
         injectInline(HEAP_SNIPPET);
-        w.heap.load(id, { disableSessionReplay: !sampled(s) });
+        w.heap.load(id, { disableSessionReplay: !sampled(s), ...heapAutocaptureConfig(s) });
         break;
       case "insider": {
         w.InsiderQueue = w.InsiderQueue || [];
@@ -842,8 +1215,9 @@ function load(s: PlatformSetting) {
         break;
       case "onesignal": {
         w.OneSignalDeferred = w.OneSignalDeferred || [];
-        w.OneSignalDeferred.push(async (OneSignal: { init: (options: { appId: string }) => Promise<void> }) => {
+        w.OneSignalDeferred.push(async (OneSignal: { init: (options: { appId: string }) => Promise<void>; Debug?: { setLogLevel?: (level: unknown) => void; LogLevel?: { Debug?: unknown } } }) => {
           await OneSignal.init({ appId: id });
+          if (debugOn(s)) OneSignal.Debug?.setLogLevel?.(OneSignal.Debug.LogLevel?.Debug);
           w.__onesignal = OneSignal;
           markReady("onesignal");
         });
@@ -1098,6 +1472,19 @@ function identifyFor(s: PlatformSetting): Built | null {
         tests: [],
       };
     }
+    case "contentsquare": {
+      const props = Object.fromEntries(Object.entries(user).filter(([k]) => k !== "user_id"));
+      return {
+        code: `${uid ? `${call("window._uxa.push", ["identify", uid])}\n` : ""}${hasKeys(props) ? call("window._uxa.push", ["addUserProperties", props]) : "// no user properties beyond user_id"}`,
+        run: () => {
+          w._uxa = w._uxa || [];
+          if (uid) w._uxa.push(["identify", uid]);
+          if (hasKeys(props)) w._uxa.push(["addUserProperties", props]);
+        },
+        tests: [],
+        note: "Contentsquare uploads identity/properties with its next batched request.",
+      };
+    }
     case "matomo":
       return {
         code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}// other keys need Matomo Custom Dimensions (configured per site): ${Object.keys(user).filter((k) => k !== "user_id").join(", ") || "none"}`,
@@ -1121,6 +1508,22 @@ function identifyFor(s: PlatformSetting): Built | null {
         code: `// Adobe: identity travels in xdm.identityMap; profile attributes in data\n${call("alloy", "sendEvent", { xdm: { eventType: "aura.userProfile", ...ident }, data: { profile: user } })}`,
         run: () => w.alloy?.("sendEvent", { xdm: { eventType: "aura.userProfile", ...ident }, data: { profile: user } }).catch(() => undefined),
         tests: [word("aura.userProfile")],
+      };
+    }
+    case "adobelaunch":
+      return { code: "// Adobe Launch forwards data-layer variables to tags; it has no user-profile API.", run: () => undefined, tests: null };
+    case "fathom":
+      return { code: "// Fathom is cookieless and has no user-profile or identify API.", run: () => undefined, tests: null };
+    case "piano": {
+      const props = Object.fromEntries(Object.entries(user).filter(([k]) => k !== "user_id"));
+      return {
+        code: `${uid ? `pa.setProperty('user_id', '${uid}', { persistent: true });\n` : ""}${hasKeys(props) ? call("pa.setProperties", props, { persistent: true }) : ""}`,
+        run: () => whenReady("piano", () => {
+          if (uid) w.pa?.setProperty?.("user_id", uid, { persistent: true });
+          if (hasKeys(props)) w.pa?.setProperties?.(props, { persistent: true });
+        }),
+        tests: null,
+        note: "Piano keeps these properties on subsequent events; user_id links the visitor to your CRM ID.",
       };
     }
     case "braze": {
@@ -1169,12 +1572,100 @@ const TIKTOK_STANDARD: Record<string, string> = {
 };
 const GA_ECOM_KEYS = ["currency", "value", "transaction_id", "tax", "shipping", "coupon", "item_list_id", "item_list_name", "payment_type", "shipping_tier"];
 
+const PIANO_PRODUCT_EVENTS: Record<string, string> = {
+  view_item_list: "product.display",
+  view_item: "product.page_display",
+  add_to_cart: "product.add_to_cart",
+};
+const PIANO_CART_EVENTS: Record<string, string> = {
+  begin_checkout: "cart.creation",
+  add_shipping_info: "cart.delivery",
+  add_payment_info: "cart.payment",
+};
+
+let pianoCartId = "";
+/** Piano requires cart_id on product and cart events; the demo cart has no server-side ID. */
+function pianoCart(): string {
+  if (!pianoCartId) pianoCartId = `demo-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  return pianoCartId;
+}
+
+/** Translate the demo funnel into Piano Analytics' standard event/property model. */
+function pianoEvents(name: string, params: Params): { name: string; data: Params }[] {
+  const { items, rest } = splitItems(params);
+  const flat = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined && v !== null && typeof v !== "object"));
+  const quantity = items.reduce((count, item) => count + item.quantity, 0);
+  if (name === "page_view") {
+    return [{ name: "page.display", data: { page: String(rest.page_path ?? window.location.pathname) } }];
+  }
+  const productEvent = PIANO_PRODUCT_EVENTS[name];
+  if (productEvent) {
+    return items.length
+      ? items.map((item) => ({
+          name: productEvent,
+          data: {
+            cart_id: String(rest.transaction_id ?? pianoCart()),
+            product_id: item.item_id,
+            product: item.item_name,
+            product_pricetaxincluded: item.price,
+            product_quantity: item.quantity,
+          },
+        }))
+      : [{ name: productEvent, data: { cart_id: String(rest.transaction_id ?? pianoCart()), product_id: String(rest.item_id ?? "unknown") } }];
+  }
+  const cartEvent = PIANO_CART_EVENTS[name];
+  if (cartEvent) {
+    return [{
+      name: cartEvent,
+      data: {
+        cart_id: String(rest.transaction_id ?? pianoCart()),
+        ...(rest.currency ? { cart_currency: String(rest.currency) } : {}),
+        ...(rest.value !== undefined ? { cart_turnovertaxincluded: Number(rest.value) } : {}),
+        cart_quantity: quantity,
+        cart_nbdistinctproduct: items.length,
+      },
+    }];
+  }
+  if (name === "purchase") {
+    const transactionId = String(rest.transaction_id ?? "");
+    const order: Params = {
+      transaction_id: transactionId,
+      cart_id: transactionId,
+      ...(rest.currency ? { cart_currency: String(rest.currency) } : {}),
+      cart_turnovertaxincluded: Number(rest.value ?? 0),
+      cart_quantity: quantity,
+      cart_nbdistinctproduct: items.length,
+      ...(rest.shipping !== undefined ? { shipping_costtaxincluded: Number(rest.shipping) } : {}),
+    };
+    return [
+      { name: "transaction.confirmation", data: order },
+      ...items.map((item) => ({
+        name: "product.purchased",
+        data: {
+          cart_id: transactionId,
+          transaction_id: transactionId,
+          product_id: item.item_id,
+          product: item.item_name,
+          product_pricetaxincluded: item.price,
+          product_quantity: item.quantity,
+        },
+      })),
+    ];
+  }
+  return [{ name, data: flat }];
+}
+
+
 function splitItems(params: Params) {
   const { items, ...rest } = params as Params & { items?: Item[] };
   return { items: items ?? [], rest };
 }
 
-function build(s: PlatformSetting, name: string, params: Params): Built {
+function attachableUserData(s: PlatformSetting, userData?: UserDataObject): UserDataObject | undefined {
+  return s.user_data_enabled && userData && userDataAllowed(s.platform, consent, requireConsent) ? userData : undefined;
+}
+
+function build(s: PlatformSetting, name: string, params: Params, userData?: UserDataObject): Built {
   switch (s.platform) {
     case "googleads": {
       if (name !== "purchase") {
@@ -1185,8 +1676,11 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
         };
       }
       const { rest } = splitItems(params);
+      const adsUserData = attachableUserData(s, userData);
       const conversion = {
         send_to: `${s.analytics_id}/${s.extra}`,
+        ...(debugOn(s) ? { debug_mode: true } : {}),
+        ...(adsUserData ? { user_data: adsUserData } : {}),
         ...(rest.value !== undefined ? { value: Number(rest.value) } : {}),
         ...(rest.currency ? { currency: rest.currency } : {}),
         ...(rest.transaction_id ? { transaction_id: rest.transaction_id } : {}),
@@ -1195,10 +1689,18 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
         code: call("gtag", "event", "conversion", conversion),
         run: () => w.gtag?.("event", "conversion", conversion),
         tests: [param("label", s.extra ?? "")],
+        ecAttached: !!adsUserData,
       };
     }
-    case "ga4":
-      return { code: call("gtag", "event", name, params), run: () => w.gtag?.("event", name, params), tests: [param("en", name), param("tid", s.analytics_id)] };
+    case "ga4": {
+      // Event-level debug_mode as well as the config one: config debug_mode alone arrives
+      // as ep.debug_mode=true on /g/collect (there is no _dbg param on GA4 hits; _dbg=1
+      // only appears on Google Ads hits). Per-event makes it robust to config ordering.
+      const gaUserData = name === "purchase" ? attachableUserData(s, userData) : undefined;
+      const withUserData = gaUserData ? { ...params, user_data: gaUserData } : params;
+      const gaParams = debugOn(s) ? { ...withUserData, debug_mode: true } : withUserData;
+      return { code: call("gtag", "event", name, gaParams), run: () => w.gtag?.("event", name, gaParams), tests: [param("en", name), param("tid", s.analytics_id)], ecAttached: !!gaUserData };
+    }
     case "gtm": {
       const { items, rest } = splitItems(params);
       const custom = Object.fromEntries(Object.entries(rest).filter(([k]) => !GA_ECOM_KEYS.includes(k)));
@@ -1295,6 +1797,43 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
       const payload = { xdm, data: { ...rest, eventName: name } };
       return { code: call("alloy", "sendEvent", payload), run: () => w.alloy?.("sendEvent", payload).catch(() => undefined), tests: [word(eventType)] };
     }
+    case "adobelaunch":
+      return {
+        code: call("_satellite.track", name),
+        run: () => whenReady("adobelaunch", () => w._satellite?.track?.(name)),
+        tests: null,
+        note: "Launch is a tag manager: create a Direct Call rule for each event name to decide which tags fire.",
+      };
+    case "fathom": {
+      const { rest } = splitItems(params);
+      if (name === "page_view") {
+        const page = { url: String(rest.page_location ?? window.location.href) };
+        return {
+          code: call("fathom.trackPageview", page),
+          run: () => whenReady("fathom", () => w.fathom?.trackPageview?.(page)),
+          tests: [param("sid", s.analytics_id)],
+          note: "Fathom's automatic page views are disabled; the demo sends one pageview for each route.",
+        };
+      }
+      const value = name === "purchase" ? Number(rest.value) : NaN;
+      const options = Number.isFinite(value) ? { _value: Math.round(value * 100) } : undefined;
+      return {
+        code: options ? call("fathom.trackEvent", name, options) : call("fathom.trackEvent", name),
+        run: () => whenReady("fathom", () => w.fathom?.trackEvent?.(name, options)),
+        tests: [word(name)],
+        note: "Fathom events accept a name and an optional value in cents; item and campaign properties are not sent.",
+      };
+    }
+    case "piano": {
+      const events = pianoEvents(name, params);
+      const single = events.length === 1;
+      return {
+        code: single ? call("pa.sendEvent", events[0].name, events[0].data) : call("pa.sendEvents", events),
+        run: () => whenReady("piano", () => single ? w.pa?.sendEvent?.(events[0].name, events[0].data) : w.pa?.sendEvents?.(events)),
+        tests: [word(events[0].name)],
+        note: "Mapped to Piano's standard ecommerce events; custom events and properties must exist in your Piano data model.",
+      };
+    }
     case "braze": {
       const { items, rest } = splitItems(params);
       if (name === "purchase") {
@@ -1383,6 +1922,46 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
     }
     case "fullstory":
       return { code: call("FS", "trackEvent", { name, properties: params }), run: () => w.FS?.("trackEvent", { name, properties: params }), tests: [], note: "Fullstory bundles are compressed; any bundle upload counts as delivered." };
+    case "contentsquare": {
+      const { items, rest } = splitItems(params);
+      const push = (cmd: unknown[]) => { w._uxa = w._uxa || []; w._uxa.push(cmd); };
+      if (name === "page_view") {
+        const path = String(rest.page_path ?? window.location.pathname);
+        return {
+          code: call("window._uxa.push", ["trackPageview", path]),
+          run: () => whenReady("contentsquare", () => push(["trackPageview", path])),
+          tests: [],
+          note: "Artificial pageview — the tag's natural pageview covers the initial load.",
+        };
+      }
+      if (name === "add_to_cart") {
+        const cmds = items.map((item) => ["ec:cart:add", { sku: item.item_id, ...(((item as Item & { item_brand?: string }).item_brand) ? { merchant: (item as Item & { item_brand?: string }).item_brand } : {}) }]);
+        return {
+          code: cmds.map((c) => call("window._uxa.push", c)).join("\n"),
+          run: () => whenReady("contentsquare", () => cmds.forEach(push)),
+          tests: [],
+          note: "ec:cart:add registers the add-to-cart with Contentsquare merchandising (sku + optional merchant).",
+        };
+      }
+      if (name === "purchase") {
+        const txId = String(rest.transaction_id ?? "");
+        const create: unknown[] = ["ec:transaction:create", { id: txId, revenue: Number(rest.value ?? 0), ...(rest.currency ? { currency: String(rest.currency) } : {}) }];
+        const adds = items.map((item) => ["ec:transaction:items:add", { id: txId, name: item.item_name, sku: item.item_id, price: item.price, quantity: item.quantity }]);
+        const cmds = [create, ...adds, ["ec:transaction:send"]];
+        return {
+          code: cmds.map((c) => call("window._uxa.push", c)).join("\n"),
+          run: () => whenReady("contentsquare", () => cmds.forEach(push)),
+          tests: [],
+          note: "Transaction create → items:add per line item → send, per Contentsquare's ecommerce commands.",
+        };
+      }
+      return {
+        code: call("window._uxa.push", ["trackPageEvent", name]),
+        run: () => whenReady("contentsquare", () => push(["trackPageEvent", name])),
+        tests: [],
+        note: "Sent as a Contentsquare page event; event properties need the Product Analytics customProperties commands.",
+      };
+    }
     case "piwikpro": {
       const { items, rest } = splitItems(params);
       const products = items.map((i) => ({ sku: i.item_id, name: i.item_name, category: [(i as Item & { item_category?: string }).item_category ?? ""], price: i.price, quantity: i.quantity, brand: (i as Item & { item_brand?: string }).item_brand ?? "" }));
@@ -1598,26 +2177,32 @@ function build(s: PlatformSetting, name: string, params: Params): Built {
   }
 }
 
-function googleNote(p: Platform) {
+function googleNote(p: Platform, s: PlatformSetting): { note: string; cookieless: boolean } | undefined {
   if (p === "googleads") {
     if (!requireConsent || (consent?.advertising && consent.personalization)) return undefined;
-    return `Consent Mode v2: ad_storage ${consent?.advertising ? "granted" : "denied"}, ad_user_data ${consent?.advertising ? "granted" : "denied"}, ad_personalization ${consent?.personalization ? "granted" : "denied"}.`;
+    const ecNote = s.user_data_enabled && !consent?.advertising ? " Enhanced-conversions user data withheld until ad_user_data is granted." : "";
+    return { note: `Consent Mode v2: ad_storage ${consent?.advertising ? "granted" : "denied"}, ad_user_data ${consent?.advertising ? "granted" : "denied"}, ad_personalization ${consent?.personalization ? "granted" : "denied"}.${ecNote}`, cookieless: true };
   }
   if (!requireConsent || !GOOGLE_TAG_PLATFORMS.has(p) || consent?.analytics) return undefined;
-  return "Consent Mode v2: analytics_storage denied — Google Analytics can send cookieless pings.";
+  if (p === "ga4" && debugOn(s))
+    return { note: "GA4 debug mode on: analytics_storage granted for Google tags so events appear in DebugView — Google hides debug events while Analytics consent is denied. Turn the GA4 debug toggle off to follow the banner choice exactly.", cookieless: false };
+  const gaEcNote = p === "ga4" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics consent is granted." : "";
+  return { note: `Consent Mode v2: analytics_storage denied — Google Analytics can send cookieless pings. DebugView stays empty until Analytics consent is granted.${gaEcNote}`, cookieless: true };
 }
 
 /** Run a built call now and start watching the network for its hit. */
 function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
+  const ecForHit = (em?: string | null) =>
+    b.ecAttached ? { ec: { attached: true, errors: parseEcEm(em).errors } } : {};
   if (b.tests)
     expectHit(s.platform, b.tests, (r) =>
       onStatus(
         eventId,
         s.platform,
         r.ok
-          ? { status: "sent", hit: r.hit }
+          ? { status: "sent", hit: r.hit, ...ecForHit(r.hit?.em) }
           : r.hit
-            ? { status: "blocked", hit: r.hit, note: r.hit.url && isSimBlocked(s.platform) ? "net::ERR_BLOCKED_BY_CLIENT — blocked by the Ad Blocker Simulator." : "Request failed — blocked by the browser, an ad blocker or the network." }
+            ? { status: "blocked", hit: r.hit, ...ecForHit(r.hit?.em), note: r.hit.url && isSimBlocked(s.platform) ? "net::ERR_BLOCKED_BY_CLIENT — blocked by the Ad Blocker Simulator." : "Request failed — blocked by the browser, an ad blocker or the network." }
             : isSimBlocked(s.platform)
               ? { status: "blocked", note: "net::ERR_BLOCKED_BY_CLIENT — the Ad Blocker Simulator stopped this platform (its SDK gave up retrying)." }
               : { status: "not_seen", note: "No request left the browser in time (ad blocker, invalid ID, or the tag never loaded)." },
@@ -1628,8 +2213,8 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
   } catch (err) {
     console.warn(`analytics dispatch failed for ${s.platform}`, err);
   }
-  const gn = googleNote(s.platform);
-  return { platform: s.platform, code: b.code, status: b.tests ? "pending" : "na", note: gn ?? b.note ?? null, cookieless: !!gn };
+  const gn = googleNote(s.platform, s);
+  return { platform: s.platform, code: b.code, status: b.tests ? "pending" : "na", note: gn?.note ?? b.note ?? null, cookieless: gn?.cookieless ?? false, ec: b.ecAttached ? { attached: true, errors: [] } : null };
 }
 
 function identifyAll(eventId: string, targets: PlatformSetting[]): Dispatch[] {
@@ -1643,9 +2228,9 @@ function identifyAll(eventId: string, targets: PlatformSetting[]): Dispatch[] {
 export function initAnalytics(
   platforms: PlatformSetting[],
   user: Params,
-  opts: { requireConsent: boolean; consent: Consent | null; identifyId: string; experimentUserId: string; googleTagGatewayUrl: string | null },
+  opts: { requireConsent: boolean; consent: Consent | null; identifyId: string; experimentUserId: string; googleTagGatewayUrl: string | null; scenarioDefaultConsent?: Consent | null },
 ): { ok: boolean; identify: Dispatch[] } {
-  const key = JSON.stringify({ platforms, user, rc: opts.requireConsent, gateway: opts.googleTagGatewayUrl, experimentUserId: opts.experimentUserId });
+  const key = JSON.stringify({ platforms, user, rc: opts.requireConsent, gateway: opts.googleTagGatewayUrl, experimentUserId: opts.experimentUserId, scenarioDefault: opts.scenarioDefaultConsent ?? null });
   if (activeKey) return { ok: activeKey === key, identify: [] };
   activeKey = key;
   settings = platforms;
@@ -1653,6 +2238,7 @@ export function initAnalytics(
   statsigUserId = opts.experimentUserId;
   requireConsent = opts.requireConsent;
   consent = opts.consent;
+  scenarioDefaultConsent = opts.scenarioDefaultConsent ?? null;
   googleTagGatewayUrl = opts.googleTagGatewayUrl;
   setGoogleTagGatewayUrl(googleTagGatewayUrl);
   installNetMon();
@@ -1673,10 +2259,16 @@ export function updateConsent(
   if (revoked) return { reload: true, consentRows: [] as Dispatch[], identify: [] as Dispatch[] };
 
   const consentRows: Dispatch[] = [];
-  const g = googleConsent(c);
+  const g = googleSignalsFor(c);
+  const debugOverride = requireConsent && !c.analytics && settings.some((s) => s.platform === "ga4" && debugOn(s));
+  // Current gcs/gcd diagnostic for this consent choice: the visitor's raw signals
+  // (googleConsentSignals, deliberately NOT the GA4 debug override in `g` above —
+  // that only keeps hits visible in DebugView) encoded over the demo's denied-all
+  // consent default. No default at all when consent gating is off.
+  const codes = consentCodesForUpdate(gcdSignalValues(googleConsentSignals(c)), requireConsent ? ALL_DENIED_SIGNALS : null);
   for (const s of settings) {
     if (GOOGLE_TAG_PLATFORMS.has(s.platform)) {
-      consentRows.push({ platform: s.platform, code: call("gtag", "consent", "update", g), status: "na", note: "Google Consent Mode v2 signals updated for every Google tag." });
+      consentRows.push({ platform: s.platform, code: call("gtag", "consent", "update", g), status: "na", consentCodes: codes, note: debugOverride && s.platform === "ga4" ? "Google Consent Mode v2 signals updated. GA4 debug mode on: analytics_storage kept granted so events appear in DebugView." : "Google Consent Mode v2 signals updated for every Google tag." });
     } else if (allowed(s.platform)) {
       consentRows.push({ platform: s.platform, code: `// Required purposes granted → ${PLATFORM_META[s.platform].label} SDK loaded`, status: "na" });
     } else {
@@ -1696,7 +2288,7 @@ export function updateConsent(
   for (const h of held.splice(0)) {
     if (allowed(h.s.platform)) {
       const d = execute(h.eventId, h.s, h.b);
-      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Released after consent was granted.", released: true });
+      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Released after consent was granted.", released: true, ec: d.ec ?? null });
     } else {
       onStatus(h.eventId, h.s.platform, { status: "dropped", note: "Discarded — visitor declined this consent category." });
     }
@@ -1704,13 +2296,13 @@ export function updateConsent(
   return { reload: false, consentRows, identify };
 }
 
-export function dispatchAll(eventId: string, name: string, params: Params): Dispatch[] {
+export function dispatchAll(eventId: string, name: string, params: Params, userData?: UserDataObject): Dispatch[] {
   return settings.map((s) => {
-    const b = build(s, name, params);
+    const b = build(s, name, params, userData);
     const a = allowed(s.platform);
     if (a === null) {
       held.push({ eventId, s, b });
-      return { platform: s.platform, code: b.code, status: "held", note: "Held until the visitor answers the consent banner." };
+      return { platform: s.platform, code: b.code, status: "held", note: "Held until the visitor answers the consent banner.", ec: b.ecAttached ? { attached: true, errors: [] } : null };
     }
     if (a === false) return { platform: s.platform, code: b.code, status: "dropped", note: "Not sent — visitor declined this consent category." };
     return execute(eventId, s, b);

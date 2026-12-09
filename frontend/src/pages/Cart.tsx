@@ -56,6 +56,7 @@ export default function Cart() {
   const [shipping, setShipping] = useState<ShippingInfo>({
     full_name: "Budi Santoso",
     email: "budi@example.com",
+    phone: "+6281234567890",
     address: "Jl. Jend. Sudirman Kav. 52-53",
     city: "Jakarta Selatan",
     postal_code: "12190",
@@ -89,7 +90,7 @@ export default function Cart() {
   };
 
   const submitShipping = () => {
-    const missing = (Object.keys(shipping) as (keyof ShippingInfo)[]).filter((k) => !String(shipping[k]).trim());
+    const missing = (Object.keys(shipping) as (keyof ShippingInfo)[]).filter((k) => k !== "phone" && !String(shipping[k]).trim());
     if (missing.length) return toast.error("Please complete all shipping fields");
     if (!/^\S+@\S+\.\S+$/.test(shipping.email)) return toast.error("Please enter a valid email");
     track("add_shipping_info", { currency: CURRENCY, value: subtotal, shipping_tier: shipping.shipping_tier, items });
@@ -125,18 +126,10 @@ export default function Cart() {
   };
 
   const placeOrder = useMutation({
-    mutationFn: ({ order }: { order: OrderCreate; eventId: string }) => apiPost<Order>("/orders", order),
-    onSuccess: (order, request) => {
-      track("purchase", {
-        transaction_id: order.transaction_id,
-        currency: order.currency,
-        value: order.total,
-        tax: order.tax,
-        shipping: order.shipping_cost,
-        coupon: order.coupon ?? "",
-        discount: order.discount,
-        items,
-      }, request.eventId);
+    mutationFn: ({ order }: { order: OrderCreate }) => apiPost<Order>("/orders", order),
+    onSuccess: (order) => {
+      // No purchase track here: ThankYou fires it on mount, after its own
+      // page_view — so page_view always precedes purchase in the log.
       clearCart();
       navigate(`/thank-you/${order.id}`);
     },
@@ -203,6 +196,7 @@ export default function Cart() {
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id="name" label="Full name" value={shipping.full_name} onChange={setS("full_name")} testid="checkout-shipping-name-input" />
               <Field id="email" label="Email" type="email" value={shipping.email} onChange={setS("email")} testid="checkout-shipping-email-input" />
+              <Field id="phone" label="Phone (optional)" type="tel" placeholder="+6281234567890" value={shipping.phone ?? ""} onChange={setS("phone")} testid="checkout-shipping-phone-input" />
               <div className="sm:col-span-2">
                 <Field id="address" label="Street address" value={shipping.address} onChange={setS("address")} testid="checkout-shipping-address-input" />
               </div>
@@ -280,7 +274,6 @@ export default function Cart() {
             disabled={!shippingDone || !paymentDone || placeOrder.isPending}
             onClick={() =>
               placeOrder.mutate({
-                eventId: crypto.randomUUID(),
                 order: {
                   items: cart.map((l) => ({
                     item_id: l.product.id,

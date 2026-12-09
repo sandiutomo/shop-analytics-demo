@@ -11,6 +11,7 @@ import {
   SiPosthog,
   SiTiktok,
   SiUmami,
+  SiFathom,
   type IconType,
 } from "@icons-pack/react-simple-icons";
 import type { Platform } from "@/lib/types";
@@ -36,11 +37,15 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   plausible: "#5850EC",
   rybbit: "#10B981",
   adobe: "#FA0F00",
+  adobelaunch: "#FA0F00",
+  fathom: "#9187FF",
+  piano: "#2060DF",
   braze: "#000000",
   moengage: "#1F3BB3",
   segment: "#52BD95",
   clarity: "#0078D4",
   fullstory: "#7A3CF2",
+  contentsquare: "#6C2BD9",
   openai: "#000000",
   snowplow: "#6638B8",
   tealium: "#2C7DD9",
@@ -78,6 +83,7 @@ const BRAND_ICONS: Partial<Record<Platform, IconType>> = {
   simpleanalytics: SiSimpleanalytics,
   plausible: SiPlausibleanalytics,
   googleads: SiGoogleads,
+  fathom: SiFathom,
 };
 
 const PLATFORM_MONOGRAM: Record<Platform, string> = {
@@ -95,11 +101,15 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   plausible: "PL",
   rybbit: "RY",
   adobe: "A",
+  adobelaunch: "AL",
+  fathom: "F",
+  piano: "PA",
   braze: "BR",
   moengage: "MO",
   segment: "S",
   clarity: "C",
   fullstory: "FS",
+  contentsquare: "CS",
   openai: "AI",
   snowplow: "SP",
   tealium: "T",

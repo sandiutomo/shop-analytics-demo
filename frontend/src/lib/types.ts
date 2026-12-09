@@ -15,11 +15,15 @@ export type Platform =
   | "plausible"
   | "rybbit"
   | "adobe"
+  | "adobelaunch"
+  | "fathom"
+  | "piano"
   | "braze"
   | "moengage"
   | "segment"
   | "clarity"
   | "fullstory"
+  | "contentsquare"
   | "openai"
   | "snowplow"
   | "tealium"
@@ -51,6 +55,9 @@ export interface PlatformSetting {
   extra?: string | null;
   session_replay?: boolean | null;
   replay_sample?: number | null;
+  debug_mode?: boolean | null;
+  user_data_enabled?: boolean | null;
+  autocapture_options?: Record<string, boolean> | null;
 }
 
 // backend/models/config.py → KeyValue
@@ -107,6 +114,7 @@ export interface OrderItem {
 export interface ShippingInfo {
   full_name: string;
   email: string;
+  phone?: string;
   address: string;
   city: string;
   postal_code: string;
@@ -173,6 +181,32 @@ export interface HitInfo {
   status: number | null;
   transport: string;
   at: string;
+  /** raw `em` parameter from the hit (Google enhanced-conversions status), when present */
+  em?: string | null;
+}
+
+/** A vendor-automatic hit observed on the wire (e.g. GA4 session_start) — never dispatched/logged by the demo. */
+export interface AutoHit {
+  name: string;
+  platform: Platform;
+  at: string;
+  status: number | null;
+  ok: boolean;
+  transport: string;
+  gcs?: string | null;
+  gcd?: string | null;
+}
+
+/** Encoded Consent Mode values (`gcs`/`gcd`) a consent update puts on the next Google hit. */
+export interface ConsentCodes {
+  gcs: string;
+  gcd: string;
+}
+
+/** Enhanced-conversions outcome for a dispatch whose code carried `user_data`. errors = decoded `em` codes. */
+export interface EcInfo {
+  attached: boolean;
+  errors: { code: string; label: string }[];
 }
 
 export interface Dispatch {
@@ -181,6 +215,8 @@ export interface Dispatch {
   status: NetState;
   note?: string | null;
   hit?: HitInfo | null;
+  ec?: EcInfo | null; // enhanced-conversions user_data attached to this dispatch
+  consentCodes?: ConsentCodes | null; // gcs/gcd diagnostic (google consent_update dispatches only)
   released?: boolean; // was held, then sent after consent
   cookieless?: boolean; // Google consent-mode ping without storage
 }

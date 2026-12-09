@@ -1,14 +1,20 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { AnimatePresence, motion, useDragControls } from "motion/react";
-import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, Fingerprint, GripHorizontal, GripVertical, History, Minus, RotateCcw, ShieldBan, Terminal, Trash2 } from "lucide-react";
+import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, Fingerprint, GripHorizontal, GripVertical, History, Minus, RotateCcw, ShieldBan, Terminal, Trash2, TriangleAlert } from "lucide-react";
 import ConsentReplay from "@/components/ConsentReplay";
 import { toast } from "sonner";
 import { useShop } from "@/context/ShopContext";
 import { formatAttributionTouch, normalizeAttributionTouch, UTM_FIELDS } from "@/lib/attribution";
 import { googleConsent, GOOGLE_TAG_PLATFORMS, PLATFORM_META, PLATFORM_PURPOSES, readPlatformIdentity, replaySessions, type PlatformIdentity, type ReplaySession } from "@/lib/analytics";
 import { consentFromTcfPurposes, consentToTcfPurposes, CONSENT_PURPOSES, DEFAULT_CONSENT, TCF_PURPOSES } from "@/lib/consent";
+import { CONSENT_EXPIRY_OPTIONS, CONSENT_SCENARIOS, scenarioById } from "@/lib/consentScenarios";
+import { decodeTcString, encodeTcString } from "@/lib/tcfString";
 import PlatformIcon from "@/components/PlatformIcon";
+import { resetDemo } from "@/lib/demoReset";
+import { highlightCode } from "@/lib/codeHighlight";
+import { decodeGcd, decodeGcs } from "@/lib/consentEncoding";
+import { DOCK_PANEL_EVENT, type DockPanelName } from "@/lib/demoScripts";
 import type { AttributionTouch } from "@/lib/attribution";
 import type { Dispatch, LoggedEvent, NetState, Platform } from "@/lib/types";
 import type { TcfPurposeConsents } from "@/lib/consent";
@@ -47,8 +53,19 @@ function StatusDot({ state, size = 8 }: { state: NetState; size?: number }) {
   );
 }
 
+/** Tooltip summary for a gcd diagnostic: one effective state per encoded signal. */
+function decodeGcdTitle(gcd: string): string | undefined {
+  const decoded = decodeGcd(gcd);
+  return decoded ? decoded.types.map((t) => `${t.signal}: ${t.effective}`).join(" · ") : undefined;
+}
+
 function StatusBar({ d, index }: { d: Dispatch; index: number }) {
   const st = STATE[d.status];
+  // Enhanced conversions: badge only once the hit is observed — green when user_data
+  // was sent with no `em` error codes, red with the decoded codes when Google flagged it.
+  const ecSent = !!d.ec?.attached && d.status === "sent" && d.ec.errors.length === 0;
+  const ecErrors = d.ec?.attached ? d.ec.errors : [];
+  const decodedGcs = d.consentCodes ? decodeGcs(d.consentCodes.gcs) : null;
   return (
     <div className="mb-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px]" data-testid={`event-log-item-${index}-net-${d.platform}`}>
       <div className="flex items-center gap-2">
@@ -61,20 +78,42 @@ function StatusBar({ d, index }: { d: Dispatch; index: number }) {
           </span>
         )}
       </div>
+      {ecSent && (
+        <p className="mt-1.5" data-testid={`event-log-item-${index}-ec-badge-${d.platform}`}>
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#30D158]/40 bg-[#30D158]/15 px-2 py-0.5 font-medium text-[#30D158]">
+            <Fingerprint className="size-3" /> Enhanced conversions sent
+          </span>
+        </p>
+      )}
+      {ecErrors.length > 0 && (
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1" data-testid={`event-log-item-${index}-ec-badge-${d.platform}`}>
+          <span
+            className="inline-flex items-center gap-1 rounded-full border border-[#FF453A]/40 bg-[#FF453A]/15 px-2 py-0.5 font-medium text-[#FF6961]"
+            title={ecErrors.map((e) => `${e.code} — ${e.label}`).join("; ")}
+          >
+            <TriangleAlert className="size-3" /> Enhanced conversion data error
+          </span>
+          <span className="text-[#98989D]">{ecErrors.map((e) => `${e.code} — ${e.label}`).join(" · ")}</span>
+        </p>
+      )}
+      {d.consentCodes && (
+        <div className="mt-1.5" data-testid={`event-log-item-${index}-consent-codes-${d.platform}`}>
+          <p className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[#98989D]">Diagnostic — current:</span>
+            <span className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 font-mono text-[10.5px] text-[#D1D1D6]">gcs {d.consentCodes.gcs}</span>
+            <span className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 font-mono text-[10.5px] text-[#D1D1D6]" title={decodeGcdTitle(d.consentCodes.gcd)}>gcd {d.consentCodes.gcd}</span>
+          </p>
+          {decodedGcs && (
+            <p className="mt-1 text-[10px] text-[#98989D]">
+              {decodedGcs.adStorage.meaning} · {decodedGcs.analyticsStorage.meaning}
+            </p>
+          )}
+        </div>
+      )}
       {d.hit && <p className="mt-1 truncate font-mono text-[10.5px] text-[#98989D]" title={d.hit.url}>{d.hit.url}</p>}
       {d.note && <p className="mt-1 text-[#98989D]">{d.note}</p>}
     </div>
   );
-}
-
-function highlight(code: string) {
-  const esc = code.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  return esc
-    .replace(/(\/\/[^\n]*)/g, '<span style="color:#8B949E">$1</span>')
-    .replace(/("[^"]*")(\s*:)/g, '<span style="color:#79C0FF">$1</span>$2')
-    .replace(/(:\s*)("[^"]*")/g, '$1<span style="color:#7EE787">$2</span>')
-    .replace(/('[^']*')/g, '<span style="color:#D2A8FF">$1</span>')
-    .replace(/(:\s*)(-?\d+\.?\d*)/g, '$1<span style="color:#FFA657">$2</span>');
 }
 
 function ReplayLink({ s, testid }: { s: ReplaySession; testid: string }) {
@@ -238,9 +277,9 @@ function EventRow({ evt, index, defaultOpen, sessions }: { evt: LoggedEvent; ind
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
             </button>
             <pre
-              className="max-h-64 overflow-auto rounded-lg bg-black/40 p-3 pr-10 font-mono text-[11px] leading-relaxed text-[#F5F5F7]"
+              className="max-h-64 overflow-y-auto overflow-x-hidden whitespace-pre-wrap rounded-lg bg-black/40 p-3 pr-10 font-mono text-[11px] leading-relaxed text-[#F5F5F7] [overflow-wrap:anywhere]"
               data-testid={`event-log-item-code-${index}`}
-              dangerouslySetInnerHTML={{ __html: highlight(current.code) }}
+              dangerouslySetInnerHTML={{ __html: highlightCode(current.code) }}
             />
           </div>
         </div>
@@ -251,7 +290,7 @@ function EventRow({ evt, index, defaultOpen, sessions }: { evt: LoggedEvent; ind
 
 /** Floating, draggable widget that overlays the page — it never takes layout space. */
 export default function EventDock() {
-  const { events, clearEvents, config, dockOpen, setDockOpen, blocked, toggleBlocked, recording, consent, setConsent, attribution, recordAttribution, clearAttribution } = useShop();
+  const { events, clearEvents, config, dockOpen, setDockOpen, blocked, toggleBlocked, recording, consent, setConsent, attribution, recordAttribution, clearAttribution, autoHits, clearAutoHits, consentScenario, setConsentScenario, consentExpiryDays, setConsentExpiryDays, expireConsentNow } = useShop();
   const platforms = useMemo(() => config?.configured ? config.platforms : [], [config]);
   const [sessions, setSessions] = useState<ReplaySession[]>([]);
   const [identities, setIdentities] = useState<Partial<Record<Platform, PlatformIdentity>>>({});
@@ -290,6 +329,9 @@ export default function EventDock() {
   const [panel, setPanel] = useState(false);
   const [consentPanel, setConsentPanel] = useState(false);
   const [tcfPurposes, setTcfPurposes] = useState<TcfPurposeConsents>(() => consentToTcfPurposes(consent));
+  const [tcfStringInput, setTcfStringInput] = useState("");
+  const [tcfDecoded, setTcfDecoded] = useState<string | null>(null);
+  const encodedTcString = useMemo(() => encodeTcString(tcfPurposes), [tcfPurposes]);
   const [attributionPanel, setAttributionPanel] = useState(false);
   const [campaignDraft, setCampaignDraft] = useState<AttributionTouch>({
     utm_source: "google",
@@ -297,11 +339,32 @@ export default function EventDock() {
     utm_campaign: "pmax",
   });
   const [replay, setReplay] = useState(false);
+  const [pulsedPanel, setPulsedPanel] = useState<DockPanelName | null>(null);
+  const pulseTimer = useRef<number | undefined>(undefined);
+  const [confirmResetDemo, setConfirmResetDemo] = useState(false);
+  const resetArmedTimer = useRef<number | undefined>(undefined);
+  // Coach overlay (demo scripts) asks us to open + pulse a panel by name.
+  useEffect(() => {
+    const handler = (event: Event) => {
+      const panel = (event as CustomEvent<{ panel?: string }>).detail?.panel;
+      if (panel !== "identity" && panel !== "consent" && panel !== "adblock" && panel !== "replay") return;
+      setDockOpen(true);
+      if (panel === "identity") setIdentityPanel(true);
+      else if (panel === "consent") setConsentPanel(true);
+      else if (panel === "adblock") setPanel(true);
+      else { setReplay(true); return; }
+      setPulsedPanel(panel);
+      if (pulseTimer.current) window.clearTimeout(pulseTimer.current);
+      pulseTimer.current = window.setTimeout(() => setPulsedPanel(null), 2800);
+    };
+    window.addEventListener(DOCK_PANEL_EVENT, handler);
+    return () => window.removeEventListener(DOCK_PANEL_EVENT, handler);
+  }, [setDockOpen]);
   const [dockWidth, setDockWidth] = useState(520);
   const resizeStart = useRef<{ pointerId: number; x: number; width: number } | null>(null);
   useEffect(() => setTcfPurposes(consentToTcfPurposes(consent)), [consent]);
   const tcfMappedConsent = consentFromTcfPurposes(tcfPurposes);
-  const googleSignals = googleConsent(consent);
+  const googleSignals = googleConsent(consent ?? scenarioById(consentScenario).defaultConsent);
   const googleTags = platforms.filter(({ platform }) => GOOGLE_TAG_PLATFORMS.has(platform));
   const applyCampaign = () => {
     const touch = normalizeAttributionTouch(campaignDraft);
@@ -330,6 +393,16 @@ export default function EventDock() {
     localStorage.removeItem("aura.consent.v1");
     clearEvents();
     setTimeout(() => window.location.reload(), 50);
+  };
+  const handleResetDemo = () => {
+    if (!confirmResetDemo) {
+      setConfirmResetDemo(true);
+      if (resetArmedTimer.current) window.clearTimeout(resetArmedTimer.current);
+      resetArmedTimer.current = window.setTimeout(() => setConfirmResetDemo(false), 3000);
+      return;
+    }
+    setConfirmResetDemo(false);
+    void resetDemo().catch(() => toast.error("Reset failed — could not clear the config. Is the backend up?"));
   };
   const drag = useDragControls();
   const bounds = useRef<HTMLDivElement>(null);
@@ -470,6 +543,17 @@ export default function EventDock() {
               <button
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
+                onClick={handleResetDemo}
+                className={`rounded-md transition-colors duration-150 ${confirmResetDemo ? "bg-[#FF453A] px-2 py-1.5 text-[10px] font-bold text-white" : "p-1.5 text-[#98989D] hover:bg-white/10 hover:text-white"}`}
+                aria-label="Reset demo"
+                title={confirmResetDemo ? "Click again to reset config, consent, log and storage" : "Reset demo — config, consent, log and storage"}
+                data-testid="event-dock-reset-demo-button"
+              >
+                {confirmResetDemo ? "Sure?" : <RotateCcw className="size-4" />}
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={clearEvents}
                 className="rounded-md p-1.5 text-[#98989D] transition-colors duration-150 hover:bg-white/10 hover:text-white"
                 aria-label="Clear log"
@@ -491,10 +575,10 @@ export default function EventDock() {
             </header>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             {identityPanel && (
-              <section className="max-h-[50dvh] overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3" aria-label="Platform identities" data-testid="event-dock-identity-panel">
+              <section className={`max-h-[38dvh] shrink-0 overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3 ${pulsedPanel === "identity" ? "ring-2 ring-inset ring-[#0071E3]" : ""}`} aria-label="Platform identities" data-testid="event-dock-identity-panel">
                 <p className="text-xs font-semibold text-white">Platform identities</p>
-                <p className="mt-1 text-[10px] text-[#98989D]">
-                  Each active platform shows its visitor ID using the native SDK or cookie field when readable, plus the configured user_id. Some platforms do not expose a stable visitor ID.
+                <p className="mt-1 truncate font-mono text-[10px] text-[#98989D]" title={`user_id (from Config User ID): ${userId || "not configured"}`}>
+                  user_id · Config: <span className="text-[#D1D1D6]">{userId || "not configured"}</span>
                 </p>
                 {platforms.length ? (
                   <ul className="mt-2 space-y-1.5">
@@ -509,30 +593,17 @@ export default function EventDock() {
                         <div className="min-w-0 space-y-0.5 font-mono text-[#98989D]">
                           {identity
                             ? identity.identifiers.length
-                              ? (
-                                <>
-                                  <p className="truncate" title={identity.identifiers[0].value ?? `${identity.identifiers[0].name} is not available`}>
-                                    visitor_id ({identity.identifiers[0].name}): <span className="text-[#D1D1D6]">{identity.identifiers[0].value ?? "not available"}</span>
+                              ? identity.identifiers.map(({ name, value, source }) => (
+                                  <p key={name} className="truncate" title={`${name} · ${source}: ${value ?? "—"}`}>
+                                    {name} · {source}: <span className="text-[#D1D1D6]">{value ?? "—"}</span>
                                   </p>
-                                  {identity.identifiers.slice(1).map(({ name, value }) => (
-                                    <p key={name} className="truncate" title={value ?? `${name} is not available`}>
-                                      {name}: <span className="text-[#D1D1D6]">{value ?? "not available"}</span>
-                                    </p>
-                                  ))}
-                                </>
-                              )
+                                ))
                               : (
-                                <>
-                                  <p>visitor_id: <span className="text-[#D1D1D6]">not available</span></p>
-                                  {identity.unavailableReason && (
-                                    <p className="truncate" title={identity.unavailableReason}>{identity.unavailableReason}</p>
-                                  )}
-                                </>
-                              )
-                            : <p>Reading SDK identity...</p>}
-                          <p className="truncate" title={userId || "No user_id configured"}>
-                            user_id: <span className="text-[#D1D1D6]">{userId || "not configured"}</span>
-                          </p>
+                                  <p className="truncate" title={identity.unavailableReason}>
+                                    — <span className="text-[#D1D1D6]">{identity.unavailableReason ?? "no browser ID"}</span>
+                                  </p>
+                                )
+                            : <p>…</p>}
                         </div>
                       </li>
                     );
@@ -544,15 +615,8 @@ export default function EventDock() {
               </section>
             )}
             {panel && (
-              <div className="border-b border-[#27272A] bg-black/30 px-4 py-3" data-testid="adblock-panel">
-                <div className="flex items-center justify-between">
-                  <p className="text-xs font-semibold text-white">Ad Blocker Simulator</p>
-                  {config?.require_consent && (
-                    <button type="button" onClick={resetConsent} className="flex items-center gap-1 text-[11px] text-[#2997FF] hover:underline" data-testid="reset-consent-button">
-                      <RotateCcw className="size-3" /> Reset consent
-                    </button>
-                  )}
-                </div>
+              <div className={`shrink-0 border-b border-[#27272A] bg-black/30 px-4 py-3 transition-shadow ${pulsedPanel === "adblock" ? "ring-2 ring-inset ring-[#0071E3]" : ""}`} data-testid="adblock-panel">
+                <p className="text-xs font-semibold text-white">Ad Blocker Simulator</p>
                 <p className="mt-0.5 text-[11px] text-[#98989D]">Blocks the platform's network requests like uBlock would — its lights turn red.</p>
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {platforms.map((p) => {
@@ -576,14 +640,65 @@ export default function EventDock() {
               </div>
             )}
             {consentPanel && (
-              <div className="max-h-[55vh] overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3" data-testid="consent-playground">
-                <p className="text-xs font-semibold text-white">Purpose-based consent</p>
+              <div className={`max-h-[55vh] shrink-0 overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3 ${pulsedPanel === "consent" ? "ring-2 ring-inset ring-[#0071E3]" : ""}`} data-testid="consent-playground">
+                <div className="flex items-center justify-between">
+                  <p className="text-xs font-semibold text-white">Purpose-based consent</p>
+                  {config?.require_consent && (
+                    <button type="button" onClick={resetConsent} className="flex items-center gap-1 text-[11px] text-[#2997FF] hover:underline" data-testid="reset-consent-button">
+                      <RotateCcw className="size-3" /> Reset consent
+                    </button>
+                  )}
+                </div>
                 <p className="mt-1 text-[11px] text-[#98989D]">
                   Necessary storage is always granted. {config?.require_consent
                     ? "Other SDKs require every purpose listed for that vendor; Google tags use Consent Mode v2."
                     : "Purpose gating is disabled in this configuration."}
                   Browser-observed requests do not confirm vendor-side processing.
                 </p>
+                <section className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="consent-scenarios-panel">
+                  <h3 className="text-[11px] font-semibold text-[#D1D1D6]">Consent scenario · geo defaults</h3>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    {CONSENT_SCENARIOS.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        aria-pressed={consentScenario === s.id}
+                        onClick={() => setConsentScenario(s.id)}
+                        className={`rounded-md px-2 py-1.5 text-[10px] font-medium transition-colors duration-150 ${consentScenario === s.id ? "bg-[#0071E3] text-white" : "bg-white/[0.06] text-[#D1D1D6] hover:bg-white/10"}`}
+                        data-testid={`consent-scenario-${s.id}`}
+                      >
+                        {s.label}
+                        <span className="mt-0.5 block text-[8.5px] font-normal opacity-80">{s.mode}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[10px] text-[#98989D]" data-testid="consent-scenario-blurb">
+                    {CONSENT_SCENARIOS.find((s) => s.id === consentScenario)?.blurb} Switching reloads the page so pre-answer defaults re-init; a saved choice still wins.
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <label className="text-[10px] text-[#98989D]">
+                      Choice expiry{" "}
+                      <select
+                        value={consentExpiryDays}
+                        onChange={(e) => setConsentExpiryDays(Number(e.target.value))}
+                        className="ml-1 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-1 text-[10px] text-white outline-none"
+                        data-testid="consent-expiry-select"
+                        aria-label="Consent choice expiry"
+                      >
+                        {CONSENT_EXPIRY_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!consent}
+                      onClick={expireConsentNow}
+                      className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[10px] font-medium text-[#D1D1D6] transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                      data-testid="consent-expire-now-button"
+                    >
+                      Simulate expiry now
+                    </button>
+                  </div>
+                </section>
                 <div className="mt-2 flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2" data-testid="consent-purpose-necessary">
                   <div>
                     <p className="text-xs font-medium text-[#F5F5F7]">Necessary</p>
@@ -614,33 +729,6 @@ export default function EventDock() {
                     </div>
                   );
                 })}
-                <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="consent-vendor-matrix">
-                  <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">Vendor purpose requirements</summary>
-                  <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto">
-                    {platforms.map(({ platform }) => {
-                      const required = PLATFORM_PURPOSES[platform];
-                      const missing = required.filter((purpose) => !consent?.[purpose]);
-                      const google = GOOGLE_TAG_PLATFORMS.has(platform);
-                      const status = !config?.require_consent
-                        ? "Allowed · gate off"
-                        : google
-                          ? "Google Consent Mode"
-                          : !consent
-                            ? "Held · pending choice"
-                            : missing.length
-                              ? `Blocked · ${missing.map((purpose) => CONSENT_PURPOSES.find((item) => item.key === purpose)?.label).join(", ")}`
-                              : "Allowed";
-                      return (
-                        <li key={platform} className="flex items-start gap-2 text-[10px]" data-testid={`consent-vendor-row-${platform}`}>
-                          <PlatformIcon platform={platform} size={11} light />
-                          <span className="w-24 shrink-0 text-[#D1D1D6]">{PLATFORM_META[platform].short}</span>
-                          <span className="flex-1 text-[#98989D]">{required.map((purpose) => CONSENT_PURPOSES.find((item) => item.key === purpose)?.label).join(" + ")}</span>
-                          <span className={status.startsWith("Blocked") ? "text-[#FF8A80]" : status.startsWith("Held") ? "text-[#FFD60A]" : "text-[#7EE787]"}>{status}</span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </details>
                 <section className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="google-consent-mode-panel">
                   <div className="flex items-center justify-between gap-2">
                     <h3 className="text-[11px] font-semibold text-[#D1D1D6]">Google Consent Mode v2</h3>
@@ -691,7 +779,7 @@ export default function EventDock() {
                   <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">CMP interoperability · TCF v2.2</summary>
                   <p className="mt-1 text-[10px] text-[#98989D]">
                     {typeof window.__tcfapi === "function" ? "A __tcfapi CMP is detected; completed choices are imported automatically." : "No __tcfapi CMP detected; use this mock signal to try the adapter."}
-                    {" "}This maps purpose-consent fields; it does not encode/decode a TC String or certify compliance.
+                    {" "}Encodes/decodes a TCF v2 core segment for teaching; not a certified CMP.
                   </p>
                   <div className="mt-2 grid gap-1">
                     {TCF_PURPOSES.map(({ id, label }) => {
@@ -712,9 +800,39 @@ export default function EventDock() {
                       );
                     })}
                   </div>
-                  <pre className="mt-2 max-h-24 overflow-auto rounded-md bg-black/30 p-2 font-mono text-[9px] text-[#A5D6FF]" data-testid="cmp-tcf-signal-preview">
+                  <pre className="mt-2 max-h-24 overflow-y-auto overflow-x-hidden whitespace-pre-wrap rounded-md bg-black/30 p-2 font-mono text-[9px] text-[#A5D6FF] [overflow-wrap:anywhere]" data-testid="cmp-tcf-signal-preview">
                     {JSON.stringify({ gdprApplies: true, eventStatus: "useractioncomplete", purpose: { consents: tcfPurposes } }, null, 2)}
                   </pre>
+                  <p className="mt-2 text-[10px] text-[#98989D]">TC string · core segment encoded live from the toggles above</p>
+                  <pre className="mt-1 max-h-16 overflow-y-auto overflow-x-hidden whitespace-pre-wrap rounded-md bg-black/30 p-2 font-mono text-[9px] text-[#A5D6FF] [overflow-wrap:anywhere]" data-testid="cmp-tc-string-preview">{encodedTcString}</pre>
+                  <div className="mt-2 flex items-center gap-2">
+                    <input
+                      value={tcfStringInput}
+                      onChange={(e) => setTcfStringInput(e.target.value)}
+                      placeholder="Paste a TC string to decode…"
+                      aria-label="TC string to decode"
+                      className="h-8 min-w-0 flex-1 rounded-md border border-white/10 bg-white/[0.04] px-2 font-mono text-[10px] text-white outline-none focus:border-[#2997FF]"
+                      data-testid="cmp-tcf-string-input"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => {
+                        try {
+                          const d = decodeTcString(tcfStringInput);
+                          const on = Object.entries(d.purposeConsents).filter(([, v]) => v).map(([k]) => `P${k}`).join(", ") || "none";
+                          setTcfDecoded(`TC v${d.version} · CMP ${d.cmpId}.${d.cmpVersion} · ${d.language} · purpose consent: ${on}`);
+                          setTcfPurposes(d.purposeConsents);
+                        } catch (e) {
+                          setTcfDecoded(`Decode failed: ${e instanceof Error ? e.message : String(e)}`);
+                        }
+                      }}
+                      className="shrink-0 rounded-full bg-white/[0.06] px-3 py-1.5 text-[10px] font-medium text-white transition-colors duration-150 hover:bg-white/10"
+                      data-testid="cmp-tcf-decode-button"
+                    >
+                      Decode
+                    </button>
+                  </div>
+                  {tcfDecoded && <p className="mt-1.5 text-[10px] text-[#D1D1D6]" data-testid="cmp-tcf-decode-result">{tcfDecoded}</p>}
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <span className="text-[10px] text-[#98989D]">Maps to A:{tcfMappedConsent.analytics ? "✓" : "✕"} Ad:{tcfMappedConsent.advertising ? "✓" : "✕"} P:{tcfMappedConsent.personalization ? "✓" : "✕"}</span>
                     <button type="button" disabled={!config?.configured || !config.require_consent} onClick={() => setConsent(tcfMappedConsent, "tcf-v2.2-demo")} className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1.5 text-[10px] font-medium text-white hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-40" data-testid="cmp-tcf-apply-button">
@@ -726,7 +844,7 @@ export default function EventDock() {
               </div>
             )}
             {attributionPanel && (
-              <div className="max-h-[55dvh] overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3" data-testid="attribution-playground">
+              <div className="max-h-[55dvh] shrink-0 overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3" data-testid="attribution-playground">
                 <div className="flex items-center justify-between">
                   <p className="text-xs font-semibold text-white">Attribution playground</p>
                   <div className="flex items-center gap-3">
@@ -774,7 +892,7 @@ export default function EventDock() {
               </div>
             )}
             {sessions.length > 0 && (
-              <div className="border-b border-[#27272A] bg-[#FF453A]/[0.06] px-4 py-2.5" data-testid="replay-sessions-panel">
+              <div className="shrink-0 border-b border-[#27272A] bg-[#FF453A]/[0.06] px-4 py-2.5" data-testid="replay-sessions-panel">
                 <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#FF8A80]">
                   <span className="size-1.5 animate-pulse rounded-full bg-[#FF453A]" /> Session replays
                 </p>
@@ -789,6 +907,28 @@ export default function EventDock() {
                 </ul>
               </div>
             )}
+            {autoHits.length > 0 && (
+              <div className="shrink-0 border-b border-[#27272A] bg-white/[0.02] px-4 py-2.5" data-testid="auto-events-panel">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-[#98989D]">
+                    Automatic events <span className="font-normal normal-case">— sent by gtag.js itself, not dispatched by this demo</span>
+                  </p>
+                  <button type="button" onClick={clearAutoHits} className="shrink-0 text-[10px] text-[#98989D] hover:text-white hover:underline" data-testid="auto-events-clear-button">Clear</button>
+                </div>
+                <ul className="mt-1.5 max-h-24 space-y-1 overflow-y-auto">
+                  {autoHits.map((h, i) => (
+                    <li key={`${h.at}-${h.name}-${i}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#98989D]" data-testid={`auto-event-item-${i}-${h.name}`}>
+                      <span className="size-1.5 shrink-0 rounded-full" style={{ background: h.ok ? "#30D158" : "#FF453A" }} />
+                      <span className="font-mono text-[#D1D1D6]">{h.name}</span>
+                      <span>{PLATFORM_META[h.platform].short} · automatic</span>
+                      {h.gcs && <span className="rounded border border-white/10 bg-black/30 px-1 py-px font-mono text-[9px] text-[#D1D1D6]">gcs {h.gcs}</span>}
+                      {h.gcd && <span className="rounded border border-white/10 bg-black/30 px-1 py-px font-mono text-[9px] text-[#D1D1D6]" title={decodeGcdTitle(h.gcd)}>gcd {h.gcd}</span>}
+                      <span className="ml-auto font-mono text-[9px]">{new Date(h.at).toLocaleTimeString([], { hour12: false })}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             {events.length === 0 ? (
               <div className="px-6 py-10 text-center text-sm text-[#98989D]" data-testid="event-dock-empty">
                 {platforms.length
@@ -796,7 +936,7 @@ export default function EventDock() {
                   : "No platforms active. Pick at least one on the Config page."}
               </div>
             ) : (
-              <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+              <ul className="max-h-[32rem] min-h-[5rem] flex-1 overflow-y-auto overscroll-contain">
                 {events.map((evt, i) => (
                   <EventRow key={evt.id} evt={evt} index={i} defaultOpen={false} sessions={sessions} />
                 ))}

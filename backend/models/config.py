@@ -1,14 +1,15 @@
 import re
 from datetime import datetime, timezone
-from typing import List, Literal, Optional
+from typing import Dict, List, Literal, Optional
 from urllib.parse import urlsplit
 
 from pydantic import BaseModel, Field, model_validator
 
 Platform = Literal[
     "ga4", "gtm", "mixpanel", "amplitude", "posthog", "umami", "fbpixel", "linkedin", "tiktok",
-    "matomo", "simpleanalytics", "plausible", "rybbit", "adobe", "braze", "moengage",
-    "segment", "clarity", "fullstory",
+    "matomo", "simpleanalytics", "plausible", "rybbit", "adobe", "adobelaunch", "fathom", "piano",
+    "braze", "moengage",
+    "segment", "clarity", "fullstory", "contentsquare",
     "openai", "snowplow", "tealium", "treasuredata", "triplewhale", "elevar", "piwikpro", "heap",
     "insider", "klaviyo", "clevertap", "goatcounter", "openpanel", "onesignal", "d365",
     "salesforcedatacloud", "salesforcemc", "abtasty", "statsig", "bingads", "snappixel",
@@ -22,6 +23,9 @@ class PlatformSetting(BaseModel):
     extra: Optional[str] = Field(default=None, max_length=300)  # Conversion label / API host / script URL
     session_replay: Optional[bool] = None  # only for platforms with session replay; None = platform default
     replay_sample: Optional[int] = Field(default=None, ge=0, le=100)  # % of sessions recorded; None = 100
+    debug_mode: Optional[bool] = None  # only for platforms with a documented client-side debug flag; None = platform default
+    user_data_enabled: Optional[bool] = None  # Google UPD/enhanced conversions (GA4 + Google Ads gtag only); None = off
+    autocapture_options: Optional[Dict[str, bool]] = None  # per-autocapture-type toggles (mixpanel/amplitude/posthog/heap); None = platform defaults
 
 
 class KeyValue(BaseModel):
@@ -70,6 +74,46 @@ class AnalyticsConfigIn(BaseModel):
                     raise ValueError("Dynamics 365 tracking script URL must be an absolute HTTPS URL") from exc
                 if url.scheme != "https" or not url.hostname or url.username or url.password:
                     raise ValueError("Dynamics 365 tracking script URL must be an absolute HTTPS URL")
+        return self
+
+    @model_validator(mode="after")
+    def validate_adobelaunch_url(self):
+        for platform in self.platforms:
+            if platform.platform == "adobelaunch":
+                try:
+                    url = urlsplit(platform.analytics_id)
+                except ValueError as exc:
+                    raise ValueError("Adobe Launch embed script URL must be an absolute HTTPS URL") from exc
+                if url.scheme != "https" or not url.hostname or url.username or url.password:
+                    raise ValueError("Adobe Launch embed script URL must be an absolute HTTPS URL")
+        return self
+
+    @model_validator(mode="after")
+    def validate_fathom_script_url(self):
+        for platform in self.platforms:
+            if platform.platform == "fathom" and platform.extra:
+                try:
+                    url = urlsplit(platform.extra)
+                except ValueError as exc:
+                    raise ValueError("Fathom script URL must be an absolute HTTPS URL") from exc
+                if url.scheme != "https" or not url.hostname or url.username or url.password:
+                    raise ValueError("Fathom script URL must be an absolute HTTPS URL")
+        return self
+
+    @model_validator(mode="after")
+    def validate_piano_site(self):
+        for platform in self.platforms:
+            if platform.platform == "piano":
+                if not re.fullmatch(r"[0-9]+", platform.analytics_id):
+                    raise ValueError("Piano Analytics site ID must be numeric")
+                if not platform.extra:
+                    raise ValueError("Piano Analytics collection domain is required")
+                try:
+                    url = urlsplit(platform.extra)
+                except ValueError as exc:
+                    raise ValueError("Piano Analytics collection domain must be an absolute HTTPS URL") from exc
+                if url.scheme != "https" or not url.hostname or url.username or url.password:
+                    raise ValueError("Piano Analytics collection domain must be an absolute HTTPS URL")
         return self
 
     @model_validator(mode="after")

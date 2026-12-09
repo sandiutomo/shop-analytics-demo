@@ -5,6 +5,7 @@ import { Cookie } from "lucide-react";
 import { useShop } from "@/context/ShopContext";
 import { GOOGLE_TAG_PLATFORMS, PLATFORM_META, PLATFORM_PURPOSES } from "@/lib/analytics";
 import { CONSENT_PURPOSES, DEFAULT_CONSENT } from "@/lib/consent";
+import { scenarioById } from "@/lib/consentScenarios";
 import PlatformIcon from "@/components/PlatformIcon";
 import type { Consent, ConsentPurpose, Platform } from "@/lib/types";
 
@@ -25,11 +26,12 @@ function Toggle({ on, onChange, testid }: { on: boolean; onChange: (v: boolean) 
 
 export default function ConsentBanner() {
   const { pathname } = useLocation();
-  const { config, consent, setConsent, consentOpen, setConsentOpen } = useShop();
+  const { config, consent, setConsent, consentOpen, setConsentOpen, consentScenario } = useShop();
+  const scenario = scenarioById(consentScenario);
   const [custom, setCustom] = useState(false);
-  const [choice, setChoice] = useState<Consent>(() => consent ?? DEFAULT_CONSENT);
+  const [choice, setChoice] = useState<Consent>(() => consent ?? scenario.defaultConsent);
 
-  const needsAnswer = !!config?.configured && config.require_consent && !consent && pathname !== "/";
+  const needsAnswer = !!config?.configured && config.require_consent && scenario.bannerVariant !== "none" && !consent && pathname !== "/";
   const visible = needsAnswer || (consentOpen && !!config?.require_consent);
   const showCustom = custom || consentOpen;
   const enabled = config?.platforms.map((p) => p.platform) ?? [];
@@ -55,10 +57,13 @@ export default function ConsentBanner() {
                 <Cookie className="size-5 text-[#1D1D1F]" />
               </span>
               <div>
-                <h2 className="text-lg font-semibold leading-tight">Your privacy choices</h2>
-                <p className="mt-1 text-sm text-[#6E6E73]">
-                  Choose which purposes may run. Necessary storage is always on; other integrations follow these choices.
-                  Google tags receive Consent Mode v2 signals while other SDKs wait for permission.
+                <h2 className="text-lg font-semibold leading-tight">
+                  {scenario.bannerVariant === "ccpa" ? "Your privacy choices (California)" : "Your privacy choices"}
+                </h2>
+                <p className="mt-1 text-sm text-[#6E6E73]" data-testid="consent-banner-body">
+                  {scenario.bannerVariant === "ccpa"
+                    ? "Analytics runs by default. We may sell or share your information for advertising — that stays off unless you allow it. “Do not sell or share” records your opt-out; you can change your mind anytime."
+                    : "Choose which purposes may run. Necessary storage is always on; other integrations follow these choices. Google tags receive Consent Mode v2 signals while other SDKs wait for permission."}
                 </p>
               </div>
             </div>
@@ -94,11 +99,11 @@ export default function ConsentBanner() {
             <div className="mt-4 flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => setConsent({ ...DEFAULT_CONSENT }, "banner")}
+                onClick={() => setConsent(scenario.bannerVariant === "ccpa" ? { necessary: true, analytics: true, advertising: false, personalization: false } : { ...DEFAULT_CONSENT }, "banner")}
                 className="rounded-full border border-[#D2D2D7] bg-white px-4 py-2 text-sm font-medium transition-colors duration-150 hover:border-[#1D1D1F]"
-                data-testid="consent-reject-button"
+                data-testid={scenario.bannerVariant === "ccpa" ? "consent-do-not-sell-button" : "consent-reject-button"}
               >
-                Reject all
+                {scenario.bannerVariant === "ccpa" ? "Do not sell or share" : "Reject all"}
               </button>
               {showCustom ? (
                 <button
@@ -121,11 +126,11 @@ export default function ConsentBanner() {
               )}
               <button
                 type="button"
-                onClick={() => setConsent({ ...DEFAULT_CONSENT, analytics: true, advertising: true, personalization: true }, "banner")}
+                onClick={() => setConsent(scenario.bannerVariant === "ccpa" ? { necessary: true, analytics: true, advertising: true, personalization: false } : { ...DEFAULT_CONSENT, analytics: true, advertising: true, personalization: true }, "banner")}
                 className="ml-auto rounded-full bg-[#0071E3] px-5 py-2 text-sm font-medium text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-95"
-                data-testid="consent-accept-button"
+                data-testid={scenario.bannerVariant === "ccpa" ? "consent-allow-sale-button" : "consent-accept-button"}
               >
-                Accept all
+                {scenario.bannerVariant === "ccpa" ? "Allow sale/share" : "Accept all"}
               </button>
             </div>
             {consentOpen && consent && (
