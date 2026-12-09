@@ -1,4 +1,3 @@
-
 name: OpenCode Workflow
 
 on:
@@ -13,25 +12,25 @@ jobs:
 
     # Required for GitHub OIDC authentication
     permissions:
-  id-token: write
-  contents: read
+      id-token: write
+      contents: read
 
-steps:
-  - name: Sign in to OpenCode
-    env:
-      AUDIENCE: https://opencode.ai/console
-    run: |
-      oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
-        "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
-      token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
-        -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
-        -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
-        -d client_id=sk_ce705c49-3bc5-4f78-8734-3d19d855b484 \
-        -d subject_token="$oidc" | jq -r .access_token)
-      echo "::add-mask::$token"
-      echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
+    steps:
+      - name: Sign in to OpenCode
+        env:
+          AUDIENCE: https://opencode.ai/console
+          OPENCODE_CLIENT_ID: ${{ secrets.OPENCODE_CLIENT_ID }}
+        run: |
+          oidc=$(curl -sSf --oauth2-bearer "$ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=$AUDIENCE" | jq -r .value)
+          token=$(curl -sSf https://opencode.ai/console/auth/oauth/token \
+            -d grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+            -d subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+            -d client_id="$OPENCODE_CLIENT_ID" \
+            -d subject_token="$oidc" | jq -r .access_token)
+          echo "::add-mask::$token"
+          echo "OPENCODE_API_KEY=$token" >> "$GITHUB_ENV"
 
-      # Your subsequent workflow steps go here
       - name: Verify authentication
         run: |
           if [ -n "$OPENCODE_API_KEY" ]; then
