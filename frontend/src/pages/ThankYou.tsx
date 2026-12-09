@@ -1,21 +1,10 @@
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { Check, Circle, Download, RotateCcw } from "lucide-react";
+import { Check, RotateCcw } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { useShop } from "@/context/ShopContext";
 import { idr } from "@/hooks/useTrackOnce";
 import type { Order } from "@/lib/types";
-
-const FUNNEL = [
-  "view_item_list",
-  "select_item",
-  "view_item",
-  "add_to_cart",
-  "begin_checkout",
-  "add_shipping_info",
-  "add_payment_info",
-  "purchase",
-];
 
 export default function ThankYou() {
   const { orderId = "" } = useParams();
@@ -25,7 +14,6 @@ export default function ThankYou() {
     queryKey: ["order", orderId],
     queryFn: () => apiGet<Order>(`/orders/${orderId}`),
   });
-  const fired = new Set(events.map((e) => e.name));
   const repeatTransactionId = order ? `${order.transaction_id}-R1` : null;
   const reactivationTransactionId = order ? `${order.transaction_id}-REACTIVATION` : null;
   const refundSimulated = order && events.some((event) => event.name === "refund" && event.payload.transaction_id === order.transaction_id);
@@ -83,15 +71,6 @@ export default function ThankYou() {
     });
   };
 
-  const exportLog = () => {
-    const blob = new Blob([JSON.stringify([...events].reverse(), null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `analytics-session-${order?.transaction_id ?? "log"}.json`;
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
-
   const restart = () => {
     clearEvents();
     navigate("/");
@@ -115,7 +94,7 @@ export default function ThankYou() {
       )}
       {isError && <p className="mt-4 text-[#6E6E73]" data-testid="thank-you-order-error">We couldn’t load the order details.</p>}
 
-      <div className="mt-12 grid gap-6 md:grid-cols-[1.2fr_1fr]">
+      <div className="mt-12 grid gap-6">
         <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="thank-you-receipt">
           <h2 className="text-xl font-semibold">Receipt</h2>
           {order ? (
@@ -158,24 +137,6 @@ export default function ThankYou() {
           )}
         </section>
 
-        <section className="rounded-2xl bg-[#121214] p-6 text-[#F5F5F7]" data-testid="thank-you-funnel">
-          <h2 className="text-xl font-semibold">Funnel coverage</h2>
-          <p className="mt-1 text-sm text-[#98989D]">Events captured this session</p>
-          <ol className="mt-5 space-y-2.5">
-            {FUNNEL.map((name, i) => {
-              const ok = fired.has(name);
-              return (
-                <li key={name} style={{ animationDelay: `${i * 70}ms` }} className="flex animate-fade-up items-center gap-3 font-mono text-sm" data-testid={`thank-you-funnel-${name}`}>
-                  {ok ? <Check className="size-4 text-[#7EE787]" /> : <Circle className="size-4 text-[#98989D]" />}
-                  <span className={ok ? "text-[#F5F5F7]" : "text-[#98989D]"}>{name}</span>
-                </li>
-              );
-            })}
-          </ol>
-          <button type="button" onClick={exportLog} className="mt-6 inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm transition-colors duration-150 hover:bg-white/20" data-testid="thank-you-export-button">
-            <Download className="size-4" /> Export event log (JSON)
-          </button>
-        </section>
       </div>
 
       <div className="mt-10 flex flex-wrap gap-4">

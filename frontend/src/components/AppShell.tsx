@@ -26,6 +26,10 @@ export default function AppShell() {
 
   useEffect(() => {
     if (!config?.configured) return;
+    if (pathname === "/") {
+      lastPageView.current = null;
+      return;
+    }
     const pagePath = `${pathname}${search}${hash}`;
     if (lastPageView.current === pagePath) return;
     lastPageView.current = pagePath;

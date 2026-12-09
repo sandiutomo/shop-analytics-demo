@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router-dom";
 import { apiGet } from "@/lib/api";
 import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, setStatusListener, updateConsent } from "@/lib/analytics";
 import { setBlockedPlatforms } from "@/lib/netmon";
@@ -105,6 +106,7 @@ interface ShopCtx {
 const Ctx = createContext<ShopCtx | null>(null);
 
 export function ShopProvider({ children }: { children: ReactNode }) {
+  const { pathname } = useLocation();
   const { data: config, isLoading: configLoading } = useQuery({
     queryKey: CONFIG_KEY,
     queryFn: () => apiGet<AnalyticsConfig>("/config"),
@@ -115,7 +117,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [experimentLoading, setExperimentLoading] = useState(false);
   const [events, setEvents] = useState<LoggedEvent[]>(() => settleStale(load(sessionStorage, EVENTS_KEY, [])));
   const [cart, setCart] = useState<CartLine[]>(() => load(sessionStorage, CART_KEY, []));
-  const [dockOpen, setDockOpen] = useState(true);
+  const [dockOpen, setDockOpen] = useState(() => pathname !== "/");
   const [consent, setConsentState] = useState<Consent | null>(() => normalizeConsent(load<unknown>(localStorage, CONSENT_KEY, null)));
   const [attribution, setAttribution] = useState<AttributionState>(loadAttribution);
   const [consentOpen, setConsentOpen] = useState(false);
@@ -182,9 +184,13 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   useEffect(() => sessionStorage.setItem(EVENTS_KEY, JSON.stringify(events)), [events]);
   useEffect(() => sessionStorage.setItem(CART_KEY, JSON.stringify(cart)), [cart]);
   useEffect(() => sessionStorage.setItem(ATTRIBUTION_KEY, JSON.stringify(attribution)), [attribution]);
+  useEffect(() => {
+    if (pathname === "/") setDockOpen(false);
+  }, [pathname]);
 
   const consentRef = useRef(consent);
   consentRef.current = consent;
+  const pendingConsentSync = useRef(false);
 
   const recordAttribution = useCallback((touch: AttributionTouch) => {
     setAttribution((current) => recordAttributionTouch(current, touch));
@@ -224,7 +230,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   // Boot every allowed vendor once (idempotent). Called from the effect below AND from track(),
   // because child pages' effects run before this provider's effect on the same commit.
   const boot = useCallback(() => {
-    if (!config?.configured) return false;
+    if (!config?.configured || pathname === "/") return false;
     const user = kvToObject(config.user_properties);
     const identifyId = crypto.randomUUID();
     const res = initAnalytics(config.platforms, user, {
@@ -238,18 +244,31 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       window.location.reload(); // a changed setup needs a fresh page
       return false;
     }
+    const pendingConsent = pendingConsentSync.current ? consentRef.current : null;
+    const consentRes = pendingConsent
+      ? updateConsent(pendingConsent, {
+        consentId: crypto.randomUUID(),
+        identifyId: crypto.randomUUID(),
+      })
+      : { reload: false, identify: [] as Dispatch[] };
+    if (consentRes.reload) {
+      window.location.reload();
+      return false;
+    }
+    pendingConsentSync.current = false;
     setRecording((prev) => {
       const next = recordingPlatforms();
       return prev.join() === next.join() ? prev : next;
     });
     // log the profile calls once per browser session for this setup
-    const mark = JSON.stringify([config.updated_at, res.identify.map((d) => d.platform)]);
-    if (res.identify.length && sessionStorage.getItem(IDENTIFY_MARK) !== mark) {
+    const identify = [...res.identify, ...consentRes.identify];
+    const mark = JSON.stringify([config.updated_at, identify.map((d) => d.platform)]);
+    if (identify.length && sessionStorage.getItem(IDENTIFY_MARK) !== mark) {
       sessionStorage.setItem(IDENTIFY_MARK, mark);
-      addEvent(identifyId, "user_properties", user, res.identify);
+      addEvent(crypto.randomUUID(), "user_properties", user, identify);
     }
     return true;
-  }, [config, addEvent, visitorId]);
+  }, [config, addEvent, visitorId, pathname]);
 
   useEffect(() => {
     boot();
@@ -263,13 +282,15 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       if (!config?.configured) return;
       const consentId = crypto.randomUUID();
       const identifyId = crypto.randomUUID();
-      const res = updateConsent(c, { consentId, identifyId });
+      const onConfigPage = pathname === "/";
+      const res = updateConsent(c, { consentId, identifyId }, { loadAllowedPlatforms: !onConfigPage });
+      pendingConsentSync.current = onConfigPage;
       if (res.reload) return window.location.reload();
       setRecording(recordingPlatforms());
       addEvent(consentId, "consent_update", { ...c, source }, res.consentRows, c);
       addEvent(identifyId, "user_properties", kvToObject(config.user_properties), res.identify, c);
     },
-    [config, addEvent],
+    [config, addEvent, pathname],
   );
 
   useEffect(() => {
@@ -290,7 +311,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   const track = useCallback(
     (name: string, params: Record<string, unknown>, eventId?: string) => {
-      if (!config?.configured || !boot()) return;
+      if (!config?.configured || (name === "page_view" && pathname === "/") || !boot()) return;
       const id = eventId ?? crypto.randomUUID();
       const payload = {
         ...params,
@@ -303,7 +324,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       const dispatches = dispatchAll(id, name, payload);
       addEvent(id, name, payload, dispatches);
     },
-    [config, addEvent, boot, attribution, experimentVariant],
+    [config, addEvent, boot, attribution, experimentVariant, pathname],
   );
 
   const value = useMemo<ShopCtx>(

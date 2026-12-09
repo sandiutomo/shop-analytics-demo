@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { AnimatePresence, motion, useDragControls } from "motion/react";
-import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, GripHorizontal, GripVertical, History, Minus, RotateCcw, ShieldBan, Terminal, Trash2 } from "lucide-react";
+import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, Fingerprint, GripHorizontal, GripVertical, History, Minus, RotateCcw, ShieldBan, Terminal, Trash2 } from "lucide-react";
 import ConsentReplay from "@/components/ConsentReplay";
 import { toast } from "sonner";
 import { useShop } from "@/context/ShopContext";
 import { formatAttributionTouch, normalizeAttributionTouch, UTM_FIELDS } from "@/lib/attribution";
-import { googleConsent, GOOGLE_TAG_PLATFORMS, PLATFORM_META, PLATFORM_PURPOSES, replaySessions, type ReplaySession } from "@/lib/analytics";
+import { googleConsent, GOOGLE_TAG_PLATFORMS, PLATFORM_META, PLATFORM_PURPOSES, readPlatformIdentity, replaySessions, type PlatformIdentity, type ReplaySession } from "@/lib/analytics";
 import { consentFromTcfPurposes, consentToTcfPurposes, CONSENT_PURPOSES, DEFAULT_CONSENT, TCF_PURPOSES } from "@/lib/consent";
 import PlatformIcon from "@/components/PlatformIcon";
 import type { AttributionTouch } from "@/lib/attribution";
@@ -252,8 +252,11 @@ function EventRow({ evt, index, defaultOpen, sessions }: { evt: LoggedEvent; ind
 /** Floating, draggable widget that overlays the page — it never takes layout space. */
 export default function EventDock() {
   const { events, clearEvents, config, dockOpen, setDockOpen, blocked, toggleBlocked, recording, consent, setConsent, attribution, recordAttribution, clearAttribution } = useShop();
-  const platforms = config?.configured ? config.platforms : [];
+  const platforms = useMemo(() => config?.configured ? config.platforms : [], [config]);
   const [sessions, setSessions] = useState<ReplaySession[]>([]);
+  const [identities, setIdentities] = useState<Partial<Record<Platform, PlatformIdentity>>>({});
+  const [identityPanel, setIdentityPanel] = useState(false);
+  const userId = config?.user_properties.find(({ key }) => key === "user_id")?.value;
   // SDKs assign session ids asynchronously, so poll while the dock is open and something is recording
   useEffect(() => {
     if (!recording.length) return setSessions([]);
@@ -267,6 +270,23 @@ export default function EventDock() {
       clearInterval(t);
     };
   }, [recording, dockOpen]);
+  useEffect(() => {
+    if (!identityPanel || !dockOpen || !platforms.length) return;
+    let alive = true;
+    const refresh = async () => {
+      const values = await Promise.all(platforms.map(async ({ platform, analytics_id }) => [
+        platform,
+        await readPlatformIdentity(platform, analytics_id),
+      ] as const));
+      if (alive) setIdentities(Object.fromEntries(values));
+    };
+    void refresh();
+    const timer = setInterval(() => void refresh(), 4000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [identityPanel, dockOpen, platforms]);
   const [panel, setPanel] = useState(false);
   const [consentPanel, setConsentPanel] = useState(false);
   const [tcfPurposes, setTcfPurposes] = useState<TcfPurposeConsents>(() => consentToTcfPurposes(consent));
@@ -277,7 +297,7 @@ export default function EventDock() {
     utm_campaign: "pmax",
   });
   const [replay, setReplay] = useState(false);
-  const [dockWidth, setDockWidth] = useState(380);
+  const [dockWidth, setDockWidth] = useState(520);
   const resizeStart = useRef<{ pointerId: number; x: number; width: number } | null>(null);
   useEffect(() => setTcfPurposes(consentToTcfPurposes(consent)), [consent]);
   const tcfMappedConsent = consentFromTcfPurposes(tcfPurposes);
@@ -391,6 +411,18 @@ export default function EventDock() {
               <button
                 type="button"
                 onPointerDown={(e) => e.stopPropagation()}
+                onClick={() => setIdentityPanel((v) => !v)}
+                className={`rounded-md p-1.5 transition-colors duration-150 hover:bg-white/10 hover:text-white ${identityPanel ? "text-[#2997FF]" : "text-[#98989D]"}`}
+                aria-label="Platform identity inspector"
+                aria-expanded={identityPanel}
+                title="Platform identity inspector"
+                data-testid="event-dock-identity-button"
+              >
+                <Fingerprint className="size-4" />
+              </button>
+              <button
+                type="button"
+                onPointerDown={(e) => e.stopPropagation()}
                 onClick={() => setConsentPanel((v) => !v)}
                 className={`rounded-md p-1.5 transition-colors duration-150 hover:bg-white/10 hover:text-white ${consentPanel ? "text-[#2997FF]" : "text-[#98989D]"}`}
                 aria-label="Consent playground"
@@ -458,6 +490,59 @@ export default function EventDock() {
               </button>
             </header>
             <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            {identityPanel && (
+              <section className="max-h-[50dvh] overflow-y-auto border-b border-[#27272A] bg-black/30 px-4 py-3" aria-label="Platform identities" data-testid="event-dock-identity-panel">
+                <p className="text-xs font-semibold text-white">Platform identities</p>
+                <p className="mt-1 text-[10px] text-[#98989D]">
+                  Each active platform shows its visitor ID using the native SDK or cookie field when readable, plus the configured user_id. Some platforms do not expose a stable visitor ID.
+                </p>
+                {platforms.length ? (
+                  <ul className="mt-2 space-y-1.5">
+                    {platforms.map(({ platform }) => {
+                    const identity = identities[platform];
+                    return (
+                      <li key={platform} className="grid grid-cols-[minmax(5.5rem,auto)_1fr] gap-x-2 rounded-md bg-white/[0.04] px-2.5 py-2 text-[10px]" data-testid={`event-dock-identity-${platform}`}>
+                        <span className="flex items-start gap-1.5 pt-0.5 text-[#D1D1D6]">
+                          <PlatformIcon platform={platform} size={11} light />
+                          {PLATFORM_META[platform].short}
+                        </span>
+                        <div className="min-w-0 space-y-0.5 font-mono text-[#98989D]">
+                          {identity
+                            ? identity.identifiers.length
+                              ? (
+                                <>
+                                  <p className="truncate" title={identity.identifiers[0].value ?? `${identity.identifiers[0].name} is not available`}>
+                                    visitor_id ({identity.identifiers[0].name}): <span className="text-[#D1D1D6]">{identity.identifiers[0].value ?? "not available"}</span>
+                                  </p>
+                                  {identity.identifiers.slice(1).map(({ name, value }) => (
+                                    <p key={name} className="truncate" title={value ?? `${name} is not available`}>
+                                      {name}: <span className="text-[#D1D1D6]">{value ?? "not available"}</span>
+                                    </p>
+                                  ))}
+                                </>
+                              )
+                              : (
+                                <>
+                                  <p>visitor_id: <span className="text-[#D1D1D6]">not available</span></p>
+                                  {identity.unavailableReason && (
+                                    <p className="truncate" title={identity.unavailableReason}>{identity.unavailableReason}</p>
+                                  )}
+                                </>
+                              )
+                            : <p>Reading SDK identity...</p>}
+                          <p className="truncate" title={userId || "No user_id configured"}>
+                            user_id: <span className="text-[#D1D1D6]">{userId || "not configured"}</span>
+                          </p>
+                        </div>
+                      </li>
+                    );
+                  })}
+                  </ul>
+                ) : (
+                  <p className="mt-2 text-[11px] text-[#98989D]">No platforms are active.</p>
+                )}
+              </section>
+            )}
             {panel && (
               <div className="border-b border-[#27272A] bg-black/30 px-4 py-3" data-testid="adblock-panel">
                 <div className="flex items-center justify-between">

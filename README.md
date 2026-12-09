@@ -173,8 +173,10 @@ FastAPI, async throughout. `python` is the app venv interpreter
   ID plus the purchase conversion label from Google Ads.
 - The frontend uses Noto Sans for headings, body copy, and code.
 - The `/insights` Analytics Lab previews CTA experiment activity recorded in the
-  current browser tab. Reset stats clears this tab's Event Log; analytics events
-  are dispatched from the browser and are not stored by the backend.
+  current browser tab and includes a reference library of common analytics
+  cookies for supported integrations plus the demo's localStorage and
+  sessionStorage keys. Reset stats clears this tab's Event Log; analytics
+  events are dispatched from the browser and are not stored by the backend.
 - The featured-store CTA runs a provider-assigned visitor-level `control` /
   `treatment` copy test when a supported provider is configured. Exposure and
   conversion metrics are illustrative and do not test statistical significance.

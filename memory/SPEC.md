@@ -7,11 +7,12 @@ Demo ecommerce site that showcases analytics implementation. No auth.
 2. `/shop` — promo banner + product grid from dummyjson.com (12 products). Only product id 1 (Essence Mascara Lash Princess) is clickable; others "Showcase only". Fires `view_item_list`; clicking product 1 fires `select_item`.
 3. `/product/1` — detail from dummyjson; fires `view_item`; qty + "Add to Bag" fires `add_to_cart` → /cart. Other ids show "showcase only".
 4. `/cart` — fires `begin_checkout` on mount (if cart non-empty). Shipping form (prefilled) → "Continue to payment" fires `add_shipping_info`. Payment radio (Credit Card / Apple Pay / Bank Transfer) → "Continue to review" fires `add_payment_info`. "Place order" → POST /api/orders → fires `purchase` → /thank-you/:orderId.
-5. `/thank-you/:orderId` — receipt from GET /api/orders/{id}, funnel coverage checklist, export event log JSON, restart.
+5. `/thank-you/:orderId` — receipt from GET /api/orders/{id}, restart.
 
 Currency IDR: dummyjson USD prices × 16,000 rounded. Shipping Standard free / Express Rp150.000, PPN 11%.
 Event mapping: Meta Pixel standard events (ViewContent, AddToCart, InitiateCheckout, AddPaymentInfo, Purchase; others trackCustom PascalCase); TikTok (… Purchase for purchase — SDK maps legacy CompletePayment to Purchase); LinkedIn only fires lintrk conversion on purchase if conversion ID set.
-Live event log = floating draggable widget overlaying the page (does not affect layout); each event shows per-platform code tabs. Events & cart in sessionStorage.
+Live event log = floating draggable widget overlaying the page (does not affect layout); each event shows per-platform code tabs. Its identity inspector lists every active platform with a `visitor_id` using the native SDK or cookie field when readable (for example, Heap `userId` from `_hp5_meta`/`_hp2_id`, GA4 `client_id`, Adobe ECID/Analytics cookies, MoEngage `moe_uuid`, Mixpanel/PostHog `distinct_id` and `device_id`, Amplitude `device_id`, and Piwik PRO/Matomo `visitor_id` from `_pk_id`), plus the configured `user_id`. GoatCounter does not expose a browser visitor ID: its UUID is generated server-side for an ephemeral 8-hour session. Events & cart in sessionStorage.
+The Config page (`/`) does not initialize analytics SDKs or emit `page_view`; GA4 auto page views are disabled so route page views come from the app's route tracking on non-config pages.
 GTM: `dataLayer.push({ecommerce:null})` then `dataLayer.push({event, ecommerce:{...}})`.
 
 ## Backend
@@ -54,6 +55,7 @@ Dock header history button → dialog table: rows = events chronologically, colu
 ## Piwik PRO, Heap (27 platforms), replay links, presets
 - Piwik PRO: _paq + ppms.js/ppms.php (extra = account URL); ecommerceProductDetailView / ecommerceAddToCart / ecommerceOrder, else trackEvent; setUserId. Mutually exclusive with Matomo (shared _paq) — Config auto-disables the other.
 - Heap v5 snippet: heap.track(flat props), identify + addUserProperties. Product analytics group.
+- Insights cookie reference includes Adobe Analytics `s_*`, MoEngage `moe_*`, Heap `_hp5_meta`/`_hp5_event_props`/`_hp5_let` and legacy `_hp2_*`, and Piwik PRO `_pk_*` names shared with Matomo plus Piwik PRO Tag Manager state.
 - Event dock "Session replays" panel (polls every 4s while open): PostHog get_session_replay_url, Mixpanel get_session_replay_url / $mp_replay_id, Amplitude replay id, Clarity metadata → clarity.microsoft.com/player URL, Fullstory getSessionAsync url, Matomo visitor id. Expanded event shows "Recorded in replay" + link for that platform.
 - Demo presets (lib/presets.ts): Shopify DTC, Product-led growth, Enterprise retail, Privacy-first EU, Southeast Asia growth — fill draft (platforms, placeholder IDs, replay+sample, params, user props, consent); user still clicks Activate.
 

@@ -5,6 +5,7 @@ import { googleConsentSignals, purposeDecision } from "@/lib/consent";
 import { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, setGoogleTagGatewayUrl, word } from "@/lib/netmon";
 import { StatsigClient } from "@statsig/js-client";
+import { readAdobeVisitorId, readHeapVisitorId, readMoEngageDeviceId, readPiwikVisitorId } from "@/lib/analyticsIdentity";
 
 export { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 
@@ -72,6 +73,126 @@ export interface ReplaySession {
 }
 const within = <T,>(pr: Promise<T>, ms = 1500) => Promise.race([pr, new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 const str = (v: unknown) => (v === undefined || v === null || v === "" ? null : String(v));
+
+export interface PlatformIdentity {
+  identifiers: { name: string; value: string | null }[];
+  unavailableReason?: string;
+}
+
+function readCookie(name: string): string | null {
+  const prefix = `${name}=`;
+  const value = document.cookie.split(";").map((cookie) => cookie.trim()).find((cookie) => cookie.startsWith(prefix))?.slice(prefix.length);
+  return value || null;
+}
+
+export async function readPlatformIdentity(platform: Platform, analyticsId: string): Promise<PlatformIdentity> {
+  switch (platform) {
+    case "ga4": {
+      const clientId = await within(new Promise<unknown>((resolve) => {
+        if (typeof w.gtag !== "function") return resolve(null);
+        w.gtag("get", analyticsId, "client_id", (value: unknown) => resolve(value));
+      }));
+      const gaCookie = readCookie("_ga");
+      const cookieClientId = gaCookie?.split(".").slice(-2).join(".");
+      return { identifiers: [{ name: "client_id", value: str(clientId) ?? cookieClientId ?? null }] };
+    }
+    case "mixpanel":
+      return {
+        identifiers: [
+          { name: "distinct_id", value: str(w.mixpanel?.get_distinct_id?.()) },
+          { name: "device_id", value: str(w.mixpanel?.get_property?.("$device_id")) },
+        ],
+      };
+    case "amplitude":
+      return { identifiers: [{ name: "device_id", value: str(w.amplitude?.getDeviceId?.()) }] };
+    case "posthog":
+      return {
+        identifiers: [
+          { name: "distinct_id", value: str(w.posthog?.get_distinct_id?.()) },
+          { name: "device_id", value: str(w.posthog?.get_property?.("$device_id")) },
+        ],
+      };
+    case "matomo":
+      return { identifiers: [{ name: "visitor_id", value: str(w.Matomo?.getAsyncTracker?.()?.getVisitorId?.()) ?? readPiwikVisitorId(document.cookie, analyticsId) }] };
+    case "piwikpro":
+      return { identifiers: [{ name: "visitor_id", value: readPiwikVisitorId(document.cookie, analyticsId) }] };
+    case "segment":
+      return { identifiers: [{ name: "anonymousId", value: str(w.analytics?.user?.()?.anonymousId?.()) }] };
+    case "braze":
+      return { identifiers: [{ name: "device_id", value: str(w.braze?.getDeviceId?.()) }] };
+    case "heap":
+      return { identifiers: [{ name: "heap_user_id", value: readHeapVisitorId(document.cookie, analyticsId) }] };
+    case "adobe": {
+      const identity = typeof w.alloy === "function"
+        ? await within(Promise.resolve().then(() => w.alloy("getIdentity")).catch(() => null))
+        : null;
+      const ecid = str(identity?.identity?.ECID);
+      const cookieIdentity = readAdobeVisitorId(document.cookie);
+      return {
+        identifiers: [{
+          name: ecid ? "ECID" : cookieIdentity?.name ?? "ECID",
+          value: ecid ?? cookieIdentity?.value ?? null,
+        }],
+      };
+    }
+    case "clarity": {
+      const metadata = await within(new Promise<{ userId?: string } | null>((resolve) => {
+        if (typeof w.clarity !== "function") return resolve(null);
+        w.clarity("metadata", (value: { userId?: string } | null) => resolve(value), false, true, true);
+      }));
+      const clarityCookie = readCookie("_clck")?.split("|")[0] ?? null;
+      return { identifiers: [{ name: "userId", value: str(metadata?.userId) ?? clarityCookie }] };
+    }
+    case "fbpixel":
+      return { identifiers: [{ name: "browser_id", value: readCookie("_fbp") }] };
+    case "tiktok":
+      return { identifiers: [{ name: "browser_id", value: readCookie("_ttp") }] };
+    case "bingads":
+      return { identifiers: [{ name: "visitor_id", value: readCookie("_uetvid")?.split("|")[0] ?? null }] };
+    case "snappixel":
+      return { identifiers: [{ name: "browser_id", value: readCookie("_scid") }] };
+    case "clevertap": {
+      const cleverTapId = await within(new Promise<unknown>((resolve) => {
+        if (typeof w.clevertap?.getCleverTapID !== "function") return resolve(null);
+        w.clevertap.getCleverTapID((value: unknown) => resolve(value));
+      }));
+      return { identifiers: [{ name: "clevertap_id", value: str(cleverTapId) }] };
+    }
+    case "onesignal":
+      return { identifiers: [{ name: "onesignalId", value: str(w.__onesignal?.User?.onesignalId) }] };
+    case "moengage":
+      return { identifiers: [{ name: "device_id", value: readMoEngageDeviceId(document.cookie) }] };
+    case "goatcounter":
+      return {
+        identifiers: [],
+        unavailableReason: "GoatCounter keeps its visitor UUID server-side for an 8-hour session; it is not exposed to the browser.",
+      };
+    case "gtm":
+    case "umami":
+    case "simpleanalytics":
+    case "plausible":
+    case "rybbit":
+    case "fullstory":
+    case "openai":
+    case "snowplow":
+    case "tealium":
+    case "treasuredata":
+    case "triplewhale":
+    case "elevar":
+    case "insider":
+    case "klaviyo":
+    case "openpanel":
+    case "d365":
+    case "salesforcedatacloud":
+    case "salesforcemc":
+    case "abtasty":
+    case "statsig":
+    case "spotify":
+    case "googleads":
+    case "linkedin":
+      return { identifiers: [] };
+  }
+}
 
 async function sessionFor(p: Platform): Promise<Omit<ReplaySession, "platform">> {
   switch (p) {
@@ -259,7 +380,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   const uid = user.user_id as string | undefined;
   switch (s.platform) {
     case "ga4":
-      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}'${uid ? `, { user_id: '${uid}' }` : ""});${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}\n</script>`;
+      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}', { send_page_view: false${uid ? `, user_id: '${uid}'` : ""} });${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}\n</script>`;
     case "googleads": {
       const label = s.extra || "PURCHASE_CONVERSION_LABEL";
       return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)});\n  function reportGoogleAdsPurchase(value, currency, transactionId) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}, value, currency, transaction_id: transactionId });\n  }\n  // Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
@@ -536,7 +657,7 @@ function load(s: PlatformSetting) {
       case "ga4":
         startGtag(id);
         if (hasKeys(userProps)) w.gtag("set", "user_properties", userProps);
-        w.gtag("config", id, { debug_mode: true, ...(uid ? { user_id: uid } : {}) });
+        w.gtag("config", id, { debug_mode: true, send_page_view: false, ...(uid ? { user_id: uid } : {}) });
         break;
       case "googleads":
         startGtag(id);
@@ -1542,7 +1663,11 @@ export function initAnalytics(
 
 /** Apply the visitor's consent choice: update Google consent mode, load newly allowed SDKs,
  *  then flush (or drop) every held event. */
-export function updateConsent(c: Consent, ids: { consentId: string; identifyId: string }) {
+export function updateConsent(
+  c: Consent,
+  ids: { consentId: string; identifyId: string },
+  options: { loadAllowedPlatforms?: boolean } = {},
+) {
   consent = c;
   const revoked = settings.some((s) => !GOOGLE_TAG_PLATFORMS.has(s.platform) && loaded[s.platform] && !allowed(s.platform));
   if (revoked) return { reload: true, consentRows: [] as Dispatch[], identify: [] as Dispatch[] };
@@ -1559,6 +1684,10 @@ export function updateConsent(c: Consent, ids: { consentId: string; identifyId: 
     }
   }
   if (settings.some((s) => GOOGLE_TAG_PLATFORMS.has(s.platform))) w.gtag?.("consent", "update", g);
+
+  if (options.loadAllowedPlatforms === false) {
+    return { reload: false, consentRows, identify: [] as Dispatch[] };
+  }
 
   const fresh = settings.filter((s) => allowed(s.platform) && !loaded[s.platform]);
   fresh.forEach(load);
