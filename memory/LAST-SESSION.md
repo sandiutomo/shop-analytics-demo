@@ -31,6 +31,12 @@ cd ../frontend && ./node_modules/.bin/vite &
 # verify: curl localhost:3000/shop (200), curl localhost:8001/api/status (200 [])
 ```
 
+## Repo migrated SHA-256 → SHA-1 (2026-12-10)
+- Root cause of Vercel clone failures: GitHub repo was SHA-256 object format; Vercel's clone (and older `actions/checkout`) can't read it. Workarounds existed (tarball download in Actions); native Vercel Git deploys/previews always failed at clone.
+- Converted via `git fast-export --all | git fast-import` into new repo; tree/modes/authors/dates/content verified identical (23 commits). Created `shop-analytics-demo-sha1`, set fresh Vercel token secret (new token `github-actions-shop-analytics-demo` created via dashboard — CLI/API token creation is blocked: API `/v2/tokens` 404, CLI "Cannot create tokens for this app"; CLI OAuth token expires ~10h, unusable as secret) + org/project IDs. Deploy from temp repo proven (1m39s), then deleted old repo, renamed temp → `shop-analytics-demo`, rebuilt local `.git` as SHA-1.
+- New commit hashes (SHA-1): HEAD `e40a2e8` = old `f070c2c`. Old token `tokenshopanalyticsdemo` on Vercel is orphaned (secret died with old repo) — revoke in dashboard when convenient.
+- If Vercel native deploys wanted: reconnect Git integration in Vercel dashboard for the new repo (OAuth click, dashboard-only). Actions deploy path unaffected either way.
+
 ## Open threads / next actions
 - None pending. Optional: single-bundle chunk-size warning (1.1MB JS) — code-splitting deferred, demo app.
 - Run e2e anytime: `cd tests && ./node_modules/.bin/playwright test` (needs stack up + dummyjson.com reachable).
