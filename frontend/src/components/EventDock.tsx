@@ -59,20 +59,8 @@ function decodeGcdTitle(gcd: string): string | undefined {
   return decoded ? decoded.types.map((t) => `${t.signal}: ${t.effective}`).join(" · ") : undefined;
 }
 
-function StatusBar({ d, index, gtgEnabled }: { d: Dispatch; index: number; gtgEnabled: boolean }) {
+function StatusBar({ d, index }: { d: Dispatch; index: number }) {
   const st = STATE[d.status];
-  // GTG transfer state for Google platforms: working = hit left via the first-party
-  // gateway path, failed = gateway hit errored/blocked, bypassed = gateway on but hit went direct.
-  const gtgState = gtgEnabled && GOOGLE_TAG_PLATFORMS.has(d.platform) && d.hit
-    ? d.hit.viaGateway
-      ? d.status === "sent" ? "working" : "failed"
-      : "bypassed"
-    : null;
-  const GTG_STYLE = {
-    working: { color: "#30D158", label: "GTG proxied", title: "Hit left via the first-party Google Tag Gateway path" },
-    failed: { color: "#FF453A", label: "GTG failed", title: "Hit went via the gateway but failed or was blocked" },
-    bypassed: { color: "#FFD60A", label: "GTG bypassed", title: "Gateway is enabled but this hit went directly to Google, not via the first-party path" },
-  } as const;
   // Enhanced conversions: badge only once the hit is observed — green when user_data
   // was sent with no `em` error codes, red with the decoded codes when Google flagged it.
   const ecSent = !!d.ec?.attached && d.status === "sent" && d.ec.errors.length === 0;
@@ -106,17 +94,6 @@ function StatusBar({ d, index, gtgEnabled }: { d: Dispatch; index: number; gtgEn
             <TriangleAlert className="size-3" /> Enhanced conversion data error
           </span>
           <span className="text-[#98989D]">{ecErrors.map((e) => `${e.code} — ${e.label}`).join(" · ")}</span>
-        </p>
-      )}
-      {gtgState && (
-        <p className="mt-1.5" data-testid={`event-log-item-${index}-gtg-badge-${d.platform}`}>
-          <span
-            className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-medium"
-            style={{ color: GTG_STYLE[gtgState].color, borderColor: `${GTG_STYLE[gtgState].color}66`, background: `${GTG_STYLE[gtgState].color}14` }}
-            title={GTG_STYLE[gtgState].title}
-          >
-            <Route className="size-3" /> {GTG_STYLE[gtgState].label}
-          </span>
         </p>
       )}
       {d.consentCodes && (
@@ -169,6 +146,18 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
   const [tab, setTab] = useState<Platform | undefined>(evt.dispatches[0]?.platform);
   const [copied, setCopied] = useState(false);
   const current = evt.dispatches.find((d) => d.platform === tab) ?? evt.dispatches[0];
+  // GTG badge beside the event name: aggregates this event's Google dispatches —
+  // green when any Google hit left via the first-party gateway path and landed.
+  const gtgBadge = (() => {
+    if (!gtgEnabled) return null;
+    const googleHits = evt.dispatches.filter((d) => GOOGLE_TAG_PLATFORMS.has(d.platform) && d.hit);
+    if (!googleHits.length) return null;
+    if (googleHits.some((d) => d.hit?.viaGateway && d.status === "sent"))
+      return { label: "Via GTG", color: "#30D158", title: "Sent via the first-party Google Tag Gateway" };
+    if (googleHits.some((d) => d.hit?.viaGateway))
+      return { label: "GTG failed", color: "#FF453A", title: "Hit went via the gateway but failed or was blocked" };
+    return { label: "GTG bypassed", color: "#FFD60A", title: "Gateway is enabled but this hit went directly to Google, not via the first-party path" };
+  })();
 
   const copy = async () => {
     if (!current) return;
@@ -194,6 +183,16 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
         <span className="max-w-[42%] shrink truncate rounded-md bg-[#D2A8FF]/10 px-2 py-0.5 font-mono text-xs font-medium text-[#D2A8FF]" data-testid={`event-log-item-name-${index}`}>
           {evt.name}
         </span>
+        {gtgBadge && (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[9px] font-medium"
+            style={{ color: gtgBadge.color, borderColor: `${gtgBadge.color}66`, background: `${gtgBadge.color}14` }}
+            title={gtgBadge.title}
+            data-testid={`event-log-item-${index}-gtg-badge`}
+          >
+            <Route className="size-3" /> {gtgBadge.label}
+          </span>
+        )}
         <span className="hidden shrink-0 whitespace-nowrap font-mono text-[10.5px] text-[#98989D] sm:inline">{new Date(evt.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</span>
         <span className="ml-auto flex max-w-[36%] shrink-0 items-center gap-1 overflow-x-auto" aria-label="Network status per platform">
           {evt.dispatches.map((d) => (
@@ -232,7 +231,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
               ))}
             </div>
           )}
-          <StatusBar d={current} index={index} gtgEnabled={gtgEnabled} />
+          <StatusBar d={current} index={index} />
           <details className="mb-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid={`event-log-item-${index}-consent-inspector`}>
             <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">Consent decision inspector</summary>
             <p className="mt-1 text-[10px] text-[#98989D]">
@@ -315,26 +314,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
 export default function EventDock() {
   const { events, clearEvents, config, dockOpen, setDockOpen, blocked, toggleBlocked, recording, consent, setConsent, attribution, recordAttribution, clearAttribution, autoHits, clearAutoHits, consentScenario, setConsentScenario, consentExpiryDays, setConsentExpiryDays, expireConsentNow } = useShop();
   const platforms = useMemo(() => config?.configured ? config.platforms : [], [config]);
-  // GTG transfer summary across GA4 / Google Ads / GTM: working = at least one Google
-  // hit left via the first-party gateway path and landed; failed/bypassed when none did.
   const gtgActive = !!config?.google_tag_gateway_enabled && !!config?.google_tag_gateway_url;
-  const gtgSummary = useMemo(() => {
-    if (!gtgActive) return null;
-    let ok = false, bad = false, direct = false;
-    for (const e of events) for (const d of e.dispatches) {
-      if (!GOOGLE_TAG_PLATFORMS.has(d.platform) || !d.hit) continue;
-      if (d.hit.viaGateway) { if (d.status === "sent") ok = true; else bad = true; } else direct = true;
-    }
-    for (const h of autoHits) {
-      if (!GOOGLE_TAG_PLATFORMS.has(h.platform)) continue;
-      if (h.viaGateway) { if (h.ok) ok = true; else bad = true; } else direct = true;
-    }
-    if (ok && bad) return { label: "GTG partial", color: "#FFD60A" };
-    if (ok) return { label: "GTG proxied", color: "#30D158" };
-    if (bad) return { label: "GTG failed", color: "#FF453A" };
-    if (direct) return { label: "GTG bypassed", color: "#FFD60A" };
-    return { label: "GTG pending", color: "#98989D" };
-  }, [gtgActive, events, autoHits]);
   const [sessions, setSessions] = useState<ReplaySession[]>([]);
   const [identities, setIdentities] = useState<Partial<Record<Platform, PlatformIdentity>>>({});
   const [identityPanel, setIdentityPanel] = useState(false);
@@ -521,16 +501,6 @@ export default function EventDock() {
               <GripHorizontal className="size-4 shrink-0 text-[#52525B]" />
               <Terminal className="size-4 shrink-0 text-[#2997FF]" />
               <span className="shrink-0 whitespace-nowrap text-xs font-semibold sm:text-sm">Event Log</span>
-              {gtgSummary && (
-                <span
-                  className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-medium"
-                  style={{ color: gtgSummary.color, borderColor: `${gtgSummary.color}66`, background: `${gtgSummary.color}14` }}
-                  title="First-party Google Tag Gateway transfer — GA4 / Google Ads / GTM hits leaving via the gateway path"
-                  data-testid="event-dock-gtg-status"
-                >
-                  <Route className="size-3" /> {gtgSummary.label}
-                </span>
-              )}
               <span className="ml-auto whitespace-nowrap font-mono text-[10px] text-[#98989D] sm:ml-auto sm:text-xs" data-testid="event-dock-count">
                 {events.length} events
               </span>
@@ -974,7 +944,7 @@ export default function EventDock() {
                       <span className="size-1.5 shrink-0 rounded-full" style={{ background: h.ok ? "#30D158" : "#FF453A" }} />
                       <span className="font-mono text-[#D1D1D6]">{h.name}</span>
                       <span>{PLATFORM_META[h.platform].short} · automatic</span>
-                      {h.viaGateway && <span className="rounded border border-[#30D158]/40 bg-[#30D158]/10 px-1 py-px font-mono text-[9px] text-[#30D158]" title="Sent via first-party Google Tag Gateway">GTG proxied</span>}
+                      {h.viaGateway && <span className="rounded border border-[#30D158]/40 bg-[#30D158]/10 px-1 py-px font-mono text-[9px] text-[#30D158]" title="Sent via first-party Google Tag Gateway">Via GTG</span>}
                       {h.gcs && <span className="rounded border border-white/10 bg-black/30 px-1 py-px font-mono text-[9px] text-[#D1D1D6]">gcs {h.gcs}</span>}
                       {h.gcd && <span className="rounded border border-white/10 bg-black/30 px-1 py-px font-mono text-[9px] text-[#D1D1D6]" title={decodeGcdTitle(h.gcd)}>gcd {h.gcd}</span>}
                       <span className="ml-auto font-mono text-[9px]">{new Date(h.at).toLocaleTimeString([], { hour12: false })}</span>
