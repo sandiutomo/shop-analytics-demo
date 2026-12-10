@@ -687,6 +687,82 @@ export default function EventDock() {
                     : "Purpose gating is disabled in this configuration."}
                   Browser-observed requests do not confirm vendor-side processing.
                 </p>
+                <div className="mt-3 flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2" data-testid="consent-purpose-necessary">
+                  <div>
+                    <p className="text-xs font-medium text-[#F5F5F7]">Necessary</p>
+                    <p className="text-[10px] text-[#98989D]">Always granted · core functionality and security</p>
+                  </div>
+                  <span className="rounded-full bg-[#30D158]/15 px-2 py-1 text-[10px] text-[#7EE787]">Granted</span>
+                </div>
+                {CONSENT_PURPOSES.map(({ key, label, description }) => {
+                  const granted = consent?.[key] ?? false;
+                  return (
+                    <div key={key} className="mt-2 flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2">
+                      <div>
+                        <p className="text-xs font-medium text-[#F5F5F7]">{label}</p>
+                        <p className="text-[10px] text-[#98989D]">{description} · {consent ? (granted ? "Granted" : "Denied") : "Pending"}</p>
+                      </div>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-label={`${label} consent`}
+                        aria-checked={granted}
+                        disabled={!config?.configured || !config.require_consent}
+                        onClick={() => setConsent({ ...(consent ?? DEFAULT_CONSENT), [key]: !granted }, "playground")}
+                        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${granted ? "bg-[#30D158]" : "bg-[#52525B]"}`}
+                        data-testid={`consent-playground-toggle-${key}`}
+                      >
+                        <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${granted ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                      </button>
+                    </div>
+                  );
+                })}
+                <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="google-consent-mode-panel">
+                  <summary className="flex cursor-pointer items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#D1D1D6]">Google Consent Mode v2</span>
+                    <span className={`rounded-full px-2 py-0.5 text-[9px] ${googleTags.length && config?.require_consent ? "bg-[#30D158]/15 text-[#7EE787]" : "bg-white/10 text-[#98989D]"}`}>
+                      {googleTags.length && config?.require_consent ? "Active" : "Preview only"}
+                    </span>
+                  </summary>
+                  <p className="mt-1 text-[10px] text-[#98989D]">
+                    Google only. Tags stay loaded; these signals tell Google which storage and ad uses are permitted. A browser request does not confirm vendor-side processing.
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#D1D1D6]" data-testid="google-consent-configured-tags">
+                    {googleTags.length ? `Configured tags: ${googleTags.map(({ platform }) => PLATFORM_META[platform].short).join(", ")}` : "No Google tags selected. Add GA4, GTM, or Google Ads to send these signals."}
+                  </p>
+                  <p className="mt-1 text-[10px] text-[#98989D]" data-testid="google-consent-call-flow">
+                    {config?.require_consent
+                      ? consent
+                        ? "The saved choice is applied as the startup default; later changes send consent updates."
+                        : "With no choice yet, the default denies optional signals; a later choice sends a consent update."
+                      : "Consent gating is off, so this is a preview and Google consent defaults are not applied."}
+                  </p>
+                  <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
+                    {GOOGLE_V2_SIGNAL_KEYS.map((signal) => {
+                      const value = googleSignals[signal];
+                      return (
+                        <div key={signal} className="flex justify-between gap-2" data-testid={`google-consent-signal-${signal}`}>
+                          <dt className="text-[#98989D]">{signal}</dt>
+                          <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
+                        </div>
+                      );
+                    })}
+                  </dl>
+                  <details className="mt-2 text-[10px]" data-testid="google-consent-additional-signals">
+                    <summary className="cursor-pointer text-[#98989D]">Additional storage signals</summary>
+                    <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 font-mono">
+                      {GOOGLE_ADDITIONAL_SIGNAL_KEYS.map((signal) => {
+                        const value = googleSignals[signal];
+                        return (
+                        <div key={signal} className="flex justify-between gap-2">
+                          <dt className="text-[#98989D]">{signal}</dt>
+                          <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
+                        </div>
+                        );
+                      })}
+                    </dl>
+                  </details>
+                </details>
                 <section className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="consent-scenarios-panel">
                   <h3 className="text-[11px] font-semibold text-[#D1D1D6]">Consent scenario · geo defaults</h3>
                   <div className="mt-2 grid grid-cols-3 gap-1.5">
@@ -730,82 +806,6 @@ export default function EventDock() {
                       Simulate expiry now
                     </button>
                   </div>
-                </section>
-                <div className="mt-2 flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2" data-testid="consent-purpose-necessary">
-                  <div>
-                    <p className="text-xs font-medium text-[#F5F5F7]">Necessary</p>
-                    <p className="text-[10px] text-[#98989D]">Always granted · core functionality and security</p>
-                  </div>
-                  <span className="rounded-full bg-[#30D158]/15 px-2 py-1 text-[10px] text-[#7EE787]">Granted</span>
-                </div>
-                {CONSENT_PURPOSES.map(({ key, label, description }) => {
-                  const granted = consent?.[key] ?? false;
-                  return (
-                    <div key={key} className="mt-2 flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2">
-                      <div>
-                        <p className="text-xs font-medium text-[#F5F5F7]">{label}</p>
-                        <p className="text-[10px] text-[#98989D]">{description} · {consent ? (granted ? "Granted" : "Denied") : "Pending"}</p>
-                      </div>
-                      <button
-                        type="button"
-                        role="switch"
-                        aria-label={`${label} consent`}
-                        aria-checked={granted}
-                        disabled={!config?.configured || !config.require_consent}
-                        onClick={() => setConsent({ ...(consent ?? DEFAULT_CONSENT), [key]: !granted }, "playground")}
-                        className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-40 ${granted ? "bg-[#30D158]" : "bg-[#52525B]"}`}
-                        data-testid={`consent-playground-toggle-${key}`}
-                      >
-                        <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${granted ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                      </button>
-                    </div>
-                  );
-                })}
-                <section className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="google-consent-mode-panel">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-[11px] font-semibold text-[#D1D1D6]">Google Consent Mode v2</h3>
-                    <span className={`rounded-full px-2 py-0.5 text-[9px] ${googleTags.length && config?.require_consent ? "bg-[#30D158]/15 text-[#7EE787]" : "bg-white/10 text-[#98989D]"}`}>
-                      {googleTags.length && config?.require_consent ? "Active" : "Preview only"}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-[10px] text-[#98989D]">
-                    Google only. Tags stay loaded; these signals tell Google which storage and ad uses are permitted. A browser request does not confirm vendor-side processing.
-                  </p>
-                  <p className="mt-1 text-[10px] text-[#D1D1D6]" data-testid="google-consent-configured-tags">
-                    {googleTags.length ? `Configured tags: ${googleTags.map(({ platform }) => PLATFORM_META[platform].short).join(", ")}` : "No Google tags selected. Add GA4, GTM, or Google Ads to send these signals."}
-                  </p>
-                  <p className="mt-1 text-[10px] text-[#98989D]" data-testid="google-consent-call-flow">
-                    {config?.require_consent
-                      ? consent
-                        ? "The saved choice is applied as the startup default; later changes send consent updates."
-                        : "With no choice yet, the default denies optional signals; a later choice sends a consent update."
-                      : "Consent gating is off, so this is a preview and Google consent defaults are not applied."}
-                  </p>
-                  <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
-                    {GOOGLE_V2_SIGNAL_KEYS.map((signal) => {
-                      const value = googleSignals[signal];
-                      return (
-                        <div key={signal} className="flex justify-between gap-2" data-testid={`google-consent-signal-${signal}`}>
-                          <dt className="text-[#98989D]">{signal}</dt>
-                          <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
-                        </div>
-                      );
-                    })}
-                  </dl>
-                  <details className="mt-2 text-[10px]" data-testid="google-consent-additional-signals">
-                    <summary className="cursor-pointer text-[#98989D]">Additional storage signals</summary>
-                    <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 font-mono">
-                      {GOOGLE_ADDITIONAL_SIGNAL_KEYS.map((signal) => {
-                        const value = googleSignals[signal];
-                        return (
-                        <div key={signal} className="flex justify-between gap-2">
-                          <dt className="text-[#98989D]">{signal}</dt>
-                          <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
-                        </div>
-                        );
-                      })}
-                    </dl>
-                  </details>
                 </section>
                 <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="cmp-interoperability-demo">
                   <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">CMP interoperability · TCF v2.2</summary>
