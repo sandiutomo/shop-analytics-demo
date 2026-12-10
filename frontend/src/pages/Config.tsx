@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, MousePointerClick, Plus, RotateCcw, Sparkles, TriangleAlert, Video, X } from "lucide-react";
-import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, PRESETS, type Preset } from "@/lib/presets";
+import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, clearLastShipping, effectiveMatchData, PRESETS, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
 import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject } from "@/lib/analytics";
@@ -97,7 +97,8 @@ export default function Config() {
   const [custom, setCustom] = useState<KeyValue[]>(() => DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
   const [userId, setUserId] = useState(DEMO_USER_ID);
   const [user, setUser] = useState<KeyValue[]>(() => DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
-  const [match, setMatch] = useState<KeyValue[]>(() => DEMO_MATCH_DATA.map((row) => ({ ...row })));
+  // Match data reflects the last checkout's shipping customer when one exists.
+  const [match, setMatch] = useState<KeyValue[]>(() => effectiveMatchData().map((row) => ({ ...row })));
   const [preview, setPreview] = useState<Platform | null>(null);
   const [requireConsent, setRequireConsent] = useState(true);
   const [googleTagGatewayEnabled, setGoogleTagGatewayEnabled] = useState(false);
@@ -117,7 +118,7 @@ export default function Config() {
     setCustom(loadedCustom.length ? loadedCustom : DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
     setUserId(loadedUserId?.trim() ? loadedUserId : DEMO_USER_ID);
     setUser(loadedUser.length ? loadedUser : DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
-    setMatch(config.customer_match_data?.length ? config.customer_match_data : DEMO_MATCH_DATA.map((row) => ({ ...row })));
+    setMatch(effectiveMatchData(config.customer_match_data).map((row) => ({ ...row })));
     setRequireConsent(config.require_consent);
     setGoogleTagGatewayEnabled(config.google_tag_gateway_enabled);
     setGoogleTagGatewayUrl(config.google_tag_gateway_url ?? "");
@@ -127,6 +128,9 @@ export default function Config() {
   const save = useMutation({
     mutationFn: (body: AnalyticsConfigIn) => apiPut<AnalyticsConfig>("/config", body),
     onSuccess: (cfg) => {
+      // Explicit Config save (incl. Customer match data edits) wins over the
+      // last checkout's shipping copy, so match-data edits drive checkout.
+      clearLastShipping();
       qc.setQueryData(CONFIG_KEY, cfg);
       toast.success(`${cfg.platforms.length} platform${cfg.platforms.length > 1 ? "s" : ""} now active`);
       navigate("/shop");
@@ -512,7 +516,7 @@ export default function Config() {
                 </div>
               </section>
               <KVEditor title="User properties" hint="Traits attached to the identified user, set once on load via each platform's identify / user-properties call. Suggested defaults: loyalty_tier=gold, preferred_category=beauty, lifetime_order_count=4, lifetime_spend_idr=1250000." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" />
-              <KVEditor title="Customer match data" hint="Identifiers sent at load for advanced matching on platforms whose toggle is on (Meta, TikTok, OpenAI, Snap) — hashed by or for each pixel, only with advertising consent. Defaults match the checkout persona (Budi Santoso); keys each platform accepts are mapped automatically, others are ignored. Suggested: email=budi@example.com, phone=+6281234567890, first_name=Budi, last_name=Santoso, city=Jakarta Selatan, postal_code=12190, country=ID." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" />
+              <KVEditor title="Customer match data" hint="Identifiers sent at load for advanced matching on platforms whose toggle is on (Meta, TikTok, OpenAI, Snap) — hashed by or for each pixel, only with advertising consent. Defaults reflect the last checkout's shipping customer (Budi Santoso persona before first checkout) and refresh after each purchase — edit freely, then Activate: saved values prefill checkout shipping; keys each platform accepts are mapped automatically, others are ignored. Suggested: email=budi@example.com, phone=+6281234567890, first_name=Budi, last_name=Santoso, city=Jakarta Selatan, postal_code=12190, country=ID." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" />
             </div>
           </div>
         </div>
@@ -655,7 +659,7 @@ export default function Config() {
               </div>
             )}
             <pre
-              className="max-h-80 overflow-y-auto overflow-x-hidden whitespace-pre-wrap border-t border-[#27272A] p-4 font-mono text-[11px] leading-relaxed text-[#F5F5F7] [overflow-wrap:anywhere]"
+              className="max-h-80 overflow-y-auto overflow-x-hidden whitespace-pre-wrap border-t border-[#27272A] p-4 font-mono text-[10px] leading-relaxed text-[#F5F5F7] [overflow-wrap:anywhere]"
               data-testid="config-install-snippet"
               dangerouslySetInnerHTML={{ __html: highlightCode(formatCode(snippetText)) }}
             />

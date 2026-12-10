@@ -1,4 +1,5 @@
-import type { KeyValue, Platform } from "@/lib/types";
+import type { KeyValue, Platform, ShippingInfo } from "@/lib/types";
+import { splitFullName, toIsoCountryCode } from "@/lib/userData";
 
 export interface PresetPlatform {
   id: string;
@@ -50,16 +51,114 @@ export const DEMO_CUSTOMER = {
   country: "Indonesia",
 } as const;
 
-/** Advanced-matching seed (Config "Customer match data"); `country` uses ISO alpha-2 for the pixel params. */
-export const DEMO_MATCH_DATA: KeyValue[] = [
-  { key: "email", value: DEMO_CUSTOMER.email },
-  { key: "phone", value: DEMO_CUSTOMER.phone },
-  { key: "first_name", value: "Budi" },
-  { key: "last_name", value: "Santoso" },
-  { key: "city", value: DEMO_CUSTOMER.city },
-  { key: "postal_code", value: DEMO_CUSTOMER.postal_code },
-  { key: "country", value: "ID" },
-];
+/**
+ * Customer match data derived from checkout shipping info (same mapping the
+ * Config group edits by hand): split name, ISO alpha-2 country, blank fields
+ * omitted. Init-time advanced matching (Meta/TikTok/OpenAI/Snap) reads this
+ * shape, so it stays in sync with what the customer actually typed at checkout.
+ */
+export function matchDataFromShipping(s: Pick<ShippingInfo, "full_name" | "email" | "phone" | "city" | "postal_code" | "country">): KeyValue[] {
+  const name = splitFullName(s.full_name);
+  const rows: [string, string | undefined][] = [
+    ["email", s.email?.trim()],
+    ["phone", s.phone?.trim()],
+    ["first_name", name.first_name],
+    ["last_name", name.last_name],
+    ["city", s.city?.trim()],
+    ["postal_code", s.postal_code?.trim()],
+    ["country", toIsoCountryCode(s.country)],
+  ];
+  return rows.filter(([, v]) => !!v).map(([key, value]) => ({ key, value: value as string }));
+}
+
+/** Advanced-matching seed (Config "Customer match data" before first checkout). */
+export const DEMO_MATCH_DATA: KeyValue[] = matchDataFromShipping(DEMO_CUSTOMER);
+
+const LAST_SHIPPING_KEY = "aura.lastShipping.v1";
+
+/** Persist the shipping details from the last placed order (per browser). */
+export function saveLastShipping(shipping: ShippingInfo): void {
+  try {
+    localStorage.setItem(LAST_SHIPPING_KEY, JSON.stringify(shipping));
+  } catch {
+    // storage unavailable (private mode quota etc.) — demo continues without it
+  }
+}
+
+/** Last placed order's shipping details, or null before first checkout. */
+export function loadLastShipping(): ShippingInfo | null {
+  try {
+    const raw = localStorage.getItem(LAST_SHIPPING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<ShippingInfo>;
+    if (typeof parsed?.full_name !== "string" || typeof parsed?.email !== "string") return null;
+    return parsed as ShippingInfo;
+  } catch {
+    return null;
+  }
+}
+
+/** Forget the last checkout's shipping (explicit Config save wins over it). */
+export function clearLastShipping(): void {
+  try {
+    localStorage.removeItem(LAST_SHIPPING_KEY);
+  } catch {
+    // storage unavailable — nothing to clear
+  }
+}
+
+/**
+ * The one effective Customer match data source, last writer wins: the last
+ * checkout's shipping (typed at Cart) beats saved Config rows (edited in
+ * Config; saving there clears the shipping copy) beats the demo persona.
+ */
+export function effectiveMatchData(savedRows?: KeyValue[] | null): KeyValue[] {
+  const last = loadLastShipping();
+  if (last) return matchDataFromShipping(last);
+  return savedRows?.length ? savedRows : DEMO_MATCH_DATA;
+}
+
+const ISO_TO_COUNTRY_NAME: Record<string, string> = {
+  ID: "Indonesia",
+  US: "United States",
+  GB: "United Kingdom",
+  SG: "Singapore",
+  MY: "Malaysia",
+  AU: "Australia",
+  JP: "Japan",
+  IN: "India",
+  TH: "Thailand",
+  PH: "Philippines",
+  VN: "Vietnam",
+  NL: "Netherlands",
+  DE: "Germany",
+  FR: "France",
+};
+
+/**
+ * Checkout shipping defaults derived from Customer match data rows, so edits
+ * made in Config (e.g. first_name) show up as the prefilled checkout customer.
+ * Missing fields fall back to the demo persona; country shows the full name.
+ */
+export function shippingDefaultsFromMatchData(rows: KeyValue[]): ShippingInfo {
+  const byKey = new Map<string, string>();
+  for (const r of rows) {
+    const k = r.key.trim().toLowerCase();
+    if (k && r.value.trim() && !byKey.has(k)) byKey.set(k, r.value.trim());
+  }
+  const name = [byKey.get("first_name"), byKey.get("last_name")].filter(Boolean).join(" ");
+  const countryCode = byKey.get("country");
+  return {
+    full_name: name || DEMO_CUSTOMER.full_name,
+    email: byKey.get("email") ?? DEMO_CUSTOMER.email,
+    phone: byKey.get("phone") ?? byKey.get("phone_number") ?? DEMO_CUSTOMER.phone,
+    address: byKey.get("address") ?? byKey.get("street") ?? byKey.get("street_address") ?? DEMO_CUSTOMER.address,
+    city: byKey.get("city") ?? DEMO_CUSTOMER.city,
+    postal_code: byKey.get("postal_code") ?? DEMO_CUSTOMER.postal_code,
+    country: (countryCode && ISO_TO_COUNTRY_NAME[countryCode.toUpperCase()]) || countryCode || DEMO_CUSTOMER.country,
+    shipping_tier: "Standard",
+  };
+}
 
 /** One-click demo stacks. IDs are placeholders — swap in real ones to see green lights. */
 export const PRESETS: Preset[] = [

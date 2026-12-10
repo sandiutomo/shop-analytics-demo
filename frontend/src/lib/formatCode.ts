@@ -178,7 +178,7 @@ export function formatCode(code: string): string {
       const words = text.slice(2).trim().split(/\s+/);
       let line = "//";
       for (const w of words) {
-        if ((ind + line).length + 1 + w.length > 80 && line.length > 2) { out += line + "\n" + ind + "//"; line = "// " + w; }
+        if ((ind + line).length + 1 + w.length > 80 && line.length > 2) { out += line + "\n" + ind; line = "// " + w; }
         else line += " " + w;
       }
       out += line;

@@ -30,6 +30,19 @@ describe("formatCode", () => {
     expect(out.endsWith("</script>")).toBe(true);
   });
 
+  it("wraps long line comments with a single // prefix per continuation line", () => {
+    const raw = `<script>\n  // Enhanced conversions (user-provided data): add user_data to purchase events, only with consent. Plain values shown for readability — the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890' } });\n</script>`;
+    const out = formatCode(raw);
+    expect(out).not.toContain("////");
+    const commentLines = out.split("\n").filter((l) => l.trimStart().startsWith("//"));
+    expect(commentLines.length).toBeGreaterThan(2);
+    for (const line of commentLines) expect(line).toMatch(/^ {2}\/\/ [^/]/);
+    // No words lost or duplicated by wrapping.
+    const joined = commentLines.map((l) => l.trim().replace(/^\/\/ ?/, "")).join(" ");
+    expect(joined).toContain("this demo does not hash them.");
+    expect(joined).toContain("phone_number: '+6281234567890'");
+  });
+
   it("GA4-shaped install snippet: no over-long lines outside comments, tags balanced", () => {
     const raw = `<script async src="https://www.googletagmanager.com/gtag/js?id=G-D2CGQ5FX1Y"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}\n  gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', personalization_storage: 'denied', functionality_storage: 'granted', security_storage: 'granted', wait_for_update: 500 });\n  gtag('js', new Date());\n  gtag('config', 'G-D2CGQ5FX1Y', { debug_mode: true, send_page_view: false, user_id: 'u1' });\n  gtag('set', 'user_properties', {"user_id":"u1","loyalty_tier":"gold","lifetime_order_count":3});\n</script>`;
     const out = formatCode(raw);

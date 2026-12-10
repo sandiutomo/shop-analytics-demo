@@ -1,11 +1,11 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
 import { Check, CreditCard, Landmark, Minus, Plus, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
-import { DEMO_CUSTOMER } from "@/lib/presets";
+import { effectiveMatchData, loadLastShipping, saveLastShipping, shippingDefaultsFromMatchData } from "@/lib/presets";
 import { CURRENCY } from "@/lib/products";
 import { cartValue, toItem, useShop } from "@/context/ShopContext";
 import { idr, useTrackOnce } from "@/hooks/useTrackOnce";
@@ -49,23 +49,27 @@ function Field({ id, label, value, onChange, testid, type = "text", placeholder 
 }
 
 export default function Cart() {
-  const { cart, setCartLine, clearCart, track } = useShop();
+  const { cart, setCartLine, clearCart, track, config } = useShop();
   const navigate = useNavigate();
   const subtotal = cartValue(cart);
   const items = cart.map((l) => toItem(l.product, l.quantity));
 
-  // Defaults come from the shared demo persona so init-time advanced
-  // matching and purchase-time Google user_data describe the same customer.
-  const [shipping, setShipping] = useState<ShippingInfo>({
-    full_name: DEMO_CUSTOMER.full_name,
-    email: DEMO_CUSTOMER.email,
-    phone: DEMO_CUSTOMER.phone,
-    address: DEMO_CUSTOMER.address,
-    city: DEMO_CUSTOMER.city,
-    postal_code: DEMO_CUSTOMER.postal_code,
-    country: DEMO_CUSTOMER.country,
-    shipping_tier: "Standard",
+  // Defaults reflect the effective Customer match data — last checkout's
+  // shipping customer, else saved Config match data (so editing first_name
+  // in Config changes the prefilled checkout name), else the demo persona.
+  const [shipping, setShipping] = useState<ShippingInfo>(() => {
+    const last = loadLastShipping();
+    return last
+      ? { ...last, shipping_tier: "Standard" }
+      : shippingDefaultsFromMatchData(effectiveMatchData(config?.customer_match_data));
   });
+  // Config may arrive after mount (direct /cart load): re-derive defaults
+  // once it lands, unless the user already started typing shipping details.
+  const shippingTouched = useRef(false);
+  useEffect(() => {
+    if (!config || shippingTouched.current || loadLastShipping()) return;
+    setShipping((prev) => (shippingTouched.current ? prev : shippingDefaultsFromMatchData(effectiveMatchData(config.customer_match_data))));
+  }, [config]);
   const [payment, setPayment] = useState<PaymentId>("credit_card");
   const [card, setCard] = useState({ number: "4242 4242 4242 4242", expiry: "12/29", cvc: "123" });
   const [shippingDone, setShippingDone] = useState(false);
@@ -88,6 +92,7 @@ export default function Cart() {
   useTrackOnce("begin_checkout", checkoutParams);
 
   const setS = (k: keyof ShippingInfo) => (v: string) => {
+    shippingTouched.current = true;
     setShipping((s) => ({ ...s, [k]: v }));
     setShippingDone(false);
   };
@@ -131,6 +136,9 @@ export default function Cart() {
   const placeOrder = useMutation({
     mutationFn: ({ order }: { order: OrderCreate }) => apiPost<Order>("/orders", order),
     onSuccess: (order) => {
+      // Remember this customer: Config "Customer match data" and next-load
+      // init-time advanced matching reflect the shipping details typed here.
+      saveLastShipping(order.shipping);
       // No purchase track here: ThankYou fires it on mount, after its own
       // page_view — so page_view always precedes purchase in the log.
       clearCart();

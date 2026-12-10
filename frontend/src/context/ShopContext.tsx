@@ -10,6 +10,7 @@ import { CURRENCY } from "@/lib/products";
 import { consentEquals, consentFromTcfData, normalizeConsent, purposeDecision } from "@/lib/consent";
 import { EXPERIMENT_PURPOSES } from "@/lib/platformConsent";
 import type { UserDataObject } from "@/lib/userData";
+import { effectiveMatchData } from "@/lib/presets";
 import { attributionEventParams, EMPTY_ATTRIBUTION, parseUtmParams, recordAttributionTouch } from "@/lib/attribution";
 import type { AnalyticsConfig, AutoHit, CartLine, Consent, Dispatch, DummyProduct, LoggedEvent, Platform } from "@/lib/types";
 import type { AttributionState, AttributionTouch } from "@/lib/attribution";
@@ -285,7 +286,9 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const boot = useCallback(() => {
     if (!config?.configured || pathname === "/") return false;
     const user = kvToObject(config.user_properties);
-    const match = kvToObject(config.customer_match_data ?? []);
+    // Init-time advanced matching uses the effective match data (last
+    // checkout's shipping, else saved Config rows, else demo persona).
+    const match = kvToObject(effectiveMatchData(config.customer_match_data));
     const identifyId = crypto.randomUUID();
     const res = initAnalytics(config.platforms, user, {
       match,
