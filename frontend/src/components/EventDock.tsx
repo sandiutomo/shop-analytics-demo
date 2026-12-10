@@ -687,10 +687,11 @@ export default function EventDock() {
                     : "Purpose gating is disabled in this configuration."}
                   Browser-observed requests do not confirm vendor-side processing.
                 </p>
-                <details className="mt-3 rounded-lg border border-[#0071E3]/30 bg-[#0071E3]/[0.06] px-3 py-2" data-testid="consent-scenarios-panel">
-                  <summary className="flex cursor-pointer items-center justify-between gap-2">
+                <details className="group mt-3 rounded-lg border border-[#0071E3]/30 bg-[#0071E3]/[0.06] px-3 py-2" data-testid="consent-scenarios-panel">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                    <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-[#98989D] transition-transform duration-200 -rotate-90 group-open:rotate-0" />
                     <span className="text-[11px] font-semibold text-[#D1D1D6]">Consent scenario · geo defaults</span>
-                    <span className="rounded-full bg-[#0071E3]/15 px-2 py-0.5 text-[9px] font-medium text-[#7FB3FF]">
+                    <span className="ml-auto rounded-full bg-[#0071E3]/15 px-2 py-0.5 text-[9px] font-medium text-[#7FB3FF]">
                       {scenarioById(consentScenario).label} · {scenarioById(consentScenario).mode}
                     </span>
                   </summary>
@@ -769,10 +770,11 @@ export default function EventDock() {
                     </div>
                   );
                 })}
-                <details className="mt-3 rounded-lg border border-[#30D158]/25 bg-[#30D158]/[0.05] px-3 py-2" data-testid="google-consent-mode-panel">
-                  <summary className="flex cursor-pointer items-center justify-between gap-2">
+                <details className="group mt-3 rounded-lg border border-[#30D158]/25 bg-[#30D158]/[0.05] px-3 py-2" data-testid="google-consent-mode-panel">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                    <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-[#98989D] transition-transform duration-200 -rotate-90 group-open:rotate-0" />
                     <span className="text-[11px] font-semibold text-[#D1D1D6]">Google Consent Mode v2</span>
-                    <span className={`rounded-full px-2 py-0.5 text-[9px] ${googleTags.length && config?.require_consent ? "bg-[#30D158]/15 text-[#7EE787]" : "bg-white/10 text-[#98989D]"}`}>
+                    <span className={`ml-auto rounded-full px-2 py-0.5 text-[9px] ${googleTags.length && config?.require_consent ? "bg-[#30D158]/15 text-[#7EE787]" : "bg-white/10 text-[#98989D]"}`}>
                       {googleTags.length && config?.require_consent ? "Active" : "Preview only"}
                     </span>
                   </summary>
@@ -815,8 +817,11 @@ export default function EventDock() {
                     </dl>
                   </details>
                 </details>
-                <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="cmp-interoperability-demo">
-                  <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">CMP interoperability · TCF v2.2</summary>
+                <details className="group mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="cmp-interoperability-demo">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                    <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-[#98989D] transition-transform duration-200 -rotate-90 group-open:rotate-0" />
+                    <span className="text-[11px] font-medium text-[#D1D1D6]">CMP interoperability · TCF v2.2</span>
+                  </summary>
                   <p className="mt-1 text-[10px] text-[#98989D]">
                     {typeof window.__tcfapi === "function" ? "A __tcfapi CMP is detected; completed choices are imported automatically." : "No __tcfapi CMP detected; use this mock signal to try the adapter."}
                     {" "}Encodes/decodes a TCF v2 core segment for teaching; not a certified CMP.
