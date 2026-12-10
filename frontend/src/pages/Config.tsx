@@ -565,7 +565,7 @@ export default function Config() {
                 <h2 className="text-base font-semibold">Google Tag Gateway</h2>
                 <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
                   Applies only to Google tags (GA4, GTM, Google Ads).
-                  Use the base URL from a gateway already configured on your CDN, load balancer, or web server.
+                  Use your first-party gateway path on this site's domain (e.g. https://your-domain/metrics) — on Vercel, /metrics is proxied to Google's fps.goog origin by this repo's backend with geo headers injected.
                   <a className="ml-1 text-[#0071E3] hover:underline" href="https://www.analyticsmania.com/post/google-tag-gateway/" target="_blank" rel="noreferrer">Setup</a>
                 </p>
               </div>

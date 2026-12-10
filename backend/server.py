@@ -63,13 +63,14 @@ async def get_status_checks():
     status_checks = await db.status_checks.find().to_list(1000)
     return [StatusCheck(**status_check) for status_check in status_checks]
 
-from routers import config as config_router, orders as orders_router  # noqa: E402
+from routers import config as config_router, gateway as gateway_router, orders as orders_router  # noqa: E402
 
 api_router.include_router(config_router.router)
 api_router.include_router(orders_router.router)
 
 # Include the router in the main app
 app.include_router(api_router)
+app.include_router(gateway_router.router)  # /metrics/* GTG proxy lives at root, outside /api
 
 app.add_middleware(
     CORSMiddleware,

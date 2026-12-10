@@ -29,6 +29,18 @@
       }
     },
     {
+      "source": "/metrics",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/metrics/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "frontend"

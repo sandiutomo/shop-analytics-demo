@@ -555,17 +555,22 @@ export const PLATFORM_META: Record<
 export const kvToObject = (kvs: KeyValue[]): Params =>
   Object.fromEntries(kvs.filter((kv) => kv.key.trim()).map((kv) => [kv.key.trim(), kv.value]));
 
-/** Build the first-party Google tag loader URL for a configured gateway base path. */
+/**
+ * Build the first-party Google tag loader URL for a configured gateway base
+ * path. Official GTG (fps.goog) serving: the tag is served at the measurement
+ * path root — gtag.js needs no suffix/query (`/metrics/`), GTM takes `?id=`.
+ * Tag identity comes from the gateway origin, not the URL.
+ */
 export function googleTagScriptUrl(gatewayBase: string, script: "gtm.js" | "gtag/js", id: string): string {
   const url = new URL(gatewayBase);
   if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash) {
     throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters");
   }
   const basePath = url.pathname.replace(/\/(?:gtm\.js|gtag\/js)\/?$/, "").replace(/\/+$/, "");
-  url.pathname = `${basePath}/${script}`;
+  url.pathname = `${basePath}/`;
   url.search = "";
   url.hash = "";
-  url.searchParams.set("id", id);
+  if (script === "gtm.js") url.searchParams.set("id", id);
   return url.toString();
 }
 
