@@ -1781,9 +1781,10 @@ export default function Insights() {
             </li>
           </ol>
           <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
-            Real banner on the page? Skip the mock. The demo notices the real banner’s answer by itself and copies
-            it straight into the consent settings — no Apply button needed. The panel tells you which one you’re
-            using: this mock, or the real banner.
+            When a real CMP is installed on the page, the mock signal is not used. The demo reads the visitor’s
+            completed choice directly from the CMP (via{" "}
+            <span className="font-mono">window.__tcfapi</span>) and applies it to the consent settings automatically.
+            The panel indicates whether the current signal comes from the mock or from a real CMP.
           </p>
         </article>
       </section>
