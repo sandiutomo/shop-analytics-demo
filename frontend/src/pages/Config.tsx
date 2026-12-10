@@ -87,11 +87,10 @@ function KVEditor({ title, hint, rows, onChange, testid, keyPlaceholder = "key",
       </div>
       <div className={columns2 ? "mt-3 grid gap-2 sm:grid-cols-2" : "mt-3 space-y-2"}>
         {rows.map((r, i) => (
-          <div key={i} className="flex animate-fade-up items-center gap-1.5 rounded-xl bg-[#F5F5F7] p-1.5" data-testid={`${testid}-row-${i}`}>
-            <Input value={r.key} placeholder={keyPlaceholder} aria-label={`${title} key`} onChange={(e) => update(i, { key: e.target.value })} className="h-9 flex-[2] border-[#E5E5EA] bg-white font-mono text-[13px]" data-testid={`${testid}-key-input-${i}`} />
-            <span className="text-xs font-semibold text-[#A1A1A6]" aria-hidden="true">=</span>
-            <Input value={r.value} placeholder={valuePlaceholder} aria-label={`${title} value`} onChange={(e) => update(i, { value: e.target.value })} className="h-9 flex-[3] border-[#E5E5EA] bg-white font-mono text-[13px]" data-testid={`${testid}-value-input-${i}`} />
-            <button type="button" onClick={() => onChange(rows.filter((_, j) => j !== i))} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[#86868B] transition-colors duration-150 hover:bg-white hover:text-[#D32F2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40" aria-label="Remove" data-testid={`${testid}-remove-button-${i}`}>
+          <div key={i} className="flex animate-fade-up items-center gap-1 rounded-xl bg-[#F5F5F7] p-1" data-testid={`${testid}-row-${i}`}>
+            <Input value={r.key} placeholder={keyPlaceholder} aria-label={`${title} key`} onChange={(e) => update(i, { key: e.target.value })} className="h-9 flex-[2] border-[#E5E5EA] bg-white px-2 font-mono text-xs" data-testid={`${testid}-key-input-${i}`} />
+            <Input value={r.value} placeholder={valuePlaceholder} aria-label={`${title} value`} onChange={(e) => update(i, { value: e.target.value })} className="h-9 flex-[3] border-[#E5E5EA] bg-white px-2 font-mono text-xs" data-testid={`${testid}-value-input-${i}`} />
+            <button type="button" onClick={() => onChange(rows.filter((_, j) => j !== i))} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#86868B] transition-colors duration-150 hover:bg-white hover:text-[#D32F2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40" aria-label="Remove" data-testid={`${testid}-remove-button-${i}`}>
               <X className="size-4" />
             </button>
           </div>
@@ -583,7 +582,7 @@ export default function Config() {
                     <Input id="user-id" aria-label="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="h-9 flex-1 border-[#E5E5EA] bg-white font-mono text-[13px]" data-testid="config-user-id-input" />
                   </div>
                 </section>
-                <KVEditor title="User properties" hint="Traits on the identified user." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" addLabel="Add property" icon={<User className="size-4" />} />
+                <KVEditor title="User properties" hint="Traits on the identified user." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" addLabel="Add property" icon={<Fingerprint className="size-4" />} />
               </div>
               <div className="lg:col-span-2">
                 <KVEditor title="Customer match data" hint="Meta · TikTok · OpenAI · Snap, when toggled on." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 note="Sent only with advertising consent. Prefills checkout shipping; defaults to your last checkout's customer." />
