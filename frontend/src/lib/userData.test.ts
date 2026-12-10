@@ -132,17 +132,27 @@ describe("parseEcEm (Google `em` error codes)", () => {
     expect(parseEcEm("")).toEqual({ present: false, errors: [] });
   });
 
-  it("decodes every documented error code with its meaning", () => {
-    expect(parseEcEm("tv.1").errors).toEqual([{ code: "tv.1", label: "parameter present but empty" }]);
-    expect(parseEcEm("e0").errors).toEqual([{ code: "e0", label: "a field failed formatting validation" }]);
-    expect(parseEcEm("e1").errors[0]?.label).toContain("legacy");
-    expect(parseEcEm("e2").errors[0]?.label).toContain("SHA256");
-    expect(parseEcEm("e3").errors[0]?.label).toContain("HTTP");
+  it("tv.1 is the always-present version marker, never an error", () => {
+    expect(parseEcEm("tv.1")).toEqual({ present: true, errors: [] });
+    // Clean production hit: tv.1 + hashed email/phone/names/street + plain city/postal/country.
+    const clean =
+      "tv.1~em.C1bxJZs4ozXd1Z3eO54zzoTbUspTsFDE0o4f0LsrFSU~pn.Yjl7vWqMmuU7yRSmAXMA62sTr1viDkzJrS3D1h7LJM0~fn0.JCY7-u-xJMSIwvXmPR0wtBj1HQ1vWzgKoZVuxA6lcng~ct0.jakarta%20selatan~pc0.12190~co0.ID";
+    expect(parseEcEm(clean).errors).toEqual([]);
+  });
+
+  it("decodes every error code with its meaning, per-field and global", () => {
+    expect(parseEcEm("e0").errors).toEqual([{ code: "e0", label: "failed formatting validation" }]);
+    expect(parseEcEm("em.e0").errors).toEqual([{ code: "em.e0", label: "email — failed formatting validation" }]);
+    expect(parseEcEm("pn.e1").errors[0]?.label).toContain("phone_number");
+    expect(parseEcEm("pn.e1").errors[0]?.label).toContain("legacy");
+    expect(parseEcEm("fn0.e2").errors[0]?.label).toContain("SHA-256 hashing failed");
+    expect(parseEcEm("tv.1~ec.e3").errors).toEqual([{ code: "ec.e3", label: "page is served over HTTP, not HTTPS" }]);
   });
 
   it("collects multiple codes once, in order, case-insensitively", () => {
     expect(parseEcEm("E1,e3,e1").errors.map((e) => e.code)).toEqual(["e1", "e3"]);
-    expect(parseEcEm("e0 tv.1").errors.map((e) => e.code)).toEqual(["e0", "tv.1"]);
+    expect(parseEcEm("e0 tv.1").errors.map((e) => e.code)).toEqual(["e0"]);
+    expect(parseEcEm("em.e0~em.e0~pn.e0").errors.map((e) => e.code)).toEqual(["em.e0", "pn.e0"]);
   });
 
   it("hashed values are clean even when the hash contains e0-like substrings", () => {

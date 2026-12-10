@@ -5,7 +5,8 @@ import type { Consent, Platform } from "@/lib/types";
  * Google user-provided data (UPD) for enhanced conversions / Customer Match.
  * Implements the gtag.js "code snippet" method from Google's UPD docs:
  * a `user_data` object with plain keys (`email`, `phone_number`,
- * `address.first_name`, …). Google normalizes and SHA-256-hashes server-side,
+ * `address.first_name`, …). The Google tag normalizes and SHA-256-hashes
+ * them in the browser (the collect hit's `em` parameter carries the hashes),
  * so values are sent unhashed; blank/invalid fields are omitted entirely
  * (never sent empty), per the docs.
  */
@@ -140,21 +141,41 @@ export function userDataAllowed(platform: Platform, consent: Consent | null, req
 
 /**
  * Google reports enhanced-conversions problems in the `em` parameter of the
- * outgoing hit (conversion ping / GA4 collect). When a field fails, `em`
- * carries an error code instead of the hashed value:
- *   tv.1 — parameter present but empty
- *   e0   — a field failed formatting validation
- *   e1   — unsupported (legacy) browser
- *   e2   — SHA256 hashing failed
- *   e3   — page served over HTTP, not HTTPS
- * A clean `em` (hashed values, no error tokens) means EC data was accepted.
+ * outgoing hit (conversion ping / GA4 collect). Verified against gtag.js
+ * source: every `em` value starts with the version marker `tv.1` (always
+ * present, never an error — likewise `tvd.1` in the `emd` metadata param),
+ * followed by `~`-joined `<field>.<value>` tokens. A field that fails
+ * carries an `eN` code instead of its hashed value (`em.e0`, `pn.e2`, …),
+ * and a page-level failure is a single global token (`ec.e3`):
+ *   e0 — formatting validation failed (invalid format or non-string value)
+ *   e1 — SHA-256 hashing unavailable (no crypto.subtle, legacy browser)
+ *   e2 — SHA-256 hashing failed
+ *   e3 — page served over HTTP, not HTTPS (global `ec.e3` token)
+ * A clean `em` (tv.1 + hashed/plain field values) means EC data was accepted.
  */
 export const EC_EM_ERRORS: Record<string, string> = {
-  "tv.1": "parameter present but empty",
-  e0: "a field failed formatting validation",
-  e1: "unsupported (legacy) browser",
-  e2: "SHA256 hashing failed",
+  e0: "failed formatting validation",
+  e1: "SHA-256 hashing unavailable (no crypto.subtle — legacy browser)",
+  e2: "SHA-256 hashing failed",
   e3: "page is served over HTTP, not HTTPS",
+};
+
+/** `em` field abbreviations → user-data field names, for labelling per-field errors. */
+export const EC_EM_FIELDS: Record<string, string> = {
+  em: "email",
+  pn: "phone_number",
+  fn: "first_name",
+  ln: "last_name",
+  sa: "street",
+  ct: "city",
+  rg: "region",
+  pc: "postal_code",
+  co: "country",
+  rem: "raw_email",
+  rpn: "raw_phone_number",
+  rfn: "raw_first_name",
+  rln: "raw_last_name",
+  rsa: "raw_street",
 };
 
 export interface EcEmError {
@@ -168,16 +189,26 @@ export interface EcEmParse {
   errors: EcEmError[];
 }
 
-/** Parse an `em` value (may list several codes) into known EC error codes. Whole-token match, so 64-char hashes containing "e0" never false-positive. */
+/**
+ * Parse an `em` value (may list several codes) into known EC errors. Only a
+ * whole token value of exactly `e0`–`e3` counts — so the `tv.1` version
+ * marker, 43-char hashes containing "e0"-like substrings, and plain values
+ * (city/postal_code/country are sent unhashed) never false-positive.
+ */
 export function parseEcEm(raw: string | null | undefined): EcEmParse {
   const value = (raw ?? "").trim();
   if (!value) return { present: false, errors: [] };
   const errors: EcEmError[] = [];
-  for (const token of value.match(/[a-z0-9]+(?:\.[0-9]+)?/gi) ?? []) {
-    const code = token.toLowerCase().replace(/^\.+|\.+$/g, "");
-    if (EC_EM_ERRORS[code] && !errors.some((e) => e.code === code)) {
-      errors.push({ code, label: EC_EM_ERRORS[code] });
-    }
+  for (const rawToken of value.split(/[~,\s;]+/)) {
+    const token = rawToken.toLowerCase().replace(/^\.+|\.+$/g, "");
+    const fieldMatch = token.match(/^([a-z]{2,3})(\d*)\.(e[0-3])$/);
+    const bareMatch = fieldMatch ? null : token.match(/^e[0-3]$/);
+    if (!fieldMatch && !bareMatch) continue;
+    const code = token;
+    if (errors.some((e) => e.code === code)) continue;
+    const errCode = fieldMatch ? fieldMatch[3] : token;
+    const fieldName = fieldMatch ? EC_EM_FIELDS[fieldMatch[1]] : undefined;
+    errors.push({ code, label: fieldName ? `${fieldName} — ${EC_EM_ERRORS[errCode]}` : EC_EM_ERRORS[errCode] });
   }
   return { present: true, errors };
 }

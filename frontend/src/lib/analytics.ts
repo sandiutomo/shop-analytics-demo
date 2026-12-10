@@ -657,11 +657,11 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   const matchSrc: Params = { ...user, ...match }; // advanced-matching source: match-data group wins over traits
   switch (s.platform) {
     case "ga4":
-      const gaEc = s.user_data_enabled ? "\n  // Enhanced conversions (user-provided data): add user_data to purchase events, only with consent. Send plain values — Google normalizes + SHA-256 hashes them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });" : "";
+      const gaEc = s.user_data_enabled ? "\n  // Enhanced conversions (user-provided data): add user_data to purchase events, only with consent. Plain values shown for readability — the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });" : "";
       return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}', { ${debugOn(s) ? "debug_mode: true, " : ""}send_page_view: false${uid ? `, user_id: '${uid}'` : ""} });${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}${gaEc}\n</script>`;
     case "googleads": {
       const label = s.extra || "PURCHASE_CONVERSION_LABEL";
-      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)}${debugOn(s) ? ", { debug_mode: true }" : ""});\n  function reportGoogleAdsPurchase(value, currency, transactionId${s.user_data_enabled ? ", userData" : ""}) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}${debugOn(s) ? ", debug_mode: true" : ""}, value, currency, transaction_id: transactionId${s.user_data_enabled ? ", ...(userData ? { user_data: userData } : {})" : ""} });\n  }\n  ${s.user_data_enabled ? "// Enhanced conversions: pass consented userData as the 4th argument; omit it without ad_user_data consent.\n  " : ""}// Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
+      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)}${debugOn(s) ? ", { debug_mode: true }" : ""});\n  function reportGoogleAdsPurchase(value, currency, transactionId${s.user_data_enabled ? ", userData" : ""}) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}${debugOn(s) ? ", debug_mode: true" : ""}, value, currency, transaction_id: transactionId${s.user_data_enabled ? ", ...(userData ? { user_data: userData } : {})" : ""} });\n  }\n  ${s.user_data_enabled ? "// Enhanced conversions: pass consented userData as the 4th argument; omit it without ad_user_data consent. Plain values — the Google tag hashes them in-browser.\n  " : ""}// Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
     }
     case "gtm": {
       let loader = "https://www.googletagmanager.com/gtm.js";
@@ -690,7 +690,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script defer src="${s.extra || UMAMI_SRC}"\n  data-website-id="${id}"></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
     case "fbpixel": {
       const fb = s.user_data_enabled ? fbUser(matchSrc) : {};
-      return `<script>/* Meta Pixel base code */</script>\n<script>\n${s.user_data_enabled && hasKeys(fb) ? "  // Advanced matching — send only with advertising consent; the pixel hashes values in-browser.\n" : ""}  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView');\n</script>`;
+      return `<script>/* Meta Pixel base code */</script>\n<script>\n${s.user_data_enabled && hasKeys(fb) ? "  // Advanced matching — plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending — this demo does not hash them. Send only with advertising consent.\n" : ""}  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView');\n</script>`;
     }
     case "tiktok": {
       const tt = s.user_data_enabled ? ttUser(matchSrc) : {};
@@ -1388,7 +1388,7 @@ function identifyFor(s: PlatformSetting): Built | null {
         code: `fbq('init', '${s.analytics_id}', ${j(mapped)});${skipped.length ? `\n// not an advanced-matching key, skipped: ${skipped.join(", ")}` : ""}`,
         run: () => undefined, // passed to fbq('init') when the pixel loaded
         tests: [param("ev", "PageView")],
-        note: "Advanced-matching data is hashed and sent with the PageView hit.",
+        note: "Advanced-matching data is hashed by the Meta Pixel (plain values here are for readability) and sent with the PageView hit.",
       };
     }
     case "tiktok": {
