@@ -18,7 +18,12 @@ export interface PlatformConflict {
 }
 
 const TAG_MANAGERS: Platform[] = ["gtm", "adobelaunch", "tealium"];
-const EXPERIMENTS: Platform[] = ["abtasty", "statsig"];
+const EXPERIMENTS: Platform[] = ["abtasty", "statsig", "launchdarkly"];
+// Tools that run their own session logic in this demo (own start triggers and
+// inactivity timeouts): GA4/Matomo/Piwik PRO and the product-analytics SDKs,
+// plus Countly (track_sessions), Pug (session configured on init) and
+// TrafficSource (30-minute _ts_sid rotation).
+const SESSIONIZING: Platform[] = ["ga4", "matomo", "piwikpro", "mixpanel", "amplitude", "posthog", "heap", "countly", "pug", "trafficsource"];
 
 export interface ConflictOptions {
   /** Display-name resolver (Config passes PLATFORM_META short names). */
@@ -71,14 +76,29 @@ export function detectPlatformConflicts(
     });
   }
 
+  const sessionizers = SESSIONIZING.filter((p) => enabled.has(p));
+  if (sessionizers.length >= 3) {
+    conflicts.push({
+      id: "session-definition-overload",
+      severity: "warning",
+      title: `${sessionizers.length} tools sessionize independently`,
+      detail: `${names(sessionizers)} each start and expire sessions on their own triggers/timeouts (e.g. TrafficSource's 30-minute rotation, GA4's inactivity window), so the same visit lands in different session counts and durations in every dashboard.`,
+      suggestion: "Pick one tool's session definition as your reporting source of truth and use the others for event-level comparison only.",
+      platforms: sessionizers,
+    });
+  }
+
   const experiments = EXPERIMENTS.filter((p) => enabled.has(p));
   if (experiments.length >= 2) {
+    const ldNote = experiments.includes("launchdarkly")
+      ? " LaunchDarkly isn't evaluated by this demo (SDK init + track only), so only Statsig/AB Tasty resolve hero_cta_v1 here."
+      : "";
     conflicts.push({
       id: "dual-experiment",
       severity: "warning",
-      title: "Two experiment tools can disagree on assignment",
-      detail: `${names(experiments)} both bucket visitors independently (sticky per browser in this demo), so one tool can show “control” while the other shows “treatment” for hero_cta_v1.`,
-      suggestion: "Run one experiment provider per test, or keep the other tool's test drafts paused.",
+      title: "Experiment tools can disagree on assignment",
+      detail: `${names(experiments)} can each bucket visitors independently (sticky per browser in this demo), so one tool can show “control” while another shows “treatment” for hero_cta_v1.${ldNote}`,
+      suggestion: "Run one experiment provider per test, or keep the other tools' tests paused.",
       platforms: experiments,
     });
   }

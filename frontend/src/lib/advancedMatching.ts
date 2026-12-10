@@ -43,36 +43,36 @@ const pick = (m: MatchParams, ...keys: string[]): unknown => {
   return undefined;
 };
 
-/** OpenAI `oaiq("init", { user })` object: hashed *_sha256 fields + plain geo. */
+/** OpenAI `oaiq("init", { user })` object: hashed *_sha256 fields + plain geo. Accepts canonical short keys (em/ph/fn/ln/ct/st/zp) and legacy long forms. */
 export function buildOpenAIUser(m: MatchParams): MatchParams {
   const out: MatchParams = {};
-  const email = normalizeMatchEmail(pick(m, "email"));
+  const email = normalizeMatchEmail(pick(m, "em", "email"));
   if (email) out.email_sha256 = hashMatchValue(email);
-  const phone = normalizeMatchPhone(pick(m, "phone", "phone_number"));
+  const phone = normalizeMatchPhone(pick(m, "ph", "phone", "phone_number"));
   if (phone) out.phone_number_sha256 = hashMatchValue(phone);
   const externalId = str(pick(m, "external_id", "user_id"));
   if (externalId) out.external_id_sha256 = hashMatchValue(externalId);
-  const fn = normalizeMatchName(pick(m, "first_name"));
+  const fn = normalizeMatchName(pick(m, "fn", "first_name"));
   if (fn) out.first_name_sha256 = hashMatchValue(fn);
-  const ln = normalizeMatchName(pick(m, "last_name"));
+  const ln = normalizeMatchName(pick(m, "ln", "last_name"));
   if (ln) out.last_name_sha256 = hashMatchValue(ln);
   const country = str(pick(m, "country"));
   if (country) out.country = country.length === 2 ? country.toUpperCase() : country;
-  const city = str(pick(m, "city"));
+  const city = str(pick(m, "ct", "city"));
   if (city) out.city = city;
-  const region = str(pick(m, "region", "state"));
+  const region = str(pick(m, "st", "state", "region"));
   if (region) out.region = region;
-  const postal = str(pick(m, "postal_code", "zip"));
+  const postal = str(pick(m, "zp", "postal_code", "zip"));
   if (postal) out.postal_code = postal;
   return out;
 }
 
-/** Snap Pixel init third argument: hashed email/phone only. */
+/** Snap Pixel init third argument: hashed email/phone only. Accepts short (em/ph) and legacy long-form keys. */
 export function buildSnapUser(m: MatchParams): MatchParams {
   const out: MatchParams = {};
-  const email = normalizeMatchEmail(pick(m, "email"));
+  const email = normalizeMatchEmail(pick(m, "em", "email"));
   if (email) out.user_email = hashMatchValue(email);
-  const phone = normalizeMatchPhone(pick(m, "phone", "phone_number"));
+  const phone = normalizeMatchPhone(pick(m, "ph", "phone", "phone_number"));
   if (phone) out.user_phone_number = hashMatchValue(phone);
   return out;
 }

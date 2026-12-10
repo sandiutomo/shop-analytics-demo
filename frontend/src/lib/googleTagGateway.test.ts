@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 
 // analytics.ts reads `window` at module scope; stub it before importing.
 (globalThis as Record<string, unknown>).window ??= globalThis;
-const { gatewayValidationUrls, googleTagScriptUrl, validateGoogleTagGateway } = await import("@/lib/analytics");
+const { gatewayValidationUrls, googleTagScriptUrl, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL } = await import("@/lib/analytics");
+
+describe("DEFAULT_GOOGLE_TAG_GATEWAY_URL", () => {
+  it("points at the prod Vercel /metrics proxy and builds fps-root script URLs", () => {
+    expect(DEFAULT_GOOGLE_TAG_GATEWAY_URL).toBe("https://shop-analytics-demo.vercel.app/metrics/");
+    expect(googleTagScriptUrl(DEFAULT_GOOGLE_TAG_GATEWAY_URL, "gtag/js", "G-X")).toBe("https://shop-analytics-demo.vercel.app/metrics/");
+    expect(googleTagScriptUrl(DEFAULT_GOOGLE_TAG_GATEWAY_URL, "gtm.js", "GTM-X")).toBe("https://shop-analytics-demo.vercel.app/metrics/?id=GTM-X");
+  });
+});
 
 describe("googleTagScriptUrl (official fps.goog GTG shape)", () => {
   it("serves gtag.js at the measurement-path root, no suffix or query", () => {

@@ -6,6 +6,7 @@ import { Check, CreditCard, Landmark, Minus, Plus, Smartphone } from "lucide-rea
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
 import { effectiveMatchData, loadLastShipping, saveLastShipping, shippingDefaultsFromMatchData } from "@/lib/presets";
+import { stashEcUserDataForGtm } from "@/lib/analytics";
 import { CURRENCY } from "@/lib/products";
 import { cartValue, toItem, useShop } from "@/context/ShopContext";
 import { idr, useTrackOnce } from "@/hooks/useTrackOnce";
@@ -39,11 +40,11 @@ function Section({ n, title, done, active, children }: { n: number; title: strin
   );
 }
 
-function Field({ id, label, value, onChange, testid, type = "text", placeholder }: { id: string; label: string; value: string; onChange: (v: string) => void; testid: string; type?: string; placeholder?: string }) {
+function Field({ id, label, value, onChange, testid, type = "text", placeholder, readOnly = false }: { id: string; label: string; value: string; onChange: (v: string) => void; testid: string; type?: string; placeholder?: string; readOnly?: boolean }) {
   return (
     <div>
       <Label htmlFor={id} className="text-xs text-[#6E6E73]">{label}</Label>
-      <Input id={id} type={type} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="mt-1.5 h-11 bg-white" data-testid={testid} />
+      <Input id={id} type={type} value={value} placeholder={placeholder} readOnly={readOnly} onChange={(e) => onChange(e.target.value)} className={`mt-1.5 h-11 ${readOnly ? "cursor-default bg-[#F5F5F7] text-[#424245]" : "bg-white"}`} data-testid={testid} />
     </div>
   );
 }
@@ -54,9 +55,11 @@ export default function Cart() {
   const subtotal = cartValue(cart);
   const items = cart.map((l) => toItem(l.product, l.quantity));
 
-  // Defaults reflect the effective Customer match data — last checkout's
-  // shipping customer, else saved Config match data (so editing first_name
-  // in Config changes the prefilled checkout name), else the demo persona.
+  // Shipping identity fields are READ-ONLY and reflect the effective Customer
+  // match data — last order's shipping (itself populated from Config), else
+  // saved Config match data (editing first_name in Config changes the
+  // checkout name), else the demo persona. Editing happens in Config only,
+  // so checkout user_data always matches the advanced-matching config.
   const [shipping, setShipping] = useState<ShippingInfo>(() => {
     const last = loadLastShipping();
     return last
@@ -64,7 +67,7 @@ export default function Cart() {
       : shippingDefaultsFromMatchData(effectiveMatchData(config?.customer_match_data));
   });
   // Config may arrive after mount (direct /cart load): re-derive defaults
-  // once it lands, unless the user already started typing shipping details.
+  // once it lands, unless the user already changed the shipping tier.
   const shippingTouched = useRef(false);
   useEffect(() => {
     if (!config || shippingTouched.current || loadLastShipping()) return;
@@ -139,6 +142,9 @@ export default function Cart() {
       // Remember this customer: Config "Customer match data" and next-load
       // init-time advanced matching reflect the shipping details typed here.
       saveLastShipping(order.shipping);
+      // GTM enhanced conversions: stash consented user_data now (sessionStorage)
+      // so container tags can read it programmatically at purchase.
+      stashEcUserDataForGtm(order.shipping);
       // No purchase track here: ThankYou fires it on mount, after its own
       // page_view — so page_view always precedes purchase in the log.
       clearCart();
@@ -204,17 +210,18 @@ export default function Cart() {
           </section>
 
           <Section n={1} title="Shipping" done={shippingDone} active={!shippingDone}>
+            <p className="mb-4 text-xs leading-relaxed text-[#86868B]" data-testid="checkout-shipping-locked-note">Prefilled from Customer match data on the Config page and locked — edit it there to change these details.</p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field id="name" label="Full name" value={shipping.full_name} onChange={setS("full_name")} testid="checkout-shipping-name-input" />
-              <Field id="email" label="Email" type="email" value={shipping.email} onChange={setS("email")} testid="checkout-shipping-email-input" />
-              <Field id="phone" label="Phone (optional)" type="tel" placeholder="+6281234567890" value={shipping.phone ?? ""} onChange={setS("phone")} testid="checkout-shipping-phone-input" />
+              <Field id="name" label="Full name" value={shipping.full_name} onChange={setS("full_name")} testid="checkout-shipping-name-input" readOnly />
+              <Field id="email" label="Email" type="email" value={shipping.email} onChange={setS("email")} testid="checkout-shipping-email-input" readOnly />
+              <Field id="phone" label="Phone (optional)" type="tel" placeholder="+6281234567890" value={shipping.phone ?? ""} onChange={setS("phone")} testid="checkout-shipping-phone-input" readOnly />
               <div className="sm:col-span-2">
-                <Field id="address" label="Street address" value={shipping.address} onChange={setS("address")} testid="checkout-shipping-address-input" />
+                <Field id="address" label="Street address" value={shipping.address} onChange={setS("address")} testid="checkout-shipping-address-input" readOnly />
               </div>
-              <Field id="city" label="City" value={shipping.city} onChange={setS("city")} testid="checkout-shipping-city-input" />
-              <Field id="postal" label="Postal code" value={shipping.postal_code} onChange={setS("postal_code")} testid="checkout-shipping-postal-input" />
+              <Field id="city" label="City" value={shipping.city} onChange={setS("city")} testid="checkout-shipping-city-input" readOnly />
+              <Field id="postal" label="Postal code" value={shipping.postal_code} onChange={setS("postal_code")} testid="checkout-shipping-postal-input" readOnly />
               <div className="sm:col-span-2">
-                <Field id="country" label="Country" value={shipping.country} onChange={setS("country")} testid="checkout-shipping-country-input" />
+                <Field id="country" label="Country" value={shipping.country} onChange={setS("country")} testid="checkout-shipping-country-input" readOnly />
               </div>
             </div>
             <div className="mt-5 grid gap-3 sm:grid-cols-2">

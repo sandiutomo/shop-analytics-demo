@@ -87,6 +87,9 @@ android-sdk/
 # Testing workspace artifacts
 /tests/test-results/
 
+# Design mockups + screenshots (scratch artifacts, keep on disk only)
+design-mockups/
+
 # overlay black-box crash/user-report dumps — session data, never history
 **/.emergent/recordings/
 .env*

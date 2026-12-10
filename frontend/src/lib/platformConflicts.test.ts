@@ -48,13 +48,30 @@ describe("platform conflicts (warnings only, never blocking)", () => {
   it("does not flag duplicate identify — messy overlap is expected in the sandbox demo", () => {
     const stack = [setting("mixpanel"), setting("amplitude"), setting("posthog")];
     expect(ids(stack)).not.toContain("duplicate-identify");
-    expect(detectPlatformConflicts(stack)).toEqual([]);
+  });
+
+  it("flags 3+ independently sessionizing tools, including Countly, Pug and TrafficSource", () => {
+    expect(ids([setting("ga4"), setting("countly"), setting("trafficsource")])).toContain("session-definition-overload");
+    const hit = detectPlatformConflicts([setting("pug"), setting("countly"), setting("mixpanel")]).find((c) => c.id === "session-definition-overload");
+    expect(hit?.platforms).toEqual(expect.arrayContaining(["pug", "countly", "mixpanel"]));
+    expect(ids([setting("countly"), setting("pug")])).not.toContain("session-definition-overload");
+    expect(ids([setting("ga4"), setting("countly")])).not.toContain("session-definition-overload");
+    expect(ids([setting("countly")])).not.toContain("session-definition-overload");
   });
 
   it("flags dual experiment tools and multiple tag managers", () => {
     expect(ids([setting("abtasty"), setting("statsig")])).toContain("dual-experiment");
     expect(ids([setting("gtm"), setting("tealium")])).toContain("multiple-tag-managers");
     expect(ids([setting("gtm")])).not.toContain("multiple-tag-managers");
+  });
+
+  it("includes LaunchDarkly in dual-experiment, noting the demo does not evaluate its flags", () => {
+    const hit = detectPlatformConflicts([setting("statsig"), setting("launchdarkly")]).find((c) => c.id === "dual-experiment");
+    expect(hit).toBeDefined();
+    expect(hit?.platforms).toEqual(["statsig", "launchdarkly"]);
+    expect(hit?.detail).toMatch(/LaunchDarkly isn't evaluated by this demo/);
+    expect(ids([setting("abtasty"), setting("launchdarkly")])).toContain("dual-experiment");
+    expect(ids([setting("launchdarkly")])).not.toContain("dual-experiment");
   });
 
   it("stays quiet for a clean single-platform stack", () => {

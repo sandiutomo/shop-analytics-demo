@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   buildUserData,
+  clearEcUserData,
+  EC_STORAGE_KEY,
+  loadEcUserData,
   normalizePhoneE164,
   parseEcEm,
+  saveEcUserData,
   splitFullName,
   toIsoCountryCode,
   userDataAllowed,
@@ -84,14 +88,14 @@ describe("toIsoCountryCode", () => {
 });
 
 describe("userDataAllowed consent gate", () => {
-  it("supports GA4, Google Ads, and the advanced-matching ad pixels only", () => {
+  it("supports GA4, GTM, Google Ads, and the advanced-matching ad pixels only", () => {
     expect(userDataSupported("ga4")).toBe(true);
+    expect(userDataSupported("gtm")).toBe(true);
     expect(userDataSupported("googleads")).toBe(true);
     expect(userDataSupported("fbpixel")).toBe(true);
     expect(userDataSupported("tiktok")).toBe(true);
     expect(userDataSupported("openai")).toBe(true);
     expect(userDataSupported("snappixel")).toBe(true);
-    expect(userDataSupported("gtm")).toBe(false);
     expect(userDataSupported("mixpanel")).toBe(false);
     expect(userDataSupported("linkedin")).toBe(false);
     expect(userDataSupported("bingads")).toBe(false);
@@ -119,9 +123,40 @@ describe("userDataAllowed consent gate", () => {
     }
   });
 
+  it("GTM needs BOTH analytics and advertising granted (its container may fire either Google tag)", () => {
+    expect(userDataAllowed("gtm", granted, true)).toBe(true);
+    expect(userDataAllowed("gtm", { ...granted, analytics: false }, true)).toBe(false);
+    expect(userDataAllowed("gtm", { ...granted, advertising: false }, true)).toBe(false);
+    expect(userDataAllowed("gtm", denied, true)).toBe(false);
+    expect(userDataAllowed("gtm", null, true)).toBe(false);
+    expect(userDataAllowed("gtm", null, false)).toBe(true);
+  });
+
   it("attaches freely when consent is not required, never for unsupported platforms", () => {
     expect(userDataAllowed("googleads", null, false)).toBe(true);
     expect(userDataAllowed("mixpanel", granted, true)).toBe(false);
+  });
+});
+
+describe("EC sessionStorage stash (GTM container access)", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("round-trips saved user_data, tolerates malformed values, and clears", () => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("sessionStorage", {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => { store.set(k, String(v)); },
+      removeItem: (k: string) => { store.delete(k); },
+    });
+    expect(loadEcUserData()).toBeNull();
+    const ud = { email: "budi@example.com", phone_number: "+6281234567890" };
+    saveEcUserData(ud);
+    expect(store.get(EC_STORAGE_KEY)).toContain("budi@example.com");
+    expect(loadEcUserData()).toEqual(ud);
+    store.set(EC_STORAGE_KEY, "{not json");
+    expect(loadEcUserData()).toBeNull();
+    clearEcUserData();
+    expect(store.has(EC_STORAGE_KEY)).toBe(false);
   });
 });
 

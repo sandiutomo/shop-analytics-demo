@@ -52,6 +52,87 @@ export const DEMO_CUSTOMER = {
 } as const;
 
 /**
+ * Predefined advanced-matching keys (Meta's parameter set — ad platforms only
+ * accept these, so Config offers a dropdown instead of free-text keys).
+ * Canonical stored keys are the short forms; `format` states the value shape
+ * each platform expects (builders normalize plain values to it at send time).
+ */
+export interface MatchKeyDef {
+  key: string;
+  label: string;
+  format: string;
+  placeholder: string;
+}
+
+export const MATCH_KEY_DEFS: MatchKeyDef[] = [
+  { key: "em", label: "Email", format: "Lowercase string or SHA-256 hash", placeholder: "budi@example.com" },
+  { key: "ph", label: "Phone", format: "Digits only, including country code and area code", placeholder: "6281234567890" },
+  { key: "fn", label: "First Name", format: "Lowercase letters", placeholder: "budi" },
+  { key: "ln", label: "Last Name", format: "Lowercase letters", placeholder: "santoso" },
+  { key: "external_id", label: "External ID", format: "Unique advertiser ID (user ID, loyalty ID, or order ID)", placeholder: "cust_demo_1042" },
+  { key: "ge", label: "Gender", format: "Single lowercase letter (f or m)", placeholder: "f or m" },
+  { key: "db", label: "Birthdate", format: "Digits in YYYYMMDD format", placeholder: "19900101" },
+  { key: "ct", label: "City", format: "Lowercase with spaces removed", placeholder: "jakartaselatan" },
+  { key: "st", label: "State/Province", format: "Lowercase two-letter code", placeholder: "jk" },
+  { key: "zp", label: "Zip/Postal Code", format: "String value", placeholder: "12190" },
+  { key: "country", label: "Country", format: "Lowercase two-letter country code", placeholder: "id" },
+];
+
+export const MATCH_KEYS: string[] = MATCH_KEY_DEFS.map((d) => d.key);
+
+/** Legacy long-form / alias keys → canonical predefined key. */
+const MATCH_KEY_ALIASES: Record<string, string> = {
+  email: "em",
+  em: "em",
+  phone: "ph",
+  phone_number: "ph",
+  ph: "ph",
+  first_name: "fn",
+  fn: "fn",
+  last_name: "ln",
+  ln: "ln",
+  user_id: "external_id",
+  external_id: "external_id",
+  gender: "ge",
+  ge: "ge",
+  birthday: "db",
+  birthdate: "db",
+  db: "db",
+  city: "ct",
+  ct: "ct",
+  state: "st",
+  region: "st",
+  st: "st",
+  zip: "zp",
+  postal_code: "zp",
+  zp: "zp",
+  country: "country",
+};
+
+/** Canonical predefined key for a stored/legacy key, or undefined if not a match key. */
+export function normalizeMatchKey(key: string): string | undefined {
+  return MATCH_KEY_ALIASES[key.trim().toLowerCase()];
+}
+
+/**
+ * Canonicalize match rows to the predefined key set: legacy long-form keys
+ * map to short forms, unknown free-text keys are dropped (platforms ignore
+ * them anyway), and duplicates keep the first row per key.
+ */
+export function normalizeMatchRows(rows: KeyValue[] | null | undefined): KeyValue[] {
+  if (!rows?.length) return [];
+  const seen = new Set<string>();
+  const out: KeyValue[] = [];
+  for (const r of rows) {
+    const ck = normalizeMatchKey(r.key);
+    if (!ck || seen.has(ck)) continue;
+    seen.add(ck);
+    out.push({ key: ck, value: r.value });
+  }
+  return out;
+}
+
+/**
  * Customer match data derived from checkout shipping info (same mapping the
  * Config group edits by hand): split name, ISO alpha-2 country, blank fields
  * omitted. Init-time advanced matching (Meta/TikTok/OpenAI/Snap) reads this
@@ -60,12 +141,12 @@ export const DEMO_CUSTOMER = {
 export function matchDataFromShipping(s: Pick<ShippingInfo, "full_name" | "email" | "phone" | "city" | "postal_code" | "country">): KeyValue[] {
   const name = splitFullName(s.full_name);
   const rows: [string, string | undefined][] = [
-    ["email", s.email?.trim()],
-    ["phone", s.phone?.trim()],
-    ["first_name", name.first_name],
-    ["last_name", name.last_name],
-    ["city", s.city?.trim()],
-    ["postal_code", s.postal_code?.trim()],
+    ["em", s.email?.trim()],
+    ["ph", s.phone?.trim()],
+    ["fn", name.first_name],
+    ["ln", name.last_name],
+    ["ct", s.city?.trim()],
+    ["zp", s.postal_code?.trim()],
     ["country", toIsoCountryCode(s.country)],
   ];
   return rows.filter(([, v]) => !!v).map(([key, value]) => ({ key, value: value as string }));
@@ -109,13 +190,31 @@ export function clearLastShipping(): void {
 
 /**
  * The one effective Customer match data source, last writer wins: the last
- * checkout's shipping (typed at Cart) beats saved Config rows (edited in
- * Config; saving there clears the shipping copy) beats the demo persona.
+ * order's shipping (itself populated from locked Config match data at
+ * checkout) beats saved Config rows (edited in Config; saving there clears
+ * the shipping copy) beats the demo persona.
  */
 export function effectiveMatchData(savedRows?: KeyValue[] | null): KeyValue[] {
   const last = loadLastShipping();
   if (last) return matchDataFromShipping(last);
-  return savedRows?.length ? savedRows : DEMO_MATCH_DATA;
+  const normalized = normalizeMatchRows(savedRows);
+  return normalized.length ? normalized : DEMO_MATCH_DATA;
+}
+
+/**
+ * Email (`em`) and phone (`ph`) are the required Customer match identifiers,
+ * so Config always shows their rows with locked keys (values stay editable).
+ * Rows are canonicalized to the predefined key set first (legacy long-form
+ * keys map over, unknown keys drop); sets missing either identifier get a
+ * blank row (em first, ph right after it).
+ */
+export function ensureRequiredMatchKeys(rows: KeyValue[]): KeyValue[] {
+  const out = normalizeMatchRows(rows);
+  const emailIdx = out.findIndex((r) => r.key === "em");
+  const hasPhone = out.some((r) => r.key === "ph");
+  if (!hasPhone) out.splice(emailIdx >= 0 ? emailIdx + 1 : 0, 0, { key: "ph", value: "" });
+  if (emailIdx < 0) out.unshift({ key: "em", value: "" });
+  return out;
 }
 
 const ISO_TO_COUNTRY_NAME: Record<string, string> = {
@@ -137,24 +236,26 @@ const ISO_TO_COUNTRY_NAME: Record<string, string> = {
 
 /**
  * Checkout shipping defaults derived from Customer match data rows, so edits
- * made in Config (e.g. first_name) show up as the prefilled checkout customer.
+ * made in Config (e.g. fn) show up as the prefilled checkout customer.
+ * Accepts the canonical short keys (`em`, `ph`, …) and legacy long forms.
  * Missing fields fall back to the demo persona; country shows the full name.
  */
 export function shippingDefaultsFromMatchData(rows: KeyValue[]): ShippingInfo {
   const byKey = new Map<string, string>();
   for (const r of rows) {
-    const k = r.key.trim().toLowerCase();
+    const raw = r.key.trim().toLowerCase();
+    const k = normalizeMatchKey(raw) ?? raw;
     if (k && r.value.trim() && !byKey.has(k)) byKey.set(k, r.value.trim());
   }
-  const name = [byKey.get("first_name"), byKey.get("last_name")].filter(Boolean).join(" ");
+  const name = [byKey.get("fn"), byKey.get("ln")].filter(Boolean).join(" ");
   const countryCode = byKey.get("country");
   return {
     full_name: name || DEMO_CUSTOMER.full_name,
-    email: byKey.get("email") ?? DEMO_CUSTOMER.email,
-    phone: byKey.get("phone") ?? byKey.get("phone_number") ?? DEMO_CUSTOMER.phone,
+    email: byKey.get("em") ?? DEMO_CUSTOMER.email,
+    phone: byKey.get("ph") ?? DEMO_CUSTOMER.phone,
     address: byKey.get("address") ?? byKey.get("street") ?? byKey.get("street_address") ?? DEMO_CUSTOMER.address,
-    city: byKey.get("city") ?? DEMO_CUSTOMER.city,
-    postal_code: byKey.get("postal_code") ?? DEMO_CUSTOMER.postal_code,
+    city: byKey.get("ct") ?? DEMO_CUSTOMER.city,
+    postal_code: byKey.get("zp") ?? DEMO_CUSTOMER.postal_code,
     country: (countryCode && ISO_TO_COUNTRY_NAME[countryCode.toUpperCase()]) || countryCode || DEMO_CUSTOMER.country,
     shipping_tier: "Standard",
   };

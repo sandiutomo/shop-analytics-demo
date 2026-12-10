@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import { apiGet } from "@/lib/api";
-import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, setStatusListener, updateConsent } from "@/lib/analytics";
+import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL } from "@/lib/analytics";
 import { onAutoHit, setBlockedPlatforms } from "@/lib/netmon";
 import { isConsentExpired, normalizeScenarioId, scenarioById, type ConsentScenarioId } from "@/lib/consentScenarios";
 import { CURRENCY } from "@/lib/products";
@@ -296,7 +296,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       consent: consentRef.current,
       identifyId,
       experimentUserId: visitorId,
-      googleTagGatewayUrl: config.google_tag_gateway_enabled ? config.google_tag_gateway_url : null,
+      googleTagGatewayUrl: config.google_tag_gateway_enabled ? (config.google_tag_gateway_url ?? DEFAULT_GOOGLE_TAG_GATEWAY_URL) : null,
       scenarioDefaultConsent: scenarioById(consentScenario).defaultConsent,
     });
     if (!res.ok) {

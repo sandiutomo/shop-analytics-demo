@@ -49,6 +49,30 @@ describe("buildOpenAIUser", () => {
     });
   });
 
+  it("accepts canonical short keys (em/ph/fn/ln/ct/st/zp) like the long forms", () => {
+    expect(buildOpenAIUser({
+      em: "Budi@Example.com",
+      ph: "+6281234567890",
+      external_id: "cust_demo_1042",
+      fn: "Budi",
+      ln: "Santoso",
+      ct: "Jakarta Selatan",
+      st: "JK",
+      zp: "12190",
+      country: "id",
+    })).toEqual({
+      email_sha256: "0b56f1259b38a335ddd59dde3b9e33ce84db52ca53b050c4d28e1fd0bb2b1525",
+      phone_number_sha256: "dd752605096029a73495a91862983963e1947a834a4300808074185af10bb725",
+      external_id_sha256: "516e1b22430b49eb43a5c87b80568607d7eeed598bae4d036c97f4a96302e683",
+      first_name_sha256: "24263bfaefb124c488c2f5e63d1d30b418f51d0d6f5b380aa1956ec40ea57278",
+      last_name_sha256: "884ace7632428d815f546c2b854dbfdc0d89f5a0d348444d6237e2dc404892f8",
+      country: "ID",
+      city: "Jakarta Selatan",
+      region: "JK",
+      postal_code: "12190",
+    });
+  });
+
   it("accepts external_id / phone_number aliases and state→region, omits blanks", () => {
     expect(buildOpenAIUser({ external_id: "x1", phone_number: "+14155552671", state: "CA" })).toMatchObject({
       phone_number_sha256: "758fbf68945f21c416814c539ab578876c8d98fb69e6da692def92cd52417fe0",
@@ -66,5 +90,10 @@ describe("buildSnapUser", () => {
       user_phone_number: "dd752605096029a73495a91862983963e1947a834a4300808074185af10bb725",
     });
     expect(buildSnapUser({ city: "Jakarta" })).toEqual({});
+    // canonical short keys hash identically
+    expect(buildSnapUser({ em: "budi@example.com", ph: "+6281234567890" })).toEqual({
+      user_email: "0b56f1259b38a335ddd59dde3b9e33ce84db52ca53b050c4d28e1fd0bb2b1525",
+      user_phone_number: "dd752605096029a73495a91862983963e1947a834a4300808074185af10bb725",
+    });
   });
 });

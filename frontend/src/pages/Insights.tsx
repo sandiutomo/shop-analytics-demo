@@ -251,6 +251,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "sessionStorage", name: "aura.attribution.v1", platform: "Storefront demo", usage: "Keeps campaign attribution details for the current tab." },
   { type: "sessionStorage", name: "aura.identify.mark", platform: "Storefront demo", usage: "Prevents duplicate user-identification events in the current tab." },
   { type: "sessionStorage", name: "aura.replay.<platform>", platform: "Storefront demo", usage: "Keeps a replay sampling decision consistent for a platform during the session." },
+  { type: "sessionStorage", name: "aura.ecUserData.v1", platform: "Storefront demo", usage: "Stashes consented checkout user_data for GTM enhanced conversions so container tags can read it programmatically until purchase." },
 
   // Plausible — cookieless by default; the script only writes an opt-out flag.
   { type: "localStorage", name: "plausible_ignore", platform: "Plausible", usage: "Opt-out flag; when set, Plausible ignores this browser (used for testing/internal traffic)." },
@@ -432,9 +433,57 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "cisession_dd", platform: "Microsoft D365", usage: "Session identifier and timing for web-tracking session grouping." },
   { type: "localStorage", name: "cisession_previous", platform: "Microsoft D365", usage: "Last tracked page URL, used as the previous page in web interactions." },
 
-  // Triple Whale, Elevar, Insider, and Salesforce set their visitor IDs server-side or
-  // inside their SDK storage; no stable public cookie/storage names are documented or
-  // verifiable, so no invented entries are listed here.
+  // Countly (countly-sdk-web 26.8.1) — keys are "<app-key>/cly_<name>" (prefixed with
+  // "<namespace>/" when init.namespace is set), in localStorage by default with a 30-day
+  // cookie fallback; values are serialized except cly_id, which is the raw device ID.
+  { type: "localStorage", name: "<app-key>/cly_id", platform: "Countly", usage: "Countly device ID (raw string); the offline temporary ID [CLY]_temp_id is stored here too." },
+  { type: "localStorage", name: "<app-key>/cly_id_type", platform: "Countly", usage: "Device ID type (DeviceIdType) recorded for the previous session so queued events can be flushed under the right ID." },
+  { type: "localStorage", name: "<app-key>/cly_session", platform: "Countly", usage: "Session expiry timestamp (seconds since epoch) gating session continuation." },
+  { type: "localStorage", name: "<app-key>/cly_ignore", platform: "Countly", usage: "Opt-out flag: when present at init, the visitor is ignored (ignore_visitor)." },
+  { type: "localStorage", name: "<app-key>/cly_config", platform: "Countly", usage: "Cached server configuration fetched from the Countly server." },
+  { type: "localStorage", name: "<app-key>/cly_remote_configs", platform: "Countly", usage: "Cached remote-config values." },
+  { type: "localStorage", name: "<app-key>/cly_token", platform: "Countly", usage: "Web push notification token." },
+  { type: "localStorage", name: "<app-key>/cly_cmp_id", platform: "Countly", usage: "Campaign ID captured from the cly_id URL parameter." },
+  { type: "localStorage", name: "<app-key>/cly_cmp_uid", platform: "Countly", usage: "Campaign user ID captured from the cly_uid URL parameter." },
+  { type: "localStorage", name: "<app-key>/cly_fb_widgets", platform: "Countly", usage: "Feedback-widget state (cleared on SDK halt/reset)." },
+  { type: "localStorage", name: "<app-key>/cly_old_token", platform: "Countly", usage: "Legacy push token from an older SDK, cleared on halt/reset." },
+  { type: "localStorage", name: "<app-key>/cly_hc_*", platform: "Countly", usage: "Request health-check/backoff diagnostic counters (error/warning counts, last status code/message, backoff counts)." },
+  { type: "sessionStorage", name: "<app-key>/cly_queue", platform: "Countly", usage: "Queued request payloads for this tab, awaiting delivery (falls back to localStorage when sessionStorage is unavailable; unsent requests are left in localStorage on page hide)." },
+  { type: "sessionStorage", name: "<app-key>/cly_event", platform: "Countly", usage: "Queued custom events for this tab, awaiting delivery (same fallbacks as cly_queue)." },
+  { type: "Cookie", name: "<app-key>/cly_*", platform: "Countly", usage: "Cookie fallback copies (30-day expiry) of the cly_* keys, written when localStorage is unavailable." },
+
+  // Pug (pug.min.js) — layered storage: localStorage primary, cookie mirror/authoritative when a
+  // cross-subdomain cookie domain is configured; values are expiry-prefixed ("<expiresAt-ms>|<value>").
+  // Project keys are __pug_<project-id>_<suffix>__.
+  { type: "localStorage", name: "pug_device_id", platform: "Pug", usage: "Push device ID; identify() reads it from localStorage to link the device (this web bundle reads but does not write it)." },
+  { type: "localStorage", name: "__pug_<project-id>_profile__", platform: "Pug", usage: "Anonymous profile ID persisted across page loads (requires the consent gate)." },
+  { type: "localStorage", name: "__pug_<project-id>_external_id__", platform: "Pug", usage: "Identified external/user ID set by identify() (reserved cookieless-/crawler- prefixes are discarded)." },
+  { type: "localStorage", name: "__pug_<project-id>_queue__", platform: "Pug", usage: "Queued events awaiting delivery (held in memory instead in cookieless mode)." },
+  { type: "localStorage", name: "__pug_<project-id>_session__", platform: "Pug", usage: "Session state (idle/max session timeouts)." },
+  { type: "localStorage", name: "__pug_<project-id>_tabs__", platform: "Pug", usage: "Open-tab registry (tab id to last-seen timestamps) for closed-tab detection; only when localStorage is available and cross-subdomain mode is off." },
+  { type: "localStorage", name: "__pug_<project-id>_consent__", platform: "Pug", usage: "Persisted tracking-consent choice (only when trackingConsent.persist is true)." },
+  { type: "Cookie", name: "__pug_probe_<random>__", platform: "Pug", usage: "Transient cross-subdomain discovery probe cookie (parent-domain writability check, deleted immediately after the check)." },
+
+  // TrafficSource (t.js) — visitor/session IDs live in Web Storage and are mirrored into first-party cookies.
+  { type: "localStorage", name: "_ts_vid", platform: "TrafficSource", usage: "Persistent visitor ID (source of truth; generated once per browser)." },
+  { type: "Cookie", name: "_ts_vid", platform: "TrafficSource", usage: "Mirror of the visitor ID (1-year, SameSite=Lax)." },
+  { type: "sessionStorage", name: "_ts_sid", platform: "TrafficSource", usage: "Session ID for this tab (rotates after 30 minutes of inactivity)." },
+  { type: "Cookie", name: "_ts_sid", platform: "TrafficSource", usage: "Mirror of the session ID (30-minute, SameSite=Lax)." },
+  { type: "sessionStorage", name: "_ts_sts", platform: "TrafficSource", usage: "Last-activity timestamp driving the 30-minute session rotation." },
+  { type: "localStorage", name: "_ts_ref", platform: "TrafficSource", usage: "Affiliate ref parameter (?ref=...) persisted for attribution on later pageviews." },
+
+  // LaunchDarkly (launchdarkly-js-client-sdk v3) — localStorage only; events are queued in memory,
+  // and only flag/context/diagnostic state persists.
+  { type: "localStorage", name: "ld:<client-side-id>:<context>", platform: "LaunchDarkly", usage: "Cached flag evaluations for the current context (suffix is the context key/hash, or the base64-encoded context)." },
+  { type: "localStorage", name: "ld:<client-side-id>:$diagnostics", platform: "LaunchDarkly", usage: "Persisted diagnostics accumulator state (stream init/ping stats)." },
+  { type: "localStorage", name: "ld:$anonUserId", platform: "LaunchDarkly", usage: "Generated UUID assigned to an anonymous user context that arrives without a key." },
+  { type: "localStorage", name: "ld:$contextKey:<kind>", platform: "LaunchDarkly", usage: "Generated key persisted for a context kind whose context arrives without a key." },
+
+  // Google Tag Manager is a tag manager and sets no visitor cookie of its own; any storage comes
+  // from the tags deployed in the container (e.g. GA4's _ga). Elevar, Insider, and Salesforce
+  // (Data Cloud / Marketing Cloud) keep their visitor IDs server-side or inside their SDKs; no
+  // stable public cookie/storage names are documented or verifiable, so no invented entries
+  // are listed for them.
 ];
 
 export default function Insights() {

@@ -213,9 +213,12 @@ export interface ConsentCodes {
   gcd: string;
 }
 
-/** Enhanced-conversions outcome for a dispatch whose code carried `user_data`. errors = decoded `em` codes. */
+/** Enhanced-conversions outcome for a dispatch whose code carried `user_data`. errors = decoded `em` codes;
+ *  emPresent = the observed hit actually carried an `em` parameter (false until a hit is seen — e.g. a GTM
+ *  container that never maps the pushed `user_data` into its tags). */
 export interface EcInfo {
   attached: boolean;
+  emPresent?: boolean;
   errors: { code: string; label: string }[];
 }
 

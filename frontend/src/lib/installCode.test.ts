@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/types";
 
 // analytics.ts reads `window` at module scope; stub it before importing.
 (globalThis as Record<string, unknown>).window ??= globalThis;
-const { installCode } = await import("@/lib/analytics");
+const { installCode, PLATFORM_META } = await import("@/lib/analytics");
 const { formatCode } = await import("@/lib/formatCode");
 
 const user = { user_id: "cust_demo_1042", loyalty_tier: "gold" };
@@ -19,6 +19,7 @@ const match = {
 
 const CASES: [Platform, string, string][] = [
   ["ga4", "G-DEMO123456", "Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config)"],
+  ["gtm", "GTM-DEMO123", "Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config)"],
   ["googleads", "AW-123456789", "Enhanced conversions (needs the Enhanced conversions toggle in Config)"],
   ["fbpixel", "123456789012345", "Advanced matching (needs the Advanced matching toggle in Config)"],
   ["tiktok", "C4DEMO1234567890", "Advanced matching (needs the Advanced matching toggle in Config)"],
@@ -33,6 +34,35 @@ describe("installCode enhanced-conversions comments", () => {
       expect(out).toContain(needle);
       expect(formatCode(out)).not.toContain("////");
     }
+  });
+
+  it("GTM snippet documents both container access paths for pushed user_data", () => {
+    const out = installCode({ platform: "gtm", analytics_id: "GTM-DEMO123", user_data_enabled: true }, user, false, null, match);
+    expect(out).toContain("sessionStorage['aura.ecUserData.v1']");
+    expect(out).toContain("Data Layer Variable named user_data");
+    expect(out).toContain("analytics + advertising consent");
+  });
+
+  it("canonical short match keys (em/ph/fn/…) map per platform, like legacy long forms", () => {
+    const shortMatch = { em: "Budi@Example.com", ph: "+6281234567890", fn: "Budi", ln: "Santoso", ct: "Jakarta Selatan", zp: "12190", country: "ID", ge: "m", db: "19900101", st: "JK" };
+    const fb = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: true }, user, false, null, shortMatch);
+    expect(fb).toContain('"em":"budi@example.com"');
+    expect(fb).toContain('"ph":"6281234567890"');
+    expect(fb).toContain('"fn":"budi"');
+    expect(fb).toContain('"ct":"jakartaselatan"');
+    expect(fb).toContain('"ge":"m"');
+    expect(fb).toContain('"db":"19900101"');
+    const tt = installCode({ platform: "tiktok", analytics_id: "C4DEMO1234567890", user_data_enabled: true }, user, false, null, shortMatch);
+    expect(tt).toContain('"email":"Budi@Example.com"');
+    expect(tt).toContain('"phone_number":"+6281234567890"');
+    const oai = installCode({ platform: "openai", analytics_id: "pk_demo", user_data_enabled: true }, user, false, null, shortMatch);
+    expect(oai).toContain("email_sha256");
+    expect(oai).toContain('"region":"JK"');
+    const snap = installCode({ platform: "snappixel", analytics_id: "demo-snap", user_data_enabled: true }, user, false, null, shortMatch);
+    expect(snap).toContain("user_email");
+    // legacy long-form fixture (top of file) still maps for Meta
+    const fbLegacy = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: true }, user, false, null, match);
+    expect(fbLegacy).toContain('"em":"budi@example.com"');
   });
 
   it("all tag-management snippets carry a configuration disclaimer", () => {
@@ -54,6 +84,19 @@ describe("installCode enhanced-conversions comments", () => {
     const out = installCode({ platform: "gtm", analytics_id: "GTM-DEMO123" }, user);
     expect(out).toContain("Disclaimer: GTM loads only the container");
     expect(out).toContain("must be configured in GTM");
+  });
+
+  it("official-site links point at the current vendor URLs", () => {
+    expect(PLATFORM_META.treasuredata.website).toBe("https://www.treasure.ai/");
+    expect(PLATFORM_META.openai.website).toBe("https://ads.openai.com/");
+    expect(PLATFORM_META.launchdarkly.website).toBe("https://launchdarkly.com/");
+  });
+
+  it("LaunchDarkly snippet carries the experimentation disclaimer", () => {
+    const out = installCode({ platform: "launchdarkly", analytics_id: "demo-client-id" }, user);
+    expect(out).toContain("Disclaimer: LaunchDarkly is experimentation/feature flags, like AB Tasty and Statsig");
+    expect(out).toContain("does not evaluate the flag or assign variants");
+    expect(formatCode(out)).not.toContain("////");
   });
 
   it("new platforms render install snippets with their IDs", () => {

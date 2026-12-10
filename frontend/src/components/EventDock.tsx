@@ -61,9 +61,12 @@ function decodeGcdTitle(gcd: string): string | undefined {
 
 function StatusBar({ d, index }: { d: Dispatch; index: number }) {
   const st = STATE[d.status];
-  // Enhanced conversions: badge only once the hit is observed — green when user_data
-  // was sent with no `em` error codes, red with the decoded codes when Google flagged it.
-  const ecSent = !!d.ec?.attached && d.status === "sent" && d.ec.errors.length === 0;
+  // Enhanced conversions: badge only once the hit is observed — green when the hit
+  // carried a clean `em` (Google accepted user_data), amber when user_data was
+  // pushed but the hit has no `em` (e.g. a GTM container not mapping it into its
+  // tags), red with the decoded codes when Google flagged field problems.
+  const ecSent = !!d.ec?.attached && d.status === "sent" && d.ec.emPresent && d.ec.errors.length === 0;
+  const ecNoEm = !!d.ec?.attached && d.status === "sent" && !d.ec.emPresent && d.ec.errors.length === 0;
   const ecErrors = d.ec?.attached ? d.ec.errors : [];
   const decodedGcs = d.consentCodes ? decodeGcs(d.consentCodes.gcs) : null;
   return (
@@ -83,6 +86,14 @@ function StatusBar({ d, index }: { d: Dispatch; index: number }) {
           <span className="inline-flex items-center gap-1 rounded-full border border-[#30D158]/40 bg-[#30D158]/15 px-2 py-0.5 font-medium text-[#30D158]">
             <Fingerprint className="size-3" /> Enhanced conversions sent
           </span>
+        </p>
+      )}
+      {ecNoEm && (
+        <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1" data-testid={`event-log-item-${index}-ec-badge-${d.platform}`}>
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#FF9F0A]/40 bg-[#FF9F0A]/15 px-2 py-0.5 font-medium text-[#FF9F0A]">
+            <Fingerprint className="size-3" /> EC data pushed — no em on hit yet
+          </span>
+          <span className="text-[#98989D]">Google didn’t receive user_data on this hit</span>
         </p>
       )}
       {ecErrors.length > 0 && (

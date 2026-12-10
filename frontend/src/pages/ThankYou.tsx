@@ -74,7 +74,7 @@ export default function ThankYou() {
       discount: order.discount,
       purchase_type: "repeat",
       items: eventItems,
-    });
+    }, undefined, buildUserData(order.shipping));
   };
 
   const restart = () => {

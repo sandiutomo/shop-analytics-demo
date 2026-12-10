@@ -1,15 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, ArrowUpRight, Braces, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, Info, LoaderCircle, MousePointerClick, Plus, RotateCcw, ShieldCheck, Sparkles, TriangleAlert, User, Video, X } from "lucide-react";
-import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, clearLastShipping, effectiveMatchData, PRESETS, type Preset } from "@/lib/presets";
+import { Activity, ArrowRight, ArrowUpRight, Braces, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, FlaskConical, Info, LoaderCircle, Lock, MousePointerClick, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TriangleAlert, User, Video, X } from "lucide-react";
+import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, MATCH_KEY_DEFS, clearLastShipping, effectiveMatchData, ensureRequiredMatchKeys, normalizeMatchKey, PRESETS, type MatchKeyDef, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
-import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject, validateGoogleTagGateway, type GatewayValidation } from "@/lib/analytics";
+import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
 import { DEBUG_DEFAULT, debugSupported } from "@/lib/platformDebug";
 import { userDataSupported } from "@/lib/userData";
 import { detectPlatformConflicts } from "@/lib/platformConflicts";
 import { idFormatHint } from "@/lib/platformIdFormats";
+import { SiGoogle } from "@icons-pack/react-simple-icons";
 import { highlightCode } from "@/lib/codeHighlight";
 import { formatCode } from "@/lib/formatCode";
 import { autocaptureDefs, autocaptureSupported } from "@/lib/platformAutocapture";
@@ -23,6 +24,7 @@ import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSe
 
 type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; autocapture: Record<string, boolean> }>;
 const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
+const GROUP_SHORT_LABEL: Record<string, string> = { web: "Web", tagcdp: "Tag/CDP", product: "Product", replay: "Replay", engagement: "Engagement", experimentation: "Experimentation", ads: "Ads" };
 // Tag-management / pipeline platforms load a library or collector hook — the
 // actual tags, destinations and rules must be configured in the platform itself.
 const TAG_MANAGEMENT_DISCLAIMER: Partial<Record<Platform, string>> = {
@@ -35,6 +37,14 @@ const TAG_MANAGEMENT_DISCLAIMER: Partial<Record<Platform, string>> = {
   elevar: "Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working.",
 };
 const DISCLAIMER_CLASS = "mt-2 flex items-start gap-1.5 rounded-lg bg-[#F5F5F7] px-2.5 py-2 text-[11px] leading-snug text-[#6E6E73]";
+const SetupCode = ({ children }: { children: ReactNode }) => <code className="rounded bg-white/70 px-1 py-px font-mono text-[10px] text-[#1D1D1F]">{children}</code>;
+// A/B testing platforms: the experiment must exist in the platform, with the
+// exact hero_cta_v1 / control / treatment naming the demo resolves.
+const EXPERIMENTATION_SETUP: Partial<Record<Platform, ReactNode>> = {
+  statsig: <>Use a Statsig <SetupCode>client-</SetupCode> SDK key. Create the <SetupCode>hero_cta_v1</SetupCode> experiment with a <SetupCode>variant</SetupCode> parameter set to <SetupCode>control</SetupCode> or <SetupCode>treatment</SetupCode>, both groups in allocation. The demo resolves your variant on /shop and fires <SetupCode>experiment_exposure</SetupCode> (sticky per browser — clear <SetupCode>sdc.visitor.id</SetupCode> to retest).</>,
+  abtasty: <>Name the campaign <SetupCode>hero_cta_v1</SetupCode> with variations exactly <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>, and enter its campaign ID below. The demo resolves your variation on /shop and fires <SetupCode>experiment_exposure</SetupCode>.</>,
+  launchdarkly: <>Create the <SetupCode>hero_cta_v1</SetupCode> flag/experiment in LaunchDarkly with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> unlike Statsig/AB Tasty, it only initializes the SDK and sends <SetupCode>track</SetupCode> events — no flag evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
+};
 // Platforms whose extra field must be filled before saving (labelled "(required)" in the UI).
 const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider", "pug", "countly", "trafficsource"];
 const autocaptureDefaults = (p: Platform): Record<string, boolean> =>
@@ -50,10 +60,11 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   ga4: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
   googleads: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
-  fbpixel: "Sends Customer match data (email, phone, name, address + external_id) with fbq init for matching; the pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
-  tiktok: "Sends Customer match data (email, phone, external_id) via ttq.identify for matching. Sent only with advertising consent.",
-  openai: "Sends SHA-256 hashed Customer match data (email, phone, names, external_id + geo) in the oaiq init user object. Sent only with advertising consent.",
-  snappixel: "Sends SHA-256 hashed email/phone from Customer match data in the snaptr init call. Sent only with advertising consent.",
+  gtm: "Pushes consented checkout email, phone, and address as user_data to the dataLayer (and sessionStorage stash) on purchase for your container's Google tags to send as enhanced conversions. Requires analytics + advertising consent, and mapping {{user_data}} in your container.",
+  fbpixel: "Sends Customer match data (em, ph, fn, ln, ct, zp, country, external_id) with fbq init for matching; the pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
+  tiktok: "Sends Customer match data (em→email, ph→phone_number, external_id) via ttq.identify for matching. Sent only with advertising consent.",
+  openai: "Sends SHA-256 hashed Customer match data (em, ph, fn, ln, external_id + ct/st/zp/country geo) in the oaiq init user object. Sent only with advertising consent.",
+  snappixel: "Sends SHA-256 hashed em/ph from Customer match data in the snaptr init call. Sent only with advertising consent.",
 };
 const emptyDraft = (): Draft =>
   Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, autocapture: autocaptureDefaults(p) }])) as Draft;
@@ -76,34 +87,79 @@ function isSecureScriptUrl(value: string) {
   }
 }
 
-function KVEditor({ title, hint, rows, onChange, testid, keyPlaceholder = "key", valuePlaceholder = "value", addLabel, icon, columns2 = false, note }: { title: string; hint: string; rows: KeyValue[]; onChange: (r: KeyValue[]) => void; testid: string; keyPlaceholder?: string; valuePlaceholder?: string; addLabel?: string; icon?: ReactNode; columns2?: boolean; note?: string }) {
-  const update = (i: number, patch: Partial<KeyValue>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+function KVEditor({ title, hint, rows, onChange, testid, keyPlaceholder = "key", valuePlaceholder = "value", addLabel, icon, columns2 = false, note, titleLevel = 3, staticKeys, leadingKeys, keyOptions }: { title: string; hint: ReactNode; rows: KeyValue[]; onChange: (r: KeyValue[]) => void; testid: string; keyPlaceholder?: string; valuePlaceholder?: string; addLabel?: string; icon?: ReactNode; columns2?: boolean; note?: string; titleLevel?: 2 | 3; staticKeys?: string[]; leadingKeys?: string[]; keyOptions?: MatchKeyDef[] }) {
+  const staticSet = new Set((staticKeys ?? []).map((k) => k.trim().toLowerCase()));
+  const isStaticKey = (key: string) => staticSet.has(key.trim().toLowerCase());
+  const update = (i: number, patch: Partial<KeyValue>) => {
+    if (patch.key !== undefined && isStaticKey(rows[i]?.key ?? "")) return;
+    onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  };
+  // Optional two-column layout: rows whose key is in leadingKeys stack in the
+  // left column (in listed order), the rest flow in the right column.
+  const normKey = (k: string) => normalizeMatchKey(k) ?? k.trim().toLowerCase();
+  const keyDefOf = (key: string) => keyOptions?.find((d) => d.key === normalizeMatchKey(key));
+  const usedKeys = new Set(rows.map((r) => normKey(r.key)));
+  const allKeysUsed = !!keyOptions?.length && keyOptions.every((d) => usedKeys.has(d.key));
+  const indexed = rows.map((r, i) => ({ r, i }));
+  const leadingRank = new Map((leadingKeys ?? []).map((k, idx) => [normKey(k), idx]));
+  const leftRows = leadingKeys?.length ? indexed.filter(({ r }) => leadingRank.has(normKey(r.key))).sort((a, b) => (leadingRank.get(normKey(a.r.key))! - leadingRank.get(normKey(b.r.key))!) || a.i - b.i) : [];
+  const rightRows = leadingKeys?.length ? indexed.filter(({ r }) => !leadingRank.has(normKey(r.key))) : indexed;
+  const renderRow = ({ r, i }: { r: KeyValue; i: number }) => {
+    const isStatic = isStaticKey(r.key);
+    const keyDef = keyDefOf(r.key);
+    return (
+    <div key={i} className="flex animate-fade-up items-center gap-1 rounded-xl bg-[#F5F5F7] p-1" data-testid={`${testid}-row-${i}`}>
+      {isStatic && <Lock className="ml-1 size-3.5 shrink-0 text-[#86868B]" aria-hidden />}
+      {keyOptions && !isStatic ? (
+        <div className="relative min-w-0 flex-1">
+          <select value={normKey(r.key)} aria-label={`${title} key`} title={keyDef ? `${keyDef.key} (${keyDef.label}): ${keyDef.format}` : undefined} onChange={(e) => update(i, { key: e.target.value })} className="h-9 w-full min-w-0 appearance-none truncate rounded-lg border border-[#E5E5EA] bg-white pr-6 pl-1.5 font-mono text-[11px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 md:text-[11px]" data-testid={`${testid}-key-input-${i}`}>
+            {keyOptions.filter((d) => d.key === normKey(r.key) || !usedKeys.has(d.key)).map((d) => (
+              <option key={d.key} value={d.key} title={d.format}>{d.key} · {d.label}</option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute top-1/2 right-1.5 size-3.5 -translate-y-1/2 text-[#86868B]" aria-hidden />
+        </div>
+      ) : (
+      <Input value={r.key} placeholder={keyPlaceholder} aria-label={`${title} key`} readOnly={isStatic} title={isStatic ? `Required identifier — key is fixed${keyDef ? ` (${keyDef.format})` : ""}` : undefined} onChange={(e) => update(i, { key: e.target.value })} className={`h-9 flex-1 border-[#E5E5EA] px-1.5 font-mono text-[11px] md:text-[11px] ${isStatic ? "cursor-not-allowed bg-[#ECECF0] font-semibold text-[#424245]" : "bg-white"}`} data-testid={`${testid}-key-input-${i}`} />
+      )}
+      <Input value={r.value} placeholder={keyDef?.placeholder ?? valuePlaceholder} aria-label={`${title} value`} onChange={(e) => update(i, { value: e.target.value })} className="h-9 flex-1 border-[#E5E5EA] bg-white px-1.5 font-mono text-[11px] md:text-[11px]" data-testid={`${testid}-value-input-${i}`} />
+      {isStatic ? (
+        <span className="size-8 shrink-0" aria-hidden="true" />
+      ) : (
+      <button type="button" onClick={() => onChange(rows.filter((_, j) => j !== i))} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#86868B] transition-colors duration-150 hover:bg-white hover:text-[#D32F2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40" aria-label="Remove" data-testid={`${testid}-remove-button-${i}`}>
+        <X className="size-4" />
+      </button>
+      )}
+    </div>
+    );
+  };
+  const TitleTag = titleLevel === 2 ? "h2" : "h3";
   return (
     <section data-testid={`${testid}-section`}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {icon && <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7] text-[#1D1D1F]">{icon}</span>}
-        <h3 className="text-[15px] font-semibold leading-tight">{title}</h3>
+        {icon && <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white text-[#1D1D1F] ring-1 ring-[#E5E5EA]">{icon}</span>}
+        <TitleTag className="text-[15px] font-semibold leading-tight">{title}</TitleTag>
         <span className="text-xs text-[#86868B]">{hint}</span>
       </div>
-      <div className={columns2 ? "mt-3 grid gap-2 sm:grid-cols-2" : "mt-3 space-y-2"}>
-        {rows.map((r, i) => (
-          <div key={i} className="flex animate-fade-up items-center gap-1 rounded-xl bg-[#F5F5F7] p-1" data-testid={`${testid}-row-${i}`}>
-            <Input value={r.key} placeholder={keyPlaceholder} aria-label={`${title} key`} onChange={(e) => update(i, { key: e.target.value })} className="h-9 flex-[2] border-[#E5E5EA] bg-white px-2 font-mono text-xs" data-testid={`${testid}-key-input-${i}`} />
-            <Input value={r.value} placeholder={valuePlaceholder} aria-label={`${title} value`} onChange={(e) => update(i, { value: e.target.value })} className="h-9 flex-[3] border-[#E5E5EA] bg-white px-2 font-mono text-xs" data-testid={`${testid}-value-input-${i}`} />
-            <button type="button" onClick={() => onChange(rows.filter((_, j) => j !== i))} className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[#86868B] transition-colors duration-150 hover:bg-white hover:text-[#D32F2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40" aria-label="Remove" data-testid={`${testid}-remove-button-${i}`}>
-              <X className="size-4" />
-            </button>
-          </div>
-        ))}
-        {rows.length === 0 && <p className={`rounded-xl border border-dashed border-[#D2D2D7] px-3 py-3 text-center text-xs text-[#86868B] ${columns2 ? "sm:col-span-2" : ""}`}>None yet — add one below.</p>}
-      </div>
+      {rows.length === 0 ? (
+        <p className="mt-3 rounded-xl border border-dashed border-[#D2D2D7] px-3 py-3 text-center text-xs text-[#86868B]">None yet — add one below.</p>
+      ) : leadingKeys?.length ? (
+        <div className="mt-3 grid items-start gap-2 sm:grid-cols-2">
+          <div className="space-y-2">{leftRows.map(renderRow)}</div>
+          <div className="space-y-2">{rightRows.map(renderRow)}</div>
+        </div>
+      ) : (
+        <div className={columns2 ? "mt-3 grid gap-2 sm:grid-cols-2" : "mt-3 space-y-2"}>
+          {indexed.map(renderRow)}
+        </div>
+      )}
       {note && (
         <div className="mt-3 flex items-start gap-1.5 rounded-lg bg-[#F5F5F7] px-2.5 py-2 text-[11px] leading-snug text-[#6E6E73]">
           <ShieldCheck className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
           <p>{note}</p>
         </div>
       )}
-      <button type="button" onClick={() => onChange([...rows, { key: "", value: "" }])} className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E5E5EA] bg-white px-3 text-xs font-medium text-[#0066CC] transition-colors duration-150 hover:border-[#C7C7CC] hover:bg-[#F5F5F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40" data-testid={`${testid}-add-button`}>
+      <button type="button" disabled={allKeysUsed} title={allKeysUsed ? "All predefined keys are already in use" : undefined} onClick={() => onChange([...rows, { key: keyOptions?.find((d) => !usedKeys.has(d.key))?.key ?? "", value: "" }])} className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E5E5EA] bg-white px-3 text-xs font-medium text-[#0066CC] transition-colors duration-150 hover:border-[#C7C7CC] hover:bg-[#F5F5F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 disabled:pointer-events-none disabled:opacity-40" data-testid={`${testid}-add-button`}>
         <Plus className="size-3.5" /> {addLabel ?? `Add ${title.toLowerCase().replace(/ies$/, "y").replace(/s$/, "")}`}
       </button>
     </section>
@@ -119,13 +175,18 @@ export default function Config() {
   const [userId, setUserId] = useState(DEMO_USER_ID);
   const [user, setUser] = useState<KeyValue[]>(() => DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
   // Match data reflects the last checkout's shipping customer when one exists.
-  const [match, setMatch] = useState<KeyValue[]>(() => effectiveMatchData().map((row) => ({ ...row })));
+  const [match, setMatch] = useState<KeyValue[]>(() => ensureRequiredMatchKeys(effectiveMatchData()).map((row) => ({ ...row })));
   const [preview, setPreview] = useState<Platform | null>(null);
+  const [platformQuery, setPlatformQuery] = useState("");
+  const [platformCategory, setPlatformCategory] = useState<string>("all");
+  const [selectedOnly, setSelectedOnly] = useState(false);
+  const [focusPlatform, setFocusPlatform] = useState<Platform | null>(null);
   const [requireConsent, setRequireConsent] = useState(true);
   const [googleTagGatewayEnabled, setGoogleTagGatewayEnabled] = useState(false);
-  const [googleTagGatewayUrl, setGoogleTagGatewayUrl] = useState("");
+  const [googleTagGatewayUrl, setGoogleTagGatewayUrl] = useState(DEFAULT_GOOGLE_TAG_GATEWAY_URL);
   const [gatewayValidation, setGatewayValidation] = useState<GatewayValidation | null>(null);
   const [gatewayValidating, setGatewayValidating] = useState(false);
+  const [warningsOpen, setWarningsOpen] = useState(false);
 
   // hydrate the form from the saved config once it arrives
   useEffect(() => {
@@ -141,11 +202,12 @@ export default function Config() {
     setCustom(loadedCustom.length ? loadedCustom : DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
     setUserId(loadedUserId?.trim() ? loadedUserId : DEMO_USER_ID);
     setUser(loadedUser.length ? loadedUser : DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
-    setMatch(effectiveMatchData(config.customer_match_data).map((row) => ({ ...row })));
+    setMatch(ensureRequiredMatchKeys(effectiveMatchData(config.customer_match_data)).map((row) => ({ ...row })));
     setRequireConsent(config.require_consent);
     setGoogleTagGatewayEnabled(config.google_tag_gateway_enabled);
-    setGoogleTagGatewayUrl(config.google_tag_gateway_url ?? "");
+    setGoogleTagGatewayUrl(config.google_tag_gateway_url ?? DEFAULT_GOOGLE_TAG_GATEWAY_URL);
     setPreview(config.platforms[0]?.platform ?? null);
+    setFocusPlatform(config.platforms[0]?.platform ?? null);
   }, [config]);
 
   const runGatewayValidation = async () => {
@@ -190,6 +252,7 @@ export default function Config() {
     (p === "googleads" && (!/^AW-\d+$/.test(draft[p].id.trim()) || !draft[p].extra.trim())),
   );
   const invalidGatewayUrl = googleTagGatewayEnabled && enabledGoogleTags && !isSecureGatewayUrl(googleTagGatewayUrl);
+  const gatewayUrlMalformed = Boolean(googleTagGatewayUrl.trim()) && !isSecureGatewayUrl(googleTagGatewayUrl);
   const settings: PlatformSetting[] = enabled.map((p) => ({
     platform: p,
     analytics_id: draft[p].id.trim(),
@@ -201,6 +264,15 @@ export default function Config() {
     autocapture_options: autocaptureSupported(p) ? draft[p].autocapture : null,
   }));
   const shown = preview && draft[preview].enabled ? preview : enabled[0];
+  const focusedPlatform = focusPlatform && draft[focusPlatform].enabled ? focusPlatform : enabled[0] ?? null;
+  const platformMatches = (p: Platform) => {
+    if (selectedOnly && !draft[p].enabled) return false;
+    const q = platformQuery.trim().toLowerCase();
+    if (!q) return true;
+    const m = PLATFORM_META[p];
+    return m.label.toLowerCase().includes(q) || m.short.toLowerCase().includes(q) || m.description.toLowerCase().includes(q);
+  };
+  const visibleGroups = PLATFORM_GROUPS.filter((g) => (platformCategory === "all" || platformCategory === g.id) && g.platforms.some(platformMatches)).map((g) => ({ ...g, platforms: g.platforms.filter(platformMatches), total: g.platforms.length, onCount: g.platforms.filter((p) => draft[p].enabled).length }));
   const shownSetting = settings.find((s) => s.platform === shown);
   // User ID is edited in its own field; it is persisted as the leading user_id row
   // so runtime identify calls (which read user_properties) keep working unchanged.
@@ -222,8 +294,10 @@ export default function Config() {
     setDraft(emptyDraft());
     setPresetId(null);
     setPreview(null);
+    setFocusPlatform(null);
     setGoogleTagGatewayEnabled(false);
-    setGoogleTagGatewayUrl("");
+    setGoogleTagGatewayUrl(DEFAULT_GOOGLE_TAG_GATEWAY_URL);
+    setWarningsOpen(false);
     toast.info("Platform selections reset", { description: "Platform IDs and replay options were cleared. Other settings were kept." });
   };
 
@@ -233,11 +307,12 @@ export default function Config() {
       setCustom(DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
       setUserId(DEMO_USER_ID);
       setUser(DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
-      setMatch(DEMO_MATCH_DATA.map((row) => ({ ...row })));
+      setMatch(ensureRequiredMatchKeys(DEMO_MATCH_DATA).map((row) => ({ ...row })));
       setRequireConsent(true);
       setGoogleTagGatewayEnabled(false);
-      setGoogleTagGatewayUrl("");
+      setGoogleTagGatewayUrl(DEFAULT_GOOGLE_TAG_GATEWAY_URL);
       setPreview(null);
+      setFocusPlatform(null);
       setPresetId(null);
       toast.info("Demo preset cleared", { description: "Platforms cleared and form defaults restored." });
       return;
@@ -251,8 +326,9 @@ export default function Config() {
     setUser(ps.user.filter((row) => row.key.trim().toLowerCase() !== "user_id"));
     setRequireConsent(ps.requireConsent);
     setGoogleTagGatewayEnabled(false);
-    setGoogleTagGatewayUrl("");
+    setGoogleTagGatewayUrl(DEFAULT_GOOGLE_TAG_GATEWAY_URL);
     setPreview(Object.keys(ps.platforms)[0] as Platform);
+    setFocusPlatform(Object.keys(ps.platforms)[0] as Platform);
     setPresetId(ps.id);
     toast.success(`${ps.name} loaded`, { description: "IDs are demo placeholders — review, then Activate." });
   };
@@ -269,9 +345,200 @@ export default function Config() {
       toast.info(`${PLATFORM_META[rival].short} turned off`, { description: "Matomo and Piwik PRO share the _paq queue — only one can run per page." });
     }
     setDraft((d) => ({ ...d, [p]: { ...d[p], enabled: !d[p].enabled } }));
-    if (!draft[p].enabled) setPreview(p);
+    if (!draft[p].enabled) { setPreview(p); setFocusPlatform(p); }
   };
   const setField = (p: Platform, k: "id" | "extra", v: string) => setDraft((d) => ({ ...d, [p]: { ...d[p], [k]: v } }));
+
+  // Per-platform configuration form (ID, extras, disclaimers, toggles) — rendered
+  // by the Configure-selected panel below the picker for the focused platform.
+  const renderPlatformFields = (p: Platform) => {
+    const meta = PLATFORM_META[p];
+    const idHint = idFormatHint(p, draft[p].id);
+    return (
+      <div className="mt-4 animate-fade-up space-y-3">
+      <div>
+        <Label htmlFor={`id-${p}`} className="text-xs text-[#6E6E73]">{meta.idLabel} (required)</Label>
+        <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())) || (p === "piano" && Boolean(draft[p].id) && !/^\d+$/.test(draft[p].id.trim()))} data-testid={`config-analytics-id-input-${p}`} />
+        {["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
+        {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
+        {EXPERIMENTATION_SETUP[p] && (
+          <div className="mt-2 space-y-1 rounded-lg bg-[#F5F5F7] px-2.5 py-2 text-[11px] leading-snug text-[#6E6E73]" data-testid={`config-${p}-disclaimer`}>
+            <div className="flex items-center gap-1.5 font-medium text-[#1D1D1F]">
+              <FlaskConical className="size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+              <span>A/B testing setup</span>
+            </div>
+            <p className="pl-5">{EXPERIMENTATION_SETUP[p]}</p>
+          </div>
+        )}
+        {TAG_MANAGEMENT_DISCLAIMER[p] && (
+          <div className={DISCLAIMER_CLASS} data-testid={`config-${p}-disclaimer`}>
+            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+            <p>{TAG_MANAGEMENT_DISCLAIMER[p]}</p>
+          </div>
+        )}
+        {p === "d365" && (
+          <div className={DISCLAIMER_CLASS} data-testid="config-d365-disclaimer">
+            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+            <p>Customer Insights web tracking records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Dynamics 365 events. Product, cart, checkout, and purchase events are not sent.</p>
+          </div>
+        )}
+        {p === "salesforcemc" && (
+          <div className={DISCLAIMER_CLASS} data-testid="config-salesforcemc-disclaimer">
+            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+            <p>Web Collect records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Marketing Cloud events. Product, cart, checkout, and purchase events are not sent.</p>
+          </div>
+        )}
+        {p === "statsig" && draft[p].id && !draft[p].id.trim().startsWith("client-") && <p className="mt-1 text-xs text-[#D32F2F]">Use a Statsig client SDK key starting with “client-”.</p>}
+        {p === "bingads" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Microsoft UET tag ID.</p>}
+        {idHint && <p className="mt-1 text-xs text-[#B25E00]" data-testid={`config-id-format-hint-${p}`} role="note">Expected format: <span className="font-mono">{idHint}</span>.</p>}
+      </div>
+      {meta.extraLabel && (
+        <div>
+          <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : ""}</Label>
+          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" || p === "trafficsource" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || ((p === "countly" || p === "trafficsource") && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim()))} data-testid={`config-extra-input-${p}`} />
+          {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
+          {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
+          {p === "piano" && !draft[p].extra.trim() && <p className="mt-1 text-xs text-[#D32F2F]">Enter the collection domain from your Piano data collection portal.</p>}
+          {p === "fathom" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS script URL.</p>}
+          {p === "pug" && draft[p].extra && !draft[p].extra.trim().startsWith("pub_") && <p className="mt-1 text-xs text-[#D32F2F]">Enter a Pug public API key starting with “pub_”.</p>}
+          {(p === "countly" || p === "trafficsource") && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS URL.</p>}
+        </div>
+      )}
+      {debugSupported(p) && (
+        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-debug-row-${p}`}>
+          <Bug className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
+          <div className="flex-1">
+            <p className="text-xs font-medium">Debug mode</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={draft[p].debug}
+            aria-label={`Debug mode for ${meta.short}`}
+            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], debug: !d[p].debug } }))}
+            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].debug ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+            data-testid={`config-debug-switch-${p}`}
+          >
+            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].debug ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+          </button>
+        </div>
+      )}
+      {userDataSupported(p) && (
+        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-userdata-row-${p}`}>
+          <Fingerprint className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
+          <div className="flex-1">
+            <p className="text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">{USER_DATA_ROW_HINT[p]}</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={draft[p].userData}
+            aria-label={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`}
+            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))}
+            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].userData ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+            data-testid={`config-userdata-switch-${p}`}
+          >
+            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].userData ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+          </button>
+        </div>
+      )}
+      {p in REPLAY_DEFAULT && (
+        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-replay-row-${p}`}>
+          <Video className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
+          <div className="flex-1">
+            <p className="text-xs font-medium">Session replay</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={draft[p].replay}
+            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], replay: !d[p].replay } }))}
+            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].replay ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+            data-testid={`config-replay-switch-${p}`}
+          >
+            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].replay ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+          </button>
+        </div>
+      )}
+      {p in REPLAY_DEFAULT && draft[p].replay && (
+        <div className="flex items-center gap-3 rounded-xl border border-[#E5E5EA] px-3 py-2.5" data-testid={`config-replay-sample-row-${p}`}>
+          <Label htmlFor={`sample-${p}`} className="whitespace-nowrap text-xs text-[#6E6E73]">Sample rate</Label>
+          <input
+            id={`sample-${p}`}
+            type="range"
+            min={0}
+            max={100}
+            step={5}
+            value={draft[p].sample}
+            onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Number(e.target.value) } }))}
+            className="h-1.5 flex-1 cursor-pointer accent-[#0071E3]"
+            data-testid={`config-replay-sample-slider-${p}`}
+          />
+          <span className="flex items-center rounded-lg border border-[#D2D2D7] bg-white px-2">
+            <input
+              type="number"
+              min={0}
+              max={100}
+              value={draft[p].sample}
+              onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) } }))}
+              className="h-8 w-11 bg-transparent text-right font-mono text-sm outline-none"
+              aria-label="Sample rate percent"
+              data-testid={`config-replay-sample-input-${p}`}
+            />
+            <span className="text-xs text-[#86868B]">%</span>
+          </span>
+        </div>
+      )}
+      {autocaptureSupported(p) && (
+        <div className="rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-autocapture-row-${p}`}>
+          <div className="flex items-start gap-3">
+            <MousePointerClick className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
+            <div className="flex-1">
+              <p className="text-xs font-medium">Autocapture</p>
+              <p className="mt-0.5 text-[11px] leading-snug text-[#6E6E73]">Pick which automatic events this SDK captures — each type has its own switch below.</p>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={Object.values(draft[p].autocapture).some(Boolean)}
+              aria-label={`All autocapture for ${meta.short}`}
+              onClick={() => setDraft((d) => {
+                const next = !Object.values(d[p].autocapture).some(Boolean);
+                return { ...d, [p]: { ...d[p], autocapture: Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, next])) } };
+              })}
+              className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${Object.values(draft[p].autocapture).some(Boolean) ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+              data-testid={`config-autocapture-switch-${p}`}
+            >
+              <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${Object.values(draft[p].autocapture).some(Boolean) ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+            </button>
+          </div>
+          <div className="mt-2.5 space-y-1.5">
+            {autocaptureDefs(p).map((option) => (
+              <div key={option.key} className="flex items-center gap-3 rounded-lg bg-white/70 px-2.5 py-1.5" data-testid={`config-autocapture-option-${p}-${option.key}`}>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-xs text-[#1D1D1F]">{option.label}</p>
+                  <p className="truncate font-mono text-[10px] text-[#6E6E73]">{option.event}</p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(draft[p].autocapture[option.key])}
+                  aria-label={`${option.label} autocapture for ${meta.short}`}
+                  onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], autocapture: { ...d[p].autocapture, [option.key]: !d[p].autocapture[option.key] } } }))}
+                  className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].autocapture[option.key] ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+                  data-testid={`config-autocapture-${p}-${option.key}-switch`}
+                >
+                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].autocapture[option.key] ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+    );
+  };
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8 lg:py-16">
@@ -287,12 +554,16 @@ export default function Config() {
 
       <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
         <div className="space-y-8">
-          <section data-testid="config-presets-section">
-            <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="flex items-center gap-2 text-lg font-semibold"><Sparkles className="size-4 text-[#0071E3]" /> Demo presets</h2>
-              <p className="min-w-0 text-sm text-[#86868B]">One click fills platforms, IDs, replay, and parameters.</p>
+          <div className="grid items-stretch gap-4 lg:grid-cols-2">
+          <section className="flex h-full flex-col rounded-2xl border border-[#D6E4F5] bg-[#F5F9FF] p-4 sm:p-5" data-testid="config-presets-section">
+            <div className="flex items-center gap-2.5">
+              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF4FF] text-[#0071E3] ring-1 ring-[#C7DFFA]"><Sparkles className="size-4" /></span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-[15px] font-semibold leading-tight">Demo presets</h2>
+                <p className="mt-0.5 text-xs leading-relaxed text-[#86868B]">Fill platforms + IDs, then Activate.</p>
+              </div>
             </div>
-            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            <div className="mt-3 grid flex-1 auto-rows-fr gap-2 sm:grid-cols-2">
               {PRESETS.map((ps) => {
                 const active = presetId === ps.id;
                 return (
@@ -301,28 +572,32 @@ export default function Config() {
                     type="button"
                     onClick={() => applyPreset(ps)}
                     aria-pressed={active}
-                    className={`min-w-0 rounded-xl border bg-[#EAF4FF] p-3 text-left transition-[border-color,box-shadow,transform] duration-200 hover:-translate-y-0.5 hover:shadow-md ${active ? "border-[#0071E3] ring-2 ring-[#0071E3]/20" : "border-[#E5E5EA]"}`}
+                    className={`relative flex min-w-0 flex-col items-start gap-1.5 rounded-xl border bg-white p-2.5 text-left transition-[border-color,box-shadow] duration-150 hover:border-[#C7C7CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${active ? "border-[#0071E3] shadow-[0_0_0_3px_rgba(0,113,227,0.12)]" : "border-[#E5E5EA]"}`}
                     data-testid={`config-preset-${ps.id}`}
                   >
-                    <div className="flex items-center -space-x-1">
+                    <span className="flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
                       {(Object.keys(ps.platforms) as Platform[]).map((p) => (
                         <span key={p} className="flex size-6 items-center justify-center rounded-full bg-[#F5F5F7] ring-2 ring-white">
                           <PlatformIcon platform={p} size={12} />
                         </span>
                       ))}
-                      {active && <Check className="ml-auto size-4 text-[#0071E3]" data-testid={`config-preset-active-${ps.id}`} />}
-                    </div>
-                    <p className="mt-2 text-xs font-semibold">{ps.name}</p>
-                    <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-[#6E6E73]">{ps.blurb}</p>
+                    </span>
+                    <span className="w-full min-w-0">
+                      <span className="block text-[13px] font-semibold leading-tight">{ps.name}</span>
+                      <span className="mt-0.5 block text-[11px] leading-snug text-[#6E6E73]">{ps.blurb}</span>
+                    </span>
+                    {active && <Check className="absolute top-2.5 right-2.5 size-4 shrink-0 text-[#0071E3]" data-testid={`config-preset-active-${ps.id}`} />}
                   </button>
                 );
               })}
             </div>
           </section>
           <GuidedDemoScripts />
+          </div>
           <fieldset className="space-y-8" data-testid="config-platform-group">
             <legend className="sr-only">Analytics platforms</legend>
-            <div className="flex flex-wrap items-center justify-between gap-3" data-testid="config-platform-selection-controls">
+            <div className="sticky top-20 z-20 overflow-hidden rounded-2xl border border-[#E5E5EA] bg-white/95 shadow-sm backdrop-blur" data-testid="config-platform-frozen-module">
+              <div className="flex flex-wrap items-center justify-between gap-3 px-4 pt-4 sm:px-5" data-testid="config-platform-selection-controls">
               <div>
                 <h2 className="text-lg font-semibold">Platforms</h2>
                 <p className="text-sm text-[#86868B]">Select integrations and enter their configuration IDs.</p>
@@ -338,305 +613,213 @@ export default function Config() {
                 <RotateCcw className="size-4" /> Reset selections
               </Button>
             </div>
-            {PLATFORM_GROUPS.map((g) => (
+            <div className="px-4 pb-4 sm:px-5" data-testid="config-platform-toolbar">
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#F0F0F2] pt-3">
+                <div className="relative min-w-[180px] flex-1">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-[#86868B]" aria-hidden />
+                  <Input value={platformQuery} onChange={(e) => setPlatformQuery(e.target.value)} placeholder="Search platforms…" aria-label="Search platforms" className="h-9 bg-white pl-8" data-testid="config-platform-search-input" />
+                </div>
+                <button type="button" onClick={() => setPlatformCategory("all")} aria-pressed={platformCategory === "all"} data-testid="config-platform-filter-all" className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${platformCategory === "all" ? "border-[#0071E3] bg-[#0071E3] text-white" : "border-[#E5E5EA] bg-white text-[#424245] hover:border-[#C7C7CC]"}`}>
+                  All <span className="font-mono text-[11px] opacity-70">{PLATFORM_ORDER.length}</span>
+                </button>
+                {PLATFORM_GROUPS.map((g) => (
+                  <button key={g.id} type="button" onClick={() => setPlatformCategory(g.id)} aria-pressed={platformCategory === g.id} data-testid={`config-platform-filter-${g.id}`} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${platformCategory === g.id ? "border-[#0071E3] bg-[#0071E3] text-white" : "border-[#E5E5EA] bg-white text-[#424245] hover:border-[#C7C7CC]"}`}>
+                    {GROUP_SHORT_LABEL[g.id] ?? g.title} <span className={`font-mono text-[11px] ${platformCategory === g.id ? "text-[#BFE0FF]" : "text-[#86868B]"}`}>{g.platforms.filter((p) => draft[p].enabled).length}/{g.platforms.length}</span>
+                  </button>
+                ))}
+                <button type="button" role="switch" aria-checked={selectedOnly} onClick={() => setSelectedOnly((v) => !v)} data-testid="config-platform-selected-only-switch" className="inline-flex shrink-0 items-center gap-2 text-[12.5px] font-medium text-[#424245] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 rounded-full">
+                  Selected only
+                  <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${selectedOnly ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`} aria-hidden="true">
+                    <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${selectedOnly ? "translate-x-[18px]" : ""}`} />
+                  </span>
+                </button>
+              </div>
+              {enabled.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F0F0F2] pt-3" data-testid="config-stack-chips">
+                  <span className="text-xs font-semibold text-[#6E6E73]">Your stack</span>
+                  {enabled.map((p) => (
+                    <span key={p} className={`inline-flex items-center gap-1 rounded-full border py-0.5 pr-1 pl-2.5 text-xs font-semibold ${p === focusedPlatform ? "border-[#0071E3] bg-[#0071E3] text-white" : "border-[#B9D9FA] bg-[#EAF4FF] text-[#0057B8]"}`}>
+                      <button type="button" onClick={() => { setFocusPlatform(p); setPreview(p); document.getElementById("config-configure-section")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} data-testid={`config-stack-chip-${p}`} className="inline-flex items-center gap-1.5 rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70">
+                        <PlatformIcon platform={p} size={12} light={p === focusedPlatform} /> {PLATFORM_META[p].short}
+                        {invalid.includes(p) && <span className="size-2 rounded-full bg-[#FF9F0A]" title="ID missing or invalid" aria-label="ID missing or invalid" />}
+                      </button>
+                      <button type="button" onClick={() => toggle(p)} aria-label={`Remove ${PLATFORM_META[p].short} from stack`} data-testid={`config-stack-remove-${p}`} className="flex size-4 items-center justify-center rounded-full bg-white/90 text-[#0071E3] transition-colors hover:bg-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70" style={p === focusedPlatform ? { backgroundColor: "rgba(255,255,255,0.25)", color: "#fff" } : undefined}>
+                        <X className="size-3" aria-hidden />
+                      </button>
+                    </span>
+                  ))}
+                  <span className="ml-auto font-mono text-xs text-[#86868B]" data-testid="config-platform-enabled-count">{enabled.length} on</span>
+                </div>
+              )}
+              </div>
+            </div>
+            {visibleGroups.map((g) => (
             <section key={g.id} data-testid={`config-category-${g.id}`}>
-              <div className="mb-3 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                <h2 className="min-w-0 text-lg font-semibold">{g.title}</h2>
+              <div className="mb-2.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+                <h2 className="min-w-0 text-[15px] font-semibold">{g.title}</h2>
                 <p className="min-w-0 flex-1 text-sm text-[#86868B]">{g.blurb}</p>
                 <span className="ml-auto shrink-0 font-mono text-xs text-[#86868B]" data-testid={`config-category-count-${g.id}`}>
-                  {g.platforms.filter((p) => draft[p].enabled).length}/{g.platforms.length} on
+                  {g.onCount}/{g.total} on
                 </span>
               </div>
-              <div className="grid gap-3 sm:grid-cols-2">
-            {g.platforms.map((p, i) => {
+              <div className="grid grid-cols-2 gap-2 md:grid-cols-3 xl:grid-cols-4">
+            {g.platforms.map((p) => {
               const on = draft[p].enabled;
               const meta = PLATFORM_META[p];
-              const idHint = idFormatHint(p, draft[p].id);
+              const isInvalid = on && invalid.includes(p);
               return (
-                <div
+                <label
                   key={p}
-                  style={{ animationDelay: `${i * 40}ms` }}
-                  className={`animate-fade-up rounded-2xl border bg-white p-4 transition-[border-color,box-shadow] duration-200 ${
-                    on ? "border-[#0071E3] shadow-[0_0_0_3px_rgba(0,113,227,0.12)]" : "border-[#E5E5EA] hover:border-[#C7C7CC]"
-                  }`}
+                  title={`${meta.label} — ${meta.description}`}
+                  className={`relative flex cursor-pointer items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 transition-[border-color,box-shadow] duration-150 ${on ? "border-[#0071E3] shadow-[0_0_0_3px_rgba(0,113,227,0.12)]" : "border-[#E5E5EA] hover:border-[#C7C7CC]"}`}
                   data-testid={`config-platform-option-${p}`}
                 >
-                  <label className="flex cursor-pointer items-start gap-3">
-                    <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F7]">
-                      <PlatformIcon platform={p} size={22} />
-                    </span>
-                    <span className="flex-1">
-                      <span className="block text-[15px] font-medium leading-tight">{meta.label}</span>
-                      <span className="mt-1 block font-mono text-[11px] leading-snug text-[#6E6E73]">{meta.description}</span>
-                    </span>
-                    <input type="checkbox" checked={on} onChange={() => toggle(p)} className="peer sr-only" data-testid={`config-platform-checkbox-${p}`} />
-                    <span className={`mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-[#0071E3]/40 ${on ? "border-[#0071E3] bg-[#0071E3] text-white" : "border-[#C7C7CC] bg-white"}`}>
-                      {on && <Check className="size-3.5" strokeWidth={3} />}
-                    </span>
-                  </label>
-                  <a href={meta.website} target="_blank" rel="noopener noreferrer" data-testid={`config-platform-website-${p}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0066CC] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 rounded-sm">
-                    Visit {meta.short}
-                    <ArrowUpRight className="size-3" aria-hidden />
-                  </a>
-                  {on && (
-                    <div className="mt-4 animate-fade-up space-y-3">
-                      <div>
-                        {p === "statsig" && <p className="mb-1.5 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-statsig-hint">Paste your Statsig client SDK key — it must start with <code>client-</code>. In Statsig, create experiment <code>hero_cta_v1</code> with variants <code>control</code> and <code>treatment</code>, and add both groups in the experiment allocation. Assignment stays sticky per browser: clear localStorage key <code>sdc.visitor.id</code> to test a new visitor.</p>}
-                        {p === "abtasty" && <p className="mb-1.5 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-abtasty-hint">Paste your AB Tasty tag identifier. In AB Tasty, name the CTA campaign <code>hero_cta_v1</code> and its variations exactly <code>control</code> and <code>treatment</code>.</p>}
-                        <Label htmlFor={`id-${p}`} className="text-xs text-[#6E6E73]">{meta.idLabel} (required)</Label>
-                        <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())) || (p === "piano" && Boolean(draft[p].id) && !/^\d+$/.test(draft[p].id.trim()))} data-testid={`config-analytics-id-input-${p}`} />
-                        {["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
-                        {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
-                        {TAG_MANAGEMENT_DISCLAIMER[p] && (
-                          <div className={DISCLAIMER_CLASS} data-testid={`config-${p}-disclaimer`}>
-                            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
-                            <p>{TAG_MANAGEMENT_DISCLAIMER[p]}</p>
-                          </div>
-                        )}
-                        {p === "d365" && (
-                          <div className={DISCLAIMER_CLASS} data-testid="config-d365-disclaimer">
-                            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
-                            <p>Customer Insights web tracking records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Dynamics 365 events. Product, cart, checkout, and purchase events are not sent.</p>
-                          </div>
-                        )}
-                        {p === "salesforcemc" && (
-                          <div className={DISCLAIMER_CLASS} data-testid="config-salesforcemc-disclaimer">
-                            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
-                            <p>Web Collect records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Marketing Cloud events. Product, cart, checkout, and purchase events are not sent.</p>
-                          </div>
-                        )}
-                        {p === "statsig" && draft[p].id && !draft[p].id.trim().startsWith("client-") && <p className="mt-1 text-xs text-[#D32F2F]">Use a Statsig client SDK key starting with “client-”.</p>}
-                        {p === "bingads" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Microsoft UET tag ID.</p>}
-                        {idHint && <p className="mt-1 text-xs text-[#B25E00]" data-testid={`config-id-format-hint-${p}`} role="note">Expected format: <span className="font-mono">{idHint}</span>.</p>}
-                      </div>
-                      {meta.extraLabel && (
-                        <div>
-                          <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : ""}</Label>
-                          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" || p === "trafficsource" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || ((p === "countly" || p === "trafficsource") && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim()))} data-testid={`config-extra-input-${p}`} />
-                          {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
-                          {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
-                          {p === "piano" && !draft[p].extra.trim() && <p className="mt-1 text-xs text-[#D32F2F]">Enter the collection domain from your Piano data collection portal.</p>}
-                          {p === "fathom" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS script URL.</p>}
-                          {p === "pug" && draft[p].extra && !draft[p].extra.trim().startsWith("pub_") && <p className="mt-1 text-xs text-[#D32F2F]">Enter a Pug public API key starting with “pub_”.</p>}
-                          {(p === "countly" || p === "trafficsource") && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS URL.</p>}
-                        </div>
-                      )}
-                      {debugSupported(p) && (
-                        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-debug-row-${p}`}>
-                          <Bug className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
-                          <div className="flex-1">
-                            <p className="text-xs font-medium">Debug mode</p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={draft[p].debug}
-                            aria-label={`Debug mode for ${meta.short}`}
-                            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], debug: !d[p].debug } }))}
-                            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].debug ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                            data-testid={`config-debug-switch-${p}`}
-                          >
-                            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].debug ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                          </button>
-                        </div>
-                      )}
-                      {userDataSupported(p) && (
-                        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-userdata-row-${p}`}>
-                          <Fingerprint className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
-                          <div className="flex-1">
-                            <p className="text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
-                            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">{USER_DATA_ROW_HINT[p]}</p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={draft[p].userData}
-                            aria-label={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`}
-                            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))}
-                            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].userData ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                            data-testid={`config-userdata-switch-${p}`}
-                          >
-                            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].userData ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                          </button>
-                        </div>
-                      )}
-                      {p in REPLAY_DEFAULT && (
-                        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-replay-row-${p}`}>
-                          <Video className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
-                          <div className="flex-1">
-                            <p className="text-xs font-medium">Session replay</p>
-                          </div>
-                          <button
-                            type="button"
-                            role="switch"
-                            aria-checked={draft[p].replay}
-                            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], replay: !d[p].replay } }))}
-                            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].replay ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                            data-testid={`config-replay-switch-${p}`}
-                          >
-                            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].replay ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                          </button>
-                        </div>
-                      )}
-                      {p in REPLAY_DEFAULT && draft[p].replay && (
-                        <div className="flex items-center gap-3 rounded-xl border border-[#E5E5EA] px-3 py-2.5" data-testid={`config-replay-sample-row-${p}`}>
-                          <Label htmlFor={`sample-${p}`} className="whitespace-nowrap text-xs text-[#6E6E73]">Sample rate</Label>
-                          <input
-                            id={`sample-${p}`}
-                            type="range"
-                            min={0}
-                            max={100}
-                            step={5}
-                            value={draft[p].sample}
-                            onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Number(e.target.value) } }))}
-                            className="h-1.5 flex-1 cursor-pointer accent-[#0071E3]"
-                            data-testid={`config-replay-sample-slider-${p}`}
-                          />
-                          <span className="flex items-center rounded-lg border border-[#D2D2D7] bg-white px-2">
-                            <input
-                              type="number"
-                              min={0}
-                              max={100}
-                              value={draft[p].sample}
-                              onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) } }))}
-                              className="h-8 w-11 bg-transparent text-right font-mono text-sm outline-none"
-                              aria-label="Sample rate percent"
-                              data-testid={`config-replay-sample-input-${p}`}
-                            />
-                            <span className="text-xs text-[#86868B]">%</span>
-                          </span>
-                        </div>
-                      )}
-                      {autocaptureSupported(p) && (
-                        <div className="rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-autocapture-row-${p}`}>
-                          <div className="flex items-start gap-3">
-                            <MousePointerClick className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
-                            <div className="flex-1">
-                              <p className="text-xs font-medium">Autocapture</p>
-                              <p className="mt-0.5 text-[11px] leading-snug text-[#6E6E73]">Pick which automatic events this SDK captures — each type has its own switch below.</p>
-                            </div>
-                            <button
-                              type="button"
-                              role="switch"
-                              aria-checked={Object.values(draft[p].autocapture).some(Boolean)}
-                              aria-label={`All autocapture for ${meta.short}`}
-                              onClick={() => setDraft((d) => {
-                                const next = !Object.values(d[p].autocapture).some(Boolean);
-                                return { ...d, [p]: { ...d[p], autocapture: Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, next])) } };
-                              })}
-                              className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${Object.values(draft[p].autocapture).some(Boolean) ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                              data-testid={`config-autocapture-switch-${p}`}
-                            >
-                              <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${Object.values(draft[p].autocapture).some(Boolean) ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                            </button>
-                          </div>
-                          <div className="mt-2.5 space-y-1.5">
-                            {autocaptureDefs(p).map((option) => (
-                              <div key={option.key} className="flex items-center gap-3 rounded-lg bg-white/70 px-2.5 py-1.5" data-testid={`config-autocapture-option-${p}-${option.key}`}>
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-xs text-[#1D1D1F]">{option.label}</p>
-                                  <p className="truncate font-mono text-[10px] text-[#6E6E73]">{option.event}</p>
-                                </div>
-                                <button
-                                  type="button"
-                                  role="switch"
-                                  aria-checked={Boolean(draft[p].autocapture[option.key])}
-                                  aria-label={`${option.label} autocapture for ${meta.short}`}
-                                  onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], autocapture: { ...d[p].autocapture, [option.key]: !d[p].autocapture[option.key] } } }))}
-                                  className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].autocapture[option.key] ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                                  data-testid={`config-autocapture-${p}-${option.key}-switch`}
-                                >
-                                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].autocapture[option.key] ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                                </button>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
+                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7]">
+                    <PlatformIcon platform={p} size={18} />
+                  </span>
+                  <span className="min-w-0 flex-1 truncate text-[13px] leading-tight font-medium">{meta.short}</span>
+                  {isInvalid && <span className="size-2 shrink-0 rounded-full bg-[#FF9F0A]" title="ID missing or invalid" aria-label="ID missing or invalid" />}
+                  <input type="checkbox" checked={on} onChange={() => toggle(p)} className="peer absolute inset-0 size-full cursor-pointer opacity-0" data-testid={`config-platform-checkbox-${p}`} />
+                  <span className={`flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-[#0071E3]/40 ${on ? "border-[#0071E3] bg-[#0071E3] text-white" : "border-[#C7C7CC] bg-white"}`} aria-hidden="true">
+                    {on && <Check className="size-3.5" strokeWidth={3} />}
+                  </span>
+                </label>
               );
             })}
               </div>
             </section>
             ))}
+            {visibleGroups.length === 0 && (
+              <p className="rounded-xl border border-dashed border-[#D2D2D7] px-3 py-4 text-center text-sm text-[#86868B]" data-testid="config-platform-no-results">No platforms match your filters.</p>
+            )}
           </fieldset>
-
-          <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-event-user-data-section">
-            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="text-lg font-semibold">Event &amp; user data</h2>
-              <p className="text-sm text-[#86868B]">Parameters, identity traits, and match data sent to enabled platforms.</p>
+          {focusedPlatform && (
+          <section id="config-configure-section" className="scroll-mt-24 rounded-2xl border border-[#E5E5EA] bg-white p-5" data-testid="config-configure-section" aria-label="Configure selected platform">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7]"><PlatformIcon platform={focusedPlatform} size={18} /></span>Configure selected</h2>
+              <span className="text-sm font-medium text-[#424245]">{PLATFORM_META[focusedPlatform].label}</span>
+              <a href={PLATFORM_META[focusedPlatform].website} target="_blank" rel="noopener noreferrer" data-testid={`config-platform-website-${focusedPlatform}`} className="ml-auto inline-flex items-center gap-1 rounded-sm text-xs font-medium text-[#0066CC] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40">
+                Visit {PLATFORM_META[focusedPlatform].short}
+                <ArrowUpRight className="size-3" aria-hidden />
+              </a>
             </div>
-            <div className="mt-6 grid gap-x-10 gap-y-8 lg:grid-cols-2">
-              <KVEditor title="Custom parameters" hint="Merged into every event." rows={custom} onChange={setCustom} testid="config-custom-param" keyPlaceholder="environment" valuePlaceholder="demo" addLabel="Add parameter" icon={<Braces className="size-4" />} />
-              <div className="space-y-8">
-                <section data-testid="config-user-id-section">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7] text-[#1D1D1F]"><User className="size-4" /></span>
-                    <h3 className="text-[15px] font-semibold leading-tight">User ID</h3>
-                    <span className="font-mono text-[11px] text-[#86868B]">identify(user_id) on load</span>
-                  </div>
-                  <div className="mt-3 flex items-center gap-1.5 rounded-xl bg-[#F5F5F7] p-1.5">
-                    <span className="shrink-0 px-1.5 font-mono text-xs text-[#86868B]">user_id</span>
-                    <Input id="user-id" aria-label="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="h-9 flex-1 border-[#E5E5EA] bg-white font-mono text-[13px]" data-testid="config-user-id-input" />
-                  </div>
-                </section>
-                <KVEditor title="User properties" hint="Traits on the identified user." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" addLabel="Add property" icon={<Fingerprint className="size-4" />} />
+            <p className="mt-2 font-mono text-[11px] leading-snug text-[#6E6E73]">{PLATFORM_META[focusedPlatform].description}</p>
+            <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Enabled platforms to configure">
+              {enabled.map((p) => (
+                <button key={p} type="button" role="tab" aria-selected={p === focusedPlatform} onClick={() => { setFocusPlatform(p); setPreview(p); }} data-testid={`config-configure-tab-${p}`} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${p === focusedPlatform ? "border-[#1D1D1F] bg-[#1D1D1F] text-white" : "border-[#E5E5EA] bg-[#F5F5F7] text-[#424245] hover:border-[#C7C7CC]"}`}>
+                  <PlatformIcon platform={p} size={12} light={p === focusedPlatform} /> {PLATFORM_META[p].short}
+                  {invalid.includes(p) && <span className="inline-flex items-center gap-1 text-[#FF9F0A]"><span className="size-1.5 rounded-full bg-[#FF9F0A]" aria-hidden="true" />ID missing</span>}
+                </button>
+              ))}
+            </div>
+            {renderPlatformFields(focusedPlatform)}
+          </section>
+          )}
+
+
+          <section className="rounded-2xl border border-[#E5E5EA] bg-white p-5 sm:p-6" data-testid="config-event-user-data-section">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F7] text-[#1D1D1F] ring-1 ring-[#E5E5EA]"><Braces className="size-4" /></span>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-lg font-semibold leading-tight">Event &amp; user data</h2>
+                <p className="mt-0.5 text-sm text-[#86868B]">Parameters and identity traits sent to enabled platforms.</p>
               </div>
-              <div className="lg:col-span-2">
-                <KVEditor title="Customer match data" hint="Meta · TikTok · OpenAI · Snap, when toggled on." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 note="Sent only with advertising consent. Prefills checkout shipping; defaults to your last checkout's customer." />
+              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#F5F5F7] px-2.5 py-1 font-mono text-[11px] font-medium text-[#6E6E73] ring-1 ring-[#E5E5EA]" data-testid="config-event-user-data-summary">
+                {custom.filter((c) => c.key.trim()).length} params · {trimmedUserId ? "user_id set" : "no user_id"} · {propertyRows.length} properties
+              </span>
+            </div>
+            <div className="mt-5 divide-y divide-[#F0F0F2]">
+              <div className="pb-6">
+                <KVEditor title="Custom parameters" hint="Merged into every event." rows={custom} onChange={setCustom} testid="config-custom-param" keyPlaceholder="environment" valuePlaceholder="demo" addLabel="Add parameter" icon={<Braces className="size-4" />} columns2 />
+              </div>
+              <section className="py-6" data-testid="config-user-id-section">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white text-[#1D1D1F] ring-1 ring-[#E5E5EA]"><User className="size-4" /></span>
+                  <h3 className="text-[15px] font-semibold leading-tight">User ID</h3>
+                  <span className="ml-auto shrink-0 font-mono text-[11px] text-[#86868B]">identify(user_id) on load</span>
+                </div>
+                <p className="mt-1.5 text-xs leading-relaxed text-[#86868B]">Stable identity attached to every event for the identified user.</p>
+                <Input id="user-id" aria-label="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="mt-3 h-10 w-full border-[#E5E5EA] bg-white font-mono text-[13px] md:text-[13px]" data-testid="config-user-id-input" />
+              </section>
+              <div className="pt-6">
+                <KVEditor title="User properties" hint="Traits on the identified user." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" addLabel="Add property" icon={<Fingerprint className="size-4" />} columns2 />
               </div>
             </div>
           </section>
+          <section className="rounded-2xl border border-[#D6E2EE] bg-[#F4F8FB] p-6" data-testid="config-match-data-section">
+            <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap — when toggled on" title="Meta · TikTok · OpenAI · Snap, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 titleLevel={2} staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country) — em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
+          </section>
+
+          <details className="group overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7] shadow-sm" data-testid="config-install-snippet-accordion">
+            <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-sm [&::-webkit-details-marker]:hidden">
+              <Code2 className="size-4 text-[#2997FF]" /> Install snippet
+              {shown && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-[#D6D6DB]">{PLATFORM_META[shown].short}</span>}
+              <span className="ml-auto font-mono text-[10px] text-[#6E6E73]">{snippetText.split("\n").length} lines</span>
+              <ChevronDown className="size-4 shrink-0 text-[#98989D] transition-transform group-open:rotate-180" />
+            </summary>
+            {enabled.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5 border-t border-[#27272A] px-5 py-3">
+              {enabled.map((p) => (
+                <button key={p} type="button" onClick={() => setPreview(p)} className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/50 ${p === shown ? "bg-white font-semibold text-[#121214]" : "border border-white/10 text-[#98989D] hover:border-white/30 hover:text-white"}`} data-testid={`config-snippet-tab-${p}`}>
+                  <PlatformIcon platform={p} size={11} light={p !== shown} /> {PLATFORM_META[p].short}
+                </button>
+              ))}
+              </div>
+            )}
+            <pre
+              className="whitespace-pre-wrap border-t border-[#27272A] p-4 font-mono text-[11px] leading-relaxed text-[#F5F5F7] [overflow-wrap:anywhere] sm:p-5"
+              data-testid="config-install-snippet"
+              dangerouslySetInnerHTML={{ __html: highlightCode(formatCode(snippetText)) }}
+            />
+          </details>
         </div>
 
-        <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
-          {conflicts.length > 0 && (
-            <section className="relative overflow-hidden rounded-2xl border-2 border-[#D98E00] bg-[#FFF8E1] p-4 shadow-[0_10px_30px_-12px_rgba(154,107,0,0.55)]" data-testid="config-conflict-warnings" aria-label="Stack conflict warnings">
-              <span className="absolute inset-y-0 left-0 w-1.5 bg-gradient-to-b from-[#FFB340] to-[#E07B00]" aria-hidden="true" />
-              <div className="flex items-start gap-3 pl-1.5">
-                <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#E8890C] text-white shadow-sm">
-                  <TriangleAlert className="size-5" />
-                </span>
+        <div className="space-y-4 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto lg:pb-1 [scrollbar-width:thin]">
+          <div className="overflow-hidden rounded-2xl border border-[#E5E5EA] bg-white shadow-sm" data-testid="config-launch-panel">
+            <section className="p-5" aria-label="Launch summary">
+              <div className="flex items-start gap-3">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="text-base font-bold text-[#7A4D00]">Stack warnings</h2>
-                    <span className="rounded-full bg-[#9A6B00] px-2 py-0.5 text-[11px] leading-none font-bold text-white">{conflicts.length}</span>
-                    <span className="rounded-full bg-white/70 px-2 py-0.5 text-[10px] font-semibold tracking-wide text-[#9A6B00] uppercase ring-1 ring-[#EBCB7A]">Won&apos;t block Activate</span>
-                  </div>
-                  <p className="mt-1 text-xs leading-relaxed text-[#6B4E00]">Review these overlaps before you activate</p>
+                  <h2 className="text-base font-semibold leading-tight">Launch</h2>
+                  <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
+                    {enabled.length} platform{enabled.length === 1 ? "" : "s"} · {requireConsent ? "consent required" : "consent off"}{googleTagGatewayEnabled && enabledGoogleTags ? " · gateway on" : ""}
+                  </p>
                 </div>
+                <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${!enabled.length ? "bg-[#F5F5F7] text-[#6E6E73] ring-[#E5E5EA]" : invalid.length > 0 || invalidGatewayUrl ? "bg-[#FFF7E6] text-[#B54708] ring-[#F2DFB5]" : "bg-[#E8F8EE] text-[#248A3D] ring-[#BFE8CD]"}`} data-testid="config-launch-status">
+                  <span className={`size-1.5 rounded-full ${!enabled.length ? "bg-[#86868B]" : invalid.length > 0 || invalidGatewayUrl ? "bg-[#FF9F0A]" : "bg-[#30D158]"}`} aria-hidden="true" />
+                  {!enabled.length ? "No platforms" : invalid.length > 0 || invalidGatewayUrl ? "Needs input" : "Ready"}
+                </span>
               </div>
-              <ul className="mt-3 space-y-2.5 pl-1.5">
-                {conflicts.map((c) => (
-                  <li key={c.id} className="rounded-xl border border-[#EBCB7A] bg-white/85 p-3 shadow-sm" data-testid={`config-conflict-${c.id}`}>
-                    <p className="flex items-center gap-1.5 text-xs font-bold text-[#424245]">
-                      <TriangleAlert className="size-3.5 shrink-0 text-[#C77400]" />
-                      {c.title}
-                    </p>
-                    <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">{c.detail}</p>
-                    {c.platforms.length > 0 && (
-                      <p className="mt-2 flex flex-wrap gap-1.5">
-                        {c.platforms.map((p) => (
-                          <span key={p} className="rounded-full bg-[#FFF3D6] px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-[#8A5A00] ring-1 ring-[#EBCB7A]">{PLATFORM_META[p].short}</span>
-                        ))}
-                      </p>
-                    )}
-                    <p className="mt-2 rounded-lg bg-[#FFF3D6] px-2 py-1.5 text-xs leading-relaxed text-[#6B4E00]"><span className="font-bold">Suggested fix:</span> {c.suggestion}</p>
-                  </li>
-                ))}
-              </ul>
+              {enabled.length > 0 && (
+                <div className="mt-3 flex flex-wrap items-center gap-1.5" data-testid="config-launch-stacks" aria-label="Enabled platforms">
+                  {enabled.slice(0, 10).map((p) => (
+                    <span key={p} title={PLATFORM_META[p].label} className="flex size-7 items-center justify-center rounded-lg bg-[#F5F5F7] ring-1 ring-[#E5E5EA]"><PlatformIcon platform={p} size={15} /></span>
+                  ))}
+                  {enabled.length > 10 && <span className="inline-flex h-7 items-center rounded-lg bg-[#F5F5F7] px-2 font-mono text-[11px] font-medium text-[#6E6E73] ring-1 ring-[#E5E5EA]">+{enabled.length - 10}</span>}
+                </div>
+              )}
             </section>
-          )}
 
-          <section className="rounded-2xl border border-[#E5E5EA] bg-[#FFF7E6] p-4" data-testid="config-google-tag-gateway-section">
-              <div>
-                <h2 className="text-base font-semibold">Google Tag Gateway</h2>
-                <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">GA4, GTM, and Google Ads only.</p>
+                        <section className="border-t border-[#F0F0F2] p-5" data-testid="config-google-tag-gateway-section">
+              <div className="flex items-center gap-2">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7] ring-1 ring-[#E5E5EA]"><SiGoogle size={15} color="#4285F4" aria-hidden="true" /></span>
+                <h2 className="text-sm font-semibold text-[#1D1D1F]">Google Tag Gateway</h2>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-label="Google Tag Gateway"
+                  aria-checked={googleTagGatewayEnabled}
+                  disabled={!enabledGoogleTags}
+                  onClick={() => setGoogleTagGatewayEnabled((value) => !value)}
+                  className={`relative ml-auto h-6 w-10 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${googleTagGatewayEnabled ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+                  data-testid="config-google-tag-gateway-switch"
+                >
+                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${googleTagGatewayEnabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                </button>
               </div>
-              {googleTagGatewayEnabled && enabledGoogleTags && (
-                <div className="mt-3">
+              <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73]">
+                First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only.
+              </p>
+              <div className="mt-3">
                   <Label htmlFor="google-tag-gateway-url" className="text-xs text-[#6E6E73]">First-party gateway base URL</Label>
                   <Input
                     id="google-tag-gateway-url"
@@ -647,18 +830,19 @@ export default function Config() {
                       setGoogleTagGatewayUrl(e.target.value);
                       setGatewayValidation(null);
                     }}
-                    placeholder="https://shop.example.com/metrics"
-                    className="mt-1 h-9 bg-white font-mono text-sm"
-                    aria-invalid={Boolean(invalidGatewayUrl)}
+                    placeholder={DEFAULT_GOOGLE_TAG_GATEWAY_URL}
+                    disabled={!googleTagGatewayEnabled}
+                    className="mt-1 h-9 bg-white font-mono text-[11px] disabled:cursor-not-allowed disabled:bg-[#F5F5F7] disabled:text-[#86868B] md:text-[11px]"
+                    aria-invalid={gatewayUrlMalformed}
                     data-testid="config-google-tag-gateway-url"
                   />
-                  {invalidGatewayUrl && <p className="mt-1 text-xs text-[#D32F2F]">Enter an HTTPS base URL without query parameters.</p>}
+                  {gatewayUrlMalformed && <p className="mt-1 text-xs text-[#D32F2F]">Enter an HTTPS base URL without query parameters.</p>}
                   <div className="mt-2 flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
-                      disabled={gatewayValidating || invalidGatewayUrl || !googleTagGatewayUrl.trim()}
+                      disabled={!googleTagGatewayEnabled || gatewayValidating || gatewayUrlMalformed || !googleTagGatewayUrl.trim()}
                       onClick={() => void runGatewayValidation()}
                       className="h-8 bg-white text-xs"
                       data-testid="config-google-tag-gateway-validate-button"
@@ -675,104 +859,119 @@ export default function Config() {
                   {gatewayValidation && (
                     <ul className="mt-2 space-y-1.5" data-testid="config-google-tag-gateway-validation-results">
                       {([["healthy", "Health check", gatewayValidation.healthy], ["geo", "Geo headers (validate_geo)", gatewayValidation.geo]] as const).map(([key, label, check]) => (
-                        <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-testid={`config-google-tag-gateway-${key}-result`}>
-                          {check.ok ? <Check className="size-3.5 shrink-0 text-[#248A3D]" /> : <X className="size-3.5 shrink-0 text-[#D32F2F]" />}
-                          <span className="font-medium">{label}</span>
-                          <code className="max-w-full truncate font-mono text-[11px] text-[#6E6E73]" title={check.url}>{check.url}</code>
-                          <span className={check.ok ? "text-[#248A3D]" : "text-[#D32F2F]"}>{check.detail}</span>
+                        <li key={key} className="flex flex-col gap-1 text-xs" data-testid={`config-google-tag-gateway-${key}-result`}>
+                          <span className="flex items-center gap-2">
+                            {check.ok ? <Check className="size-3.5 shrink-0 text-[#248A3D]" /> : <X className="size-3.5 shrink-0 text-[#D32F2F]" />}
+                            <span className="font-medium">{label}</span>
+                          </span>
+                          <span className="flex items-start gap-2">
+                            <code className="min-w-0 flex-1 break-all font-mono text-[8px] leading-snug text-[#6E6E73]" title={check.url}>{check.url}</code>
+                            <span className={`shrink-0 font-medium ${check.ok ? "text-[#248A3D]" : "text-[#D32F2F]"}`}>{check.detail}</span>
+                          </span>
                         </li>
                       ))}
                     </ul>
                   )}
-                </div>
-              )}
-              {!enabledGoogleTags && <p className="mt-3 text-xs text-[#86868B]">Enable GA4, GTM, or Google Ads to turn this on.</p>}
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <span className="text-xs font-medium">Enable gateway</span>
+              </div>
+              {!enabledGoogleTags && <p className="mt-2 text-xs text-[#86868B]">Enable GA4, GTM, or Google Ads to turn this on.</p>}
+            </section>
+
+            <section className="border-t border-[#F0F0F2] p-5" data-testid="config-consent-section">
+              <div className="flex items-center gap-2">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7] ring-1 ring-[#E5E5EA]"><Cookie className="size-3.5 text-[#1D1D1F]" aria-hidden /></span>
+                <h2 className="text-sm font-semibold text-[#1D1D1F]">Cookie consent banner</h2>
                 <button
                   type="button"
                   role="switch"
-                  aria-label="Google Tag Gateway"
-                  aria-checked={googleTagGatewayEnabled}
-                  disabled={!enabledGoogleTags}
-                  onClick={() => setGoogleTagGatewayEnabled((value) => !value)}
-                  className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 ${googleTagGatewayEnabled ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                  data-testid="config-google-tag-gateway-switch"
+                  aria-label="Require cookie consent"
+                  aria-checked={requireConsent}
+                  onClick={() => setRequireConsent((v) => !v)}
+                  className={`relative ml-auto h-6 w-10 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${requireConsent ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+                  data-testid="config-require-consent-switch"
                 >
-                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${googleTagGatewayEnabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${requireConsent ? "translate-x-[18px]" : "translate-x-0.5"}`} />
                 </button>
               </div>
-          </section>
-
-          <section className="flex items-start gap-3 rounded-2xl border border-[#E5E5EA] bg-[#F5F3FF] p-4" data-testid="config-consent-section">
-            <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7]">
-              <Cookie className="size-4" />
-            </span>
-            <div className="flex-1">
-              <h2 className="text-base font-semibold">Cookie consent banner</h2>
-              <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
-                Advertising consent gates ad pixels; personalization gates lifecycle messaging and experiment assignment. Experiment measurement also requires analytics consent. Google tags stay loaded and receive Consent Mode signals.
+              <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73]">
+                Tags wait for the visitor’s consent before firing; Google tags load right away but stay quiet until consent is given.
               </p>
-            </div>
-            <button
-              type="button"
-              role="switch"
-              aria-checked={requireConsent}
-              onClick={() => setRequireConsent((v) => !v)}
-              className={`relative mt-1 h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${requireConsent ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-              data-testid="config-require-consent-switch"
-            >
-              <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${requireConsent ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-            </button>
-          </section>
+              <p className="mt-2 text-[11px] font-medium text-[#86868B]">
+                Status: <span className={requireConsent ? "text-[#248A3D]" : "text-[#86868B]"}>{requireConsent ? "banner required before tags fire" : "no banner — tags fire immediately"}</span>
+              </p>
+            </section>
 
-          <Button
-            size="lg"
-            disabled={!enabled.length || invalid.length > 0 || Boolean(invalidGatewayUrl) || save.isPending}
-            onClick={() => save.mutate({
-              platforms: settings,
-              custom_params: custom.filter((c) => c.key.trim()),
-              user_properties: [...(trimmedUserId ? [{ key: "user_id", value: trimmedUserId }] : []), ...propertyRows],
-              customer_match_data: matchRows,
-              require_consent: requireConsent,
-              google_tag_gateway_enabled: googleTagGatewayEnabled && enabledGoogleTags,
-              google_tag_gateway_url: googleTagGatewayEnabled && enabledGoogleTags ? googleTagGatewayUrl.trim() : null,
-            })}
-            className="h-12 w-full rounded-full bg-[#0071E3] text-base text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-[0.98]"
-            data-testid="config-confirm-button"
-          >
-            {save.isPending ? "Saving…" : `Activate ${enabled.length || ""} & open the store`} <ArrowRight className="ml-1 size-4" />
-          </Button>
-
-          <details className="group overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7]" data-testid="config-install-snippet-accordion">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
-              <Code2 className="size-4 text-[#2997FF]" /> Install snippet
-              <ChevronDown className="ml-auto size-4 text-[#98989D] transition-transform group-open:rotate-180" />
-            </summary>
-            {enabled.length > 1 && (
-              <div className="flex flex-wrap gap-1 border-t border-[#27272A] px-3 py-2">
-                {enabled.map((p) => (
-                  <button key={p} type="button" onClick={() => setPreview(p)} className={`flex items-center gap-1.5 rounded-md px-2 py-1 text-[11px] transition-colors duration-150 ${p === shown ? "bg-white/10 text-white" : "text-[#98989D] hover:text-white"}`} data-testid={`config-snippet-tab-${p}`}>
-                    <PlatformIcon platform={p} size={11} light /> {PLATFORM_META[p].short}
-                  </button>
-                ))}
+            {conflicts.length > 0 && (
+            <section className="border-t border-[#F2D492] bg-[#FFF7E6]" data-testid="config-conflict-warnings" aria-label="Stack conflict warnings">
+              <button
+                type="button"
+                onClick={() => setWarningsOpen((v) => !v)}
+                aria-expanded={warningsOpen}
+                aria-controls="config-conflict-details"
+                className="flex w-full items-center gap-2 border-l-4 border-l-[#FF9F0A] bg-[#FFF7E6] px-5 py-3 text-left transition-colors duration-150 hover:bg-[#FFEFCC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#FF9F0A]/60"
+                data-testid="config-conflict-toggle"
+              >
+                <TriangleAlert className="size-4 shrink-0 text-[#D97706]" aria-hidden />
+                <span className="min-w-0 flex-1 truncate text-[13px]">
+                  <span className="font-semibold text-[#7A4A00]">{conflicts.length} stack warning{conflicts.length === 1 ? "" : "s"}</span>
+                  <span className="text-[#92400E]"> · {conflicts[0].title}{conflicts.length > 1 ? `, +${conflicts.length - 1} more` : ""}</span>
+                </span>
+                <ChevronDown className={`size-4 shrink-0 text-[#B54708] transition-transform duration-200 ${warningsOpen ? "rotate-180" : ""}`} aria-hidden />
+              </button>
+              {warningsOpen && (
+              <div id="config-conflict-details" className="px-5 pt-1 pb-4">
+                <p className="py-2 text-[11px] leading-relaxed text-[#86868B]">Won&apos;t block Activate — review these overlaps before you activate.</p>
+                <ul className="divide-y divide-[#F0F0F2]">
+                  {conflicts.map((c) => (
+                    <li key={c.id} className="py-3 first:pt-2 last:pb-0" data-testid={`config-conflict-${c.id}`}>
+                      <p className="flex items-center gap-1.5 text-[13px] font-semibold text-[#1D1D1F]">
+                        <TriangleAlert className="size-3.5 shrink-0 text-[#B54708]" aria-hidden />
+                        {c.title}
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">{c.detail}</p>
+                      {c.platforms.length > 0 && (
+                        <p className="mt-2 flex flex-wrap gap-1.5">
+                          {c.platforms.map((p) => (
+                            <span key={p} className="inline-flex items-center gap-1 rounded-full bg-[#F5F5F7] px-2 py-0.5 text-[11px] font-medium whitespace-nowrap text-[#424245] ring-1 ring-[#E5E5EA]"><PlatformIcon platform={p} size={12} />{PLATFORM_META[p].short}</span>
+                          ))}
+                        </p>
+                      )}
+                      <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73]"><span className="font-semibold text-[#1D1D1F]">Suggested fix:</span> {c.suggestion}</p>
+                    </li>
+                  ))}
+                </ul>
               </div>
+              )}
+            </section>
             )}
-            <pre
-              className="max-h-80 overflow-y-auto overflow-x-hidden whitespace-pre-wrap border-t border-[#27272A] p-4 font-mono text-[10px] leading-relaxed text-[#F5F5F7] [overflow-wrap:anywhere]"
-              data-testid="config-install-snippet"
-              dangerouslySetInnerHTML={{ __html: highlightCode(formatCode(snippetText)) }}
-            />
-          </details>
-          {(!enabled.length || invalid.length > 0 || Boolean(invalidGatewayUrl)) && (
-            <p className="text-center text-xs text-[#86868B]" data-testid="config-id-hint">
-              {!enabled.length
-                ? "Select at least one platform to continue."
-                : invalid.length
-                  ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "pug" ? "Pug (project ID and pub_ public API key)" : p === "countly" ? "Countly (app key and HTTPS server URL)" : p === "trafficsource" ? "TrafficSource (site ID and HTTPS instance URL)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS script URL)` : p === "piano" ? "Piano Analytics (numeric site ID and HTTPS collection domain)" : p === "fathom" ? "Fathom Analytics (HTTPS script URL)" : PLATFORM_META[p].short).join(", ")}.`
-                  : "Enter a valid HTTPS Google Tag Gateway base URL."}
-            </p>
-          )}
+            <section className="border-t border-[#F0F0F2] bg-[#FBFBFD] p-5">
+              <Button
+                size="lg"
+                disabled={!enabled.length || invalid.length > 0 || Boolean(invalidGatewayUrl) || save.isPending}
+                onClick={() => save.mutate({
+                  platforms: settings,
+                  custom_params: custom.filter((c) => c.key.trim()),
+                  user_properties: [...(trimmedUserId ? [{ key: "user_id", value: trimmedUserId }] : []), ...propertyRows],
+                  customer_match_data: matchRows,
+                  require_consent: requireConsent,
+                  google_tag_gateway_enabled: googleTagGatewayEnabled && enabledGoogleTags,
+                  google_tag_gateway_url: googleTagGatewayEnabled && enabledGoogleTags ? googleTagGatewayUrl.trim() : null,
+                })}
+                className="h-12 w-full rounded-full bg-[#0071E3] text-base text-white transition-[background-color,transform] duration-150 hover:bg-[#0077ED] active:scale-[0.98]"
+                data-testid="config-confirm-button"
+              >
+                {save.isPending ? "Saving…" : `Activate ${enabled.length || ""} & open the store`} <ArrowRight className="ml-1 size-4" />
+              </Button>
+              {(!enabled.length || invalid.length > 0 || Boolean(invalidGatewayUrl)) && (
+                <p className="mt-2.5 text-center text-xs leading-relaxed text-[#86868B]" data-testid="config-id-hint">
+                  {!enabled.length
+                    ? "Select at least one platform to continue."
+                    : invalid.length
+                      ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "pug" ? "Pug (project ID and pub_ public API key)" : p === "countly" ? "Countly (app key and HTTPS server URL)" : p === "trafficsource" ? "TrafficSource (site ID and HTTPS instance URL)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS script URL)` : p === "piano" ? "Piano Analytics (numeric site ID and HTTPS collection domain)" : p === "fathom" ? "Fathom Analytics (HTTPS script URL)" : PLATFORM_META[p].short).join(", ")}.`
+                      : "Enter a valid HTTPS Google Tag Gateway base URL."}
+                </p>
+              )}
+            </section>
+          </div>
         </div>
       </div>
     </div>

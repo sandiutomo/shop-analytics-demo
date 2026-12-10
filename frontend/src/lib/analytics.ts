@@ -8,7 +8,7 @@ import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, set
 import { StatsigClient } from "@statsig/js-client";
 import { readAbTastyVisitorIdCookie, readAdobeVisitorId, readCleverTapGuid, readContentsquareVisitorId, readContentsquareVisitorIdCookie, readFullstoryIdCookie, readGclAuBrowserIdCookie, readGclAwClickIdCookie, readHeapVisitorIdCookie, readKlaviyoIdCookie, readMoEngageDeviceIdCookie, readMoEngageDeviceIdFromStorage, readPianoVisitorIdCookie, readPiwikVisitorIdCookie, readSnowplowVisitorIdCookie, readTealiumVisitorIdCookie } from "@/lib/analyticsIdentity";
 import { debugOn } from "@/lib/platformDebug";
-import { parseEcEm, userDataAllowed, type UserDataObject } from "@/lib/userData";
+import { buildUserData, clearEcUserData, loadEcUserData, parseEcEm, saveEcUserData, userDataAllowed, type UserDataObject, type UserDataSource } from "@/lib/userData";
 import { buildOpenAIUser, buildSnapUser } from "@/lib/advancedMatching";
 import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
 import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
@@ -546,10 +546,10 @@ export const PLATFORM_META: Record<
   clarity: { label: "Microsoft Clarity", short: "Clarity", idLabel: "Project ID", placeholder: "abcd1234ef", description: "clarity.js", website: "https://clarity.microsoft.com/" },
   fullstory: { label: "Fullstory", short: "Fullstory", idLabel: "Org ID", placeholder: "o-1ABC2D-na1", description: "fs.js", website: "https://www.fullstory.com/" },
   contentsquare: { label: "Contentsquare", short: "Contentsquare", idLabel: "Tag ID", placeholder: "769238b6e1309", description: "uxa/<id>.js", website: "https://contentsquare.com/" },
-  openai: { label: "OpenAI Ads Pixel", short: "OpenAI", idLabel: "Pixel ID", placeholder: "Xk3PqR8mZt2vLn7fHs5yBa", description: "oaiq.min.js", website: "https://openai.com/" },
+  openai: { label: "OpenAI Ads Pixel", short: "OpenAI", idLabel: "Pixel ID", placeholder: "Xk3PqR8mZt2vLn7fHs5yBa", description: "oaiq.min.js", website: "https://ads.openai.com/" },
   snowplow: { label: "Snowplow", short: "Snowplow", idLabel: "Collector endpoint", placeholder: "collector.example.com", description: "sp.min.js", website: "https://snowplow.io/", extraLabel: "App ID (optional)", extraPlaceholder: "aura-shop" },
   tealium: { label: "Tealium iQ", short: "Tealium", idLabel: "account/profile/env", placeholder: "acme/main/dev", description: "utag.js", website: "https://tealium.com/" },
-  treasuredata: { label: "Treasure Data", short: "Treasure", idLabel: "Write-only API key", placeholder: "1234/abcd…", description: "td.min.js", website: "https://www.treasure.com/", extraLabel: "Database (optional)", extraPlaceholder: "aura_demo" },
+  treasuredata: { label: "Treasure Data", short: "Treasure", idLabel: "Write-only API key", placeholder: "1234/abcd…", description: "td.min.js", website: "https://www.treasure.ai/", extraLabel: "Database (optional)", extraPlaceholder: "aura_demo" },
   triplewhale: { label: "Triple Whale (Triple Pixel)", short: "Triple Whale", idLabel: "Shop domain", placeholder: "yourshop.myshopify.com", description: "triplepixel.js", website: "https://www.triplewhale.com/", extraLabel: "Pixel loader URL (from Triple Whale)", extraPlaceholder: "https://…/triplepixel.js" },
   elevar: { label: "Elevar", short: "Elevar", idLabel: "Elevar config ID", placeholder: "a1b2c3…", description: "elevar.js", website: "https://getelevar.com/", extraLabel: "Elevar script URL (headless)", extraPlaceholder: "https://shopify-gtm-suite.getelevar.com/…" },
   piwikpro: { label: "Piwik PRO", short: "Piwik PRO", idLabel: "Site / App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-…", description: "ppms.js", website: "https://piwik.pro/", extraLabel: "Account URL", extraPlaceholder: "https://yourname.piwik.pro/" },
@@ -697,8 +697,8 @@ const pascal = (s: string) => s.split("_").map((p) => p[0].toUpperCase() + p.sli
 const hasKeys = (o: Params) => Object.keys(o).length > 0;
 
 // ---------- user-profile mapping for ad pixels (only documented keys are accepted) ----------
-const FB_KEYS: Record<string, string> = { user_id: "external_id", external_id: "external_id", email: "em", phone: "ph", first_name: "fn", last_name: "ln", city: "ct", state: "st", zip: "zp", postal_code: "zp", country: "country", gender: "ge", birthday: "db" };
-const TT_KEYS: Record<string, string> = { user_id: "external_id", external_id: "external_id", email: "email", phone: "phone_number", phone_number: "phone_number" };
+const FB_KEYS: Record<string, string> = { user_id: "external_id", external_id: "external_id", email: "em", em: "em", phone: "ph", ph: "ph", first_name: "fn", fn: "fn", last_name: "ln", ln: "ln", city: "ct", ct: "ct", state: "st", st: "st", zip: "zp", postal_code: "zp", zp: "zp", country: "country", gender: "ge", ge: "ge", birthday: "db", birthdate: "db", db: "db" };
+const TT_KEYS: Record<string, string> = { user_id: "external_id", external_id: "external_id", email: "email", em: "email", phone: "phone_number", phone_number: "phone_number", ph: "phone_number" };
 function mapKeys(user: Params, keys: Record<string, string>, normalise = false): Params {
   const out: Params = {};
   for (const [k, v] of Object.entries(user)) {
@@ -756,7 +756,8 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
           return "// Enter a valid HTTPS Google Tag Gateway base URL to generate the GTM snippet.";
         }
       }
-      return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}\n<!-- Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this setup to be fully working. The demo pushes dataLayer events; your container decides what fires. -->`;
+      const gtmEc = "\n<!-- Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config): on purchase the demo pushes consented user_data to the dataLayer (a persistent { user_data } push plus user_data on the purchase event) and stashes it at sessionStorage['aura.ecUserData.v1']. In your container, map a Data Layer Variable named user_data as the User-Provided Data of your GA4 / Google Ads tags — the Google tag normalizes + SHA-256 hashes it in-browser — or read sessionStorage from a Custom JS variable / custom HTML tag. Send only with analytics + advertising consent. -->";
+      return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}${gtmEc}\n<!-- Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this setup to be fully working. The demo pushes dataLayer events; your container decides what fires. -->`;
     }
     case "mixpanel":
       return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { debug: ${debugOn(s)}, track_pageview: false, autocapture: ${JSON.stringify(mixpanelAutocaptureValue(s))} });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) ? `\n  mixpanel.people.set(${JSON.stringify(user)});` : ""}\n</script>`;
@@ -897,7 +898,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     }
     case "launchdarkly": {
       const ctx = uid ? { key: uid } : { key: "anonymous-visitor", anonymous: true };
-      return `<script src="${LD_SRC}"></script>\n<script>\n  const ldClient = LDClient.initialize('${id}', ${JSON.stringify(ctx)});\n  ldClient.on('ready', function() { ldClient.track('example_event', { source: 'sandbox-dummy-commerce' }); });\n</script>`;
+      return `<script src="${LD_SRC}"></script>\n<script>\n  const ldClient = LDClient.initialize('${id}', ${JSON.stringify(ctx)});\n  ldClient.on('ready', function() { ldClient.track('example_event', { source: 'sandbox-dummy-commerce' }); });\n</script>\n<!-- Disclaimer: LaunchDarkly is experimentation/feature flags, like AB Tasty and Statsig — create the hero_cta_v1 flag/experiment with control and treatment variations in LaunchDarkly. This snippet only initializes the SDK and tracks events; it does not evaluate the flag or assign variants. -->`;
     }
   }
 }
@@ -924,6 +925,8 @@ let requireConsent = false;
 let consent: Consent | null = null;
 let scenarioDefaultConsent: Consent | null = null; // pre-answer defaults (geo scenario); visitor choice overrides
 let googleTagGatewayUrl: string | null = null;
+/** Default first-party GTG endpoint for this demo deployment (Vercel /metrics proxy). */
+export const DEFAULT_GOOGLE_TAG_GATEWAY_URL = "https://shop-analytics-demo.vercel.app/metrics/";
 let googleConsentSet = false;
 let gtagStarted = false;
 let gtagScriptLoaded = false;
@@ -1107,13 +1110,19 @@ function load(s: PlatformSetting) {
         startGtag(id);
         w.gtag("config", id, debugOn(s) ? { debug_mode: true } : undefined);
         break;
-      case "gtm":
+      case "gtm": {
         ensureGtag();
+        // Rehydrate the persistent EC variable from the sessionStorage stash
+        // (written at checkout) so container tags can read it before/without
+        // the purchase push — only while the toggle + both consents still hold.
+        const stashedEc = s.user_data_enabled && userDataAllowed("gtm", consent, requireConsent) ? loadEcUserData() : null;
+        if (stashedEc) w.dataLayer.push({ user_data: stashedEc });
         w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
         injectScript(googleTagGatewayUrl
           ? googleTagScriptUrl(googleTagGatewayUrl, "gtm.js", id)
           : `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`);
         break;
+      }
       case "mixpanel":
         injectInline(MIXPANEL_SNIPPET);
         w.mixpanel.init(id, { ...(debugOn(s) ? { debug: true } : {}), track_pageview: false, autocapture: mixpanelAutocaptureValue(s), persistence: "localStorage", api_payload_format: "json", batch_flush_interval_ms: 1000, record_sessions_percent: replayOn(s) ? replaySample(s) : 0 });
@@ -1920,6 +1929,16 @@ function attachableUserData(s: PlatformSetting, userData?: UserDataObject): User
   return s.user_data_enabled && userData && userDataAllowed(s.platform, consent, requireConsent) ? userData : undefined;
 }
 
+/** Stash checkout shipping as GTM enhanced-conversions user_data (sessionStorage
+ *  copy for container tags to read programmatically). No-op unless GTM is
+ *  enabled with its EC toggle on and the GTM consent gate passes. */
+export function stashEcUserDataForGtm(source: UserDataSource): void {
+  const s = settings.find((x) => x.platform === "gtm");
+  if (!s?.user_data_enabled || !userDataAllowed("gtm", consent, requireConsent)) return;
+  const userData = buildUserData(source);
+  if (userData) saveEcUserData(userData);
+}
+
 function build(s: PlatformSetting, name: string, params: Params, userData?: UserDataObject): Built {
   switch (s.platform) {
     case "googleads": {
@@ -1960,16 +1979,33 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       const { items, rest } = splitItems(params);
       const custom = Object.fromEntries(Object.entries(rest).filter(([k]) => !GA_ECOM_KEYS.includes(k)));
       const ecommerce = Object.fromEntries(Object.entries(rest).filter(([k]) => GA_ECOM_KEYS.includes(k)));
-      const obj = { event: name, ...custom, ecommerce: { ...ecommerce, items } };
+      // Enhanced conversions via GTM: the demo has no Google tag of its own
+      // here — it hands consented user_data to the container (persistent
+      // dataLayer variable + on the purchase event, mirrored to the
+      // sessionStorage stash) for the container's GA4/Ads tags to send.
+      const gtmUserData = name === "purchase" ? attachableUserData(s, userData) : undefined;
+      const obj = { event: name, ...custom, ecommerce: { ...ecommerce, items }, ...(gtmUserData ? { user_data: gtmUserData } : {}) };
+      const codeLines = [
+        ...(gtmUserData ? [call("dataLayer.push", { user_data: gtmUserData })] : []),
+        "dataLayer.push({ ecommerce: null });",
+        call("dataLayer.push", obj),
+      ];
       return {
-        code: `dataLayer.push({ ecommerce: null });\n${call("dataLayer.push", obj)}`,
+        code: codeLines.join("\n"),
         run: () => {
           w.dataLayer = w.dataLayer || [];
+          if (gtmUserData) {
+            saveEcUserData(gtmUserData);
+            w.dataLayer.push({ user_data: gtmUserData });
+          }
           w.dataLayer.push({ ecommerce: null });
           w.dataLayer.push(obj);
         },
         tests: [param("en", name)],
-        note: "A network hit only appears if a tag in your GTM container fires on this event.",
+        ecAttached: !!gtmUserData,
+        note: gtmUserData
+          ? "Enhanced conversions: user_data pushed to the dataLayer (persistent + purchase) and stashed in sessionStorage aura.ecUserData.v1 — map {{user_data}} as User-Provided Data in your container's GA4 / Google Ads tags (or read sessionStorage via a Custom JS variable). A network hit only appears if a tag in your GTM container fires on this event."
+          : "A network hit only appears if a tag in your GTM container fires on this event.",
       };
     }
     case "mixpanel":
@@ -2498,7 +2534,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("ldClient.track", name, data),
         run: () => whenReady("launchdarkly", () => w.__launchdarkly?.track?.(name, data)),
         tests: [word(name)],
-        note: "LaunchDarkly custom events are batched and sent to its events endpoint.",
+        note: "LaunchDarkly custom events are batched and sent to its events endpoint. As with AB Tasty/Statsig, configure the hero_cta_v1 experiment in LaunchDarkly — this demo does not evaluate the flag or assign variants.",
       };
     }
   }
@@ -2510,17 +2546,20 @@ function googleNote(p: Platform, s: PlatformSetting): { note: string; cookieless
     const ecNote = s.user_data_enabled && !consent?.advertising ? " Enhanced-conversions user data withheld until ad_user_data is granted." : "";
     return { note: `Consent Mode v2: ad_storage ${consent?.advertising ? "granted" : "denied"}, ad_user_data ${consent?.advertising ? "granted" : "denied"}, ad_personalization ${consent?.personalization ? "granted" : "denied"}.${ecNote}`, cookieless: true };
   }
-  if (!requireConsent || !GOOGLE_TAG_PLATFORMS.has(p) || consent?.analytics) return undefined;
+  if (!requireConsent || !GOOGLE_TAG_PLATFORMS.has(p) || (p === "gtm" ? consent?.analytics && consent?.advertising : consent?.analytics)) return undefined;
   if (p === "ga4" && debugOn(s))
     return { note: "GA4 debug mode on: analytics_storage granted for Google tags so events appear in DebugView — Google hides debug events while Analytics consent is denied. Turn the GA4 debug toggle off to follow the banner choice exactly.", cookieless: false };
-  const gaEcNote = p === "ga4" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics consent is granted." : "";
-  return { note: `Consent Mode v2: analytics_storage denied — Google Analytics can send cookieless pings. DebugView stays empty until Analytics consent is granted.${gaEcNote}`, cookieless: true };
+  const gaEcNote = p === "ga4" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics consent is granted." : p === "gtm" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics and advertising consent are granted." : "";
+  return { note: `Consent Mode v2: analytics_storage ${consent?.analytics ? "granted" : "denied"} — Google Analytics can send cookieless pings. DebugView stays empty until Analytics consent is granted.${gaEcNote}`, cookieless: true };
 }
 
 /** Run a built call now and start watching the network for its hit. */
 function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
-  const ecForHit = (em?: string | null) =>
-    b.ecAttached ? { ec: { attached: true, errors: parseEcEm(em).errors } } : {};
+  const ecForHit = (em?: string | null) => {
+    if (!b.ecAttached) return {};
+    const parsed = parseEcEm(em);
+    return { ec: { attached: true, emPresent: parsed.present, errors: parsed.errors } };
+  };
   if (b.tests)
     expectHit(s.platform, b.tests, (r) =>
       onStatus(
@@ -2541,7 +2580,7 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
     console.warn(`analytics dispatch failed for ${s.platform}`, err);
   }
   const gn = googleNote(s.platform, s);
-  return { platform: s.platform, code: b.code, status: b.tests ? "pending" : "na", note: gn?.note ?? b.note ?? null, cookieless: gn?.cookieless ?? false, ec: b.ecAttached ? { attached: true, errors: [] } : null };
+  return { platform: s.platform, code: b.code, status: b.tests ? "pending" : "na", note: gn?.note ?? b.note ?? null, cookieless: gn?.cookieless ?? false, ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
 }
 
 function identifyAll(eventId: string, targets: PlatformSetting[]): Dispatch[] {
@@ -2583,6 +2622,9 @@ export function updateConsent(
   options: { loadAllowedPlatforms?: boolean } = {},
 ) {
   consent = c;
+  // Consent revoked/partial for the GTM gate: drop the stashed EC user_data
+  // so no later container tag can read it.
+  if (!userDataAllowed("gtm", c, requireConsent)) clearEcUserData();
   const revoked = settings.some((s) => !GOOGLE_TAG_PLATFORMS.has(s.platform) && loaded[s.platform] && !allowed(s.platform));
   if (revoked) return { reload: true, consentRows: [] as Dispatch[], identify: [] as Dispatch[] };
 
@@ -2630,7 +2672,7 @@ export function dispatchAll(eventId: string, name: string, params: Params, userD
     const a = allowed(s.platform);
     if (a === null) {
       held.push({ eventId, s, b });
-      return { platform: s.platform, code: b.code, status: "held", note: "Held until the visitor answers the consent banner.", ec: b.ecAttached ? { attached: true, errors: [] } : null };
+      return { platform: s.platform, code: b.code, status: "held", note: "Held until the visitor answers the consent banner.", ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
     }
     if (a === false) return { platform: s.platform, code: b.code, status: "dropped", note: "Not sent — visitor declined this consent category." };
     return execute(eventId, s, b);
