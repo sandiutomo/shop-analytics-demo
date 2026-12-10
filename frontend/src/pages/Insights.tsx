@@ -1622,11 +1622,11 @@ export default function Insights() {
           <h2 className="text-lg font-semibold">CMP interoperability — how a consent banner talks to your tags</h2>
         </div>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
-          Most real sites don’t invent their own banner. They install a Consent Management Platform (CMP) —
-          OneTrust, Cookiebot, Usercentrics and friends — and then every tag on the page has to understand what the
-          visitor chose there. That common language is IAB TCF v2.2: a standard way for the CMP to publish the
-          choice so Google tags and other SDKs can read it. Follow one answer through four stops —
-          from the visitor’s click to the signals Google actually receives.
+          Your banner rarely lives alone. Most stores plug in a Consent Management Platform (CMP) — OneTrust,
+          Cookiebot, Usercentrics — and from then on every tag has to understand the answer given there, not a
+          second banner of its own. IAB TCF v2.2 is the shared language for that handoff: the CMP publishes the
+          visitor’s choices on the page, Google tags read them and translate them into Consent Mode signals.
+          Below: one answer traced through four stops, then the six purposes this demo reads from that signal.
         </p>
         <figure className="mx-auto mt-4 w-full max-w-4xl" data-testid="cmp-flow-illustration">
           <svg
@@ -1751,27 +1751,41 @@ export default function Insights() {
             <strong> both</strong> true. Purpose 9 alone decides Analytics.
           </p>
         </article>
-        <div className="mt-4 grid gap-3 lg:grid-cols-2">
-          <article className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-purpose-mapping">
-            <h3 className="text-sm font-bold">How this demo translates TCF purposes</h3>
-            <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#424245]">
-              <li><span className="font-mono font-semibold">Purpose 9</span> (measurement) → <strong>Analytics</strong></li>
-              <li><span className="font-mono font-semibold">Purposes 1 + 2 + 7</span> (store info, personalized ads, ad measurement) → <strong>Advertising</strong> — all three needed</li>
-              <li><span className="font-mono font-semibold">Purposes 3 + 4</span> (personalized content, profiles) → <strong>Personalization</strong> — both needed</li>
-            </ul>
-            <p className="mt-2 text-xs leading-relaxed text-[#6E6E73]">
-              Necessary storage is always granted and never travels through TCF.
-            </p>
-          </article>
-          <article className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-try-in-demo">
-            <h3 className="text-sm font-bold">Try it in this demo</h3>
-            <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#424245]">
-              <li>Open the Event Dock consent panel → <strong>CMP interoperability · TCF v2.2</strong>.</li>
-              <li>No real CMP is installed by default, so a mock signal lets you toggle purposes, watch the live TC string change (teaching-grade: demo CMP 999, core segment only, not certified), then <strong>Apply CMP signal</strong> to push the mapped choice into the same consent state as the banner.</li>
-              <li>If a real <span className="font-mono">__tcfapi</span> CMP is present on a page, the demo detects it and imports its completed choice automatically — the mock panel tells you which mode you are in.</li>
-            </ul>
-          </article>
-        </div>
+        <article className="mt-4 rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-try-in-demo">
+          <h3 className="text-sm font-bold">Try it in this demo — send the CMP an answer yourself</h3>
+          <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[#6E6E73]">
+            No real CMP ships with this demo, so the Event Dock carries a mock one. Pretend you are the CMP for a
+            minute: set the purposes, publish the signal, then watch the page translate it — no banner clicks needed.
+          </p>
+          <ol className="mt-3 grid gap-3 sm:grid-cols-3">
+            <li className="rounded-lg bg-white p-3 ring-1 ring-[#E5E5EA]">
+              <h4 className="text-xs font-bold">1 · Open the mock CMP</h4>
+              <p className="mt-1 text-xs leading-relaxed text-[#424245]">
+                Event Dock → consent panel → <strong>CMP interoperability · TCF v2.2</strong>. That panel is the
+                CMP stand-in.
+              </p>
+            </li>
+            <li className="rounded-lg bg-white p-3 ring-1 ring-[#E5E5EA]">
+              <h4 className="text-xs font-bold">2 · Toggle purposes, watch the signal</h4>
+              <p className="mt-1 text-xs leading-relaxed text-[#424245]">
+                Flip purposes 1, 2, 3, 4, 7 and 9 (table above) and watch the live TC string change as the CMP
+                “broadcasts” — teaching-grade only: demo CMP 999, core segment, not certified.
+              </p>
+            </li>
+            <li className="rounded-lg bg-white p-3 ring-1 ring-[#E5E5EA]">
+              <h4 className="text-xs font-bold">3 · Apply, then check consent</h4>
+              <p className="mt-1 text-xs leading-relaxed text-[#424245]">
+                Hit <strong>Apply CMP signal</strong> and the mapped choice lands in the same consent state as the
+                banner — purpose toggles, Consent Mode signals and which tags fire all follow it.
+              </p>
+            </li>
+          </ol>
+          <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
+            On a page with a real CMP installed, this flips automatically: the demo detects a live{" "}
+            <span className="font-mono">window.__tcfapi</span> and imports its completed choice, and the panel tells
+            you which mode you are in.
+          </p>
+        </article>
       </section>
 
       <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cookie-library">
