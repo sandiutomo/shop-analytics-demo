@@ -574,6 +574,51 @@ export function googleTagScriptUrl(gatewayBase: string, script: "gtm.js" | "gtag
   return url.toString();
 }
 
+export interface GatewayValidationCheck {
+  url: string;
+  ok: boolean;
+  status: number | null;
+  detail: string;
+}
+
+export interface GatewayValidation {
+  healthy: GatewayValidationCheck;
+  geo: GatewayValidationCheck;
+}
+
+/** Official GTG probe URLs under a configured gateway base: `/healthy`, `/?validate_geo=healthy`. */
+export function gatewayValidationUrls(gatewayBase: string): { healthy: string; geo: string } {
+  const url = new URL(gatewayBase);
+  if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash) {
+    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters");
+  }
+  const basePath = url.pathname.replace(/\/(?:gtm\.js|gtag\/js|healthy)\/?$/, "").replace(/\/+$/, "");
+  return { healthy: `${url.origin}${basePath}/healthy`, geo: `${url.origin}${basePath}/?validate_geo=healthy` };
+}
+
+async function checkGatewayUrl(url: string, fetcher: typeof fetch): Promise<GatewayValidationCheck> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 10000);
+  try {
+    const res = await fetcher(url, { cache: "no-store", signal: controller.signal });
+    const body = (await res.text()).trim();
+    const ok = res.ok && body === "ok";
+    return { url, ok, status: res.status, detail: ok ? "ok" : body ? `HTTP ${res.status}: ${body.slice(0, 80)}` : `HTTP ${res.status}` };
+  } catch (err) {
+    return { url, ok: false, status: null, detail: err instanceof Error && err.name === "AbortError" ? "Timed out after 10s" : "Network error — gateway unreachable" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Probe both official GTG endpoints (`/healthy` + `?validate_geo=healthy`) for a gateway base URL. */
+export async function validateGoogleTagGateway(gatewayBase: string, fetcher?: typeof fetch): Promise<GatewayValidation> {
+  const doFetch: typeof fetch = fetcher ?? ((input, init) => fetch(input, init));
+  const urls = gatewayValidationUrls(gatewayBase);
+  const [healthy, geo] = await Promise.all([checkGatewayUrl(urls.healthy, doFetch), checkGatewayUrl(urls.geo, doFetch)]);
+  return { healthy, geo };
+}
+
 // ---------- official loader snippets (also shown on the Config page) ----------
 const MIXPANEL_SNIPPET = `(function(f,b){if(!b.__SV){var e,g,i,h;window.mixpanel=b;b._i=[];b.init=function(e,f,c){function g(a,d){var b=d.split(".");2==b.length&&(a=a[b[0]],d=b[1]);a[d]=function(){a.push([d].concat(Array.prototype.slice.call(arguments,0)))}}var a=b;"undefined"!==typeof c?a=b[c]=[]:c="mixpanel";a.people=a.people||[];a.toString=function(a){var d="mixpanel";"mixpanel"!==c&&(d+="."+c);a||(d+=" (stub)");return d};a.people.toString=function(){return a.toString(1)+".people (stub)"};i="disable time_event track track_pageview track_links track_forms track_with_groups add_group set_group remove_group register register_once alias unregister identify name_tag set_config reset opt_in_tracking opt_out_tracking has_opted_in_tracking has_opted_out_tracking clear_opt_in_out_tracking start_batch_senders people.set people.set_once people.unset people.increment people.append people.union people.track_charge people.clear_charges people.delete_user people.remove".split(" ");for(h=0;h<i.length;h++)g(a,i[h]);b._i.push([e,f,c])};b.__SV=1.2;e=f.createElement("script");e.type="text/javascript";e.async=!0;e.src="https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js";g=f.getElementsByTagName("script")[0];g.parentNode.insertBefore(e,g)}})(document,window.mixpanel||[]);`;
 

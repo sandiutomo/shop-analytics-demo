@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, MousePointerClick, Plus, RotateCcw, Sparkles, TriangleAlert, Video, X } from "lucide-react";
+import { Activity, ArrowRight, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, LoaderCircle, MousePointerClick, Plus, RotateCcw, Sparkles, TriangleAlert, Video, X } from "lucide-react";
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, clearLastShipping, effectiveMatchData, PRESETS, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
-import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject } from "@/lib/analytics";
+import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject, validateGoogleTagGateway, type GatewayValidation } from "@/lib/analytics";
 import { DEBUG_DEFAULT, debugSupported } from "@/lib/platformDebug";
 import { userDataSupported } from "@/lib/userData";
 import { detectPlatformConflicts } from "@/lib/platformConflicts";
@@ -103,6 +103,8 @@ export default function Config() {
   const [requireConsent, setRequireConsent] = useState(true);
   const [googleTagGatewayEnabled, setGoogleTagGatewayEnabled] = useState(false);
   const [googleTagGatewayUrl, setGoogleTagGatewayUrl] = useState("");
+  const [gatewayValidation, setGatewayValidation] = useState<GatewayValidation | null>(null);
+  const [gatewayValidating, setGatewayValidating] = useState(false);
 
   // hydrate the form from the saved config once it arrives
   useEffect(() => {
@@ -124,6 +126,18 @@ export default function Config() {
     setGoogleTagGatewayUrl(config.google_tag_gateway_url ?? "");
     setPreview(config.platforms[0]?.platform ?? null);
   }, [config]);
+
+  const runGatewayValidation = async () => {
+    setGatewayValidating(true);
+    setGatewayValidation(null);
+    try {
+      setGatewayValidation(await validateGoogleTagGateway(googleTagGatewayUrl.trim()));
+    } catch {
+      setGatewayValidation(null); // invalid base URL — the inline error below the input covers it
+    } finally {
+      setGatewayValidating(false);
+    }
+  };
 
   const save = useMutation({
     mutationFn: (body: AnalyticsConfigIn) => apiPut<AnalyticsConfig>("/config", body),
@@ -577,13 +591,47 @@ export default function Config() {
                     type="url"
                     value={googleTagGatewayUrl}
                     onFocus={() => setPreview(enabled.includes("gtm") ? "gtm" : enabled.includes("ga4") ? "ga4" : "googleads")}
-                    onChange={(e) => setGoogleTagGatewayUrl(e.target.value)}
+                    onChange={(e) => {
+                      setGoogleTagGatewayUrl(e.target.value);
+                      setGatewayValidation(null);
+                    }}
                     placeholder="https://shop.example.com/metrics"
                     className="mt-1 h-9 bg-white font-mono text-sm"
                     aria-invalid={Boolean(invalidGatewayUrl)}
                     data-testid="config-google-tag-gateway-url"
                   />
                   {invalidGatewayUrl && <p className="mt-1 text-xs text-[#D32F2F]">Enter an HTTPS base URL without query parameters.</p>}
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={gatewayValidating || invalidGatewayUrl || !googleTagGatewayUrl.trim()}
+                      onClick={() => void runGatewayValidation()}
+                      className="h-8 bg-white text-xs"
+                      data-testid="config-google-tag-gateway-validate-button"
+                    >
+                      {gatewayValidating ? <LoaderCircle className="size-3.5 animate-spin" /> : <Activity className="size-3.5" />}
+                      {gatewayValidating ? "Validating…" : "Validate gateway"}
+                    </Button>
+                    {gatewayValidation && (
+                      <span className={`text-xs font-medium ${gatewayValidation.healthy.ok && gatewayValidation.geo.ok ? "text-[#248A3D]" : "text-[#D32F2F]"}`} data-testid="config-google-tag-gateway-validation-summary">
+                        {gatewayValidation.healthy.ok && gatewayValidation.geo.ok ? "Gateway healthy — geo headers passing" : "Gateway validation failed"}
+                      </span>
+                    )}
+                  </div>
+                  {gatewayValidation && (
+                    <ul className="mt-2 space-y-1.5" data-testid="config-google-tag-gateway-validation-results">
+                      {([["healthy", "Health check", gatewayValidation.healthy], ["geo", "Geo headers (validate_geo)", gatewayValidation.geo]] as const).map(([key, label, check]) => (
+                        <li key={key} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs" data-testid={`config-google-tag-gateway-${key}-result`}>
+                          {check.ok ? <Check className="size-3.5 shrink-0 text-[#248A3D]" /> : <X className="size-3.5 shrink-0 text-[#D32F2F]" />}
+                          <span className="font-medium">{label}</span>
+                          <code className="max-w-full truncate font-mono text-[11px] text-[#6E6E73]" title={check.url}>{check.url}</code>
+                          <span className={check.ok ? "text-[#248A3D]" : "text-[#D32F2F]"}>{check.detail}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </div>
               )}
               {!enabledGoogleTags && <p className="mt-3 text-xs text-[#86868B]">Enable GA4, GTM, or Google Ads to turn this on.</p>}
