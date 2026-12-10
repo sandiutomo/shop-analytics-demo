@@ -877,12 +877,12 @@ export default function Insights() {
         <div className="flex items-center gap-1.5 overflow-x-auto rounded-full border border-[#E5E5EA] bg-white/95 p-1.5 shadow-sm backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {experimentPlatformOn && (
             <>
-              <span className="shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[#86868B]">Experiment</span>
+              <span className="shrink-0 whitespace-nowrap rounded-full bg-[#FFF7E6] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.09em] text-[#7A4A00] ring-1 ring-[#F2D492]">Experiment</span>
               <button type="button" onClick={() => scrollToInsightSection("insights-experiment-results")} aria-current={activeInsightSection === "insights-experiment-results" ? "true" : undefined} data-testid="insights-section-nav-experiment-results" className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${activeInsightSection === "insights-experiment-results" ? "bg-[#1D1D1F] text-white" : "text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"}`}>A/B test</button>
               <span aria-hidden="true" className="mx-1 h-[22px] w-px shrink-0 bg-[#E5E5EA]" />
             </>
           )}
-          <span className="shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[#86868B]">Consent</span>
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-[#EAF4FF] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.09em] text-[#0058B0] ring-1 ring-[#BFD9F5]">Consent</span>
           {([
             ["insights-consent-library", "1", "Consent library"],
             ["insights-regional-regimes", "2", "Regional regimes"],
@@ -891,7 +891,7 @@ export default function Insights() {
             <button key={id} type="button" onClick={() => scrollToInsightSection(id)} aria-current={activeInsightSection === id ? "true" : undefined} data-testid={`insights-section-nav-${id.replace("insights-", "")}`} className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${activeInsightSection === id ? "bg-[#1D1D1F] text-white" : "text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"}`}><span aria-hidden="true" className="mr-1.5 text-[10px] opacity-60">{n}</span>{label}</button>
           ))}
           <span aria-hidden="true" className="mx-1 h-[22px] w-px shrink-0 bg-[#E5E5EA]" />
-          <span className="shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[#86868B]">Storage</span>
+          <span className="shrink-0 whitespace-nowrap rounded-full bg-[#E8F6EC] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.09em] text-[#137333] ring-1 ring-[#BFE3CC]">Storage</span>
           <button type="button" onClick={() => scrollToInsightSection("insights-cookie-library")} aria-current={activeInsightSection === "insights-cookie-library" ? "true" : undefined} data-testid="insights-section-nav-cookie-library" className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${activeInsightSection === "insights-cookie-library" ? "bg-[#1D1D1F] text-white" : "text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"}`}><span aria-hidden="true" className="mr-1.5 text-[10px] opacity-60">4</span>Cookies &amp; storage</button>
         </div>
       </nav>
@@ -1604,7 +1604,7 @@ export default function Insights() {
           <Globe className="size-5 text-[#0071E3]" />
           <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
         </div>
-        <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
+        <p className="mt-1 text-sm leading-relaxed text-[#6E6E73]">
           The same store behaves differently depending on where the visitor is located, before the visitor answers
           any consent prompt. In Berlin, a consent banner is shown first and optional tracking does not run until
           the visitor responds. In California, the page loads with analytics already running, and the visitor can
