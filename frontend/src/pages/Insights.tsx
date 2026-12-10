@@ -1781,9 +1781,9 @@ export default function Insights() {
             </li>
           </ol>
           <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
-            On a page with a real CMP installed, this flips automatically: the demo detects a live{" "}
-            <span className="font-mono">window.__tcfapi</span> and imports its completed choice, and the panel tells
-            you which mode you are in.
+            Real banner on the page? Skip the mock. The demo notices the real banner’s answer by itself and copies
+            it straight into the consent settings — no Apply button needed. The panel tells you which one you’re
+            using: this mock, or the real banner.
           </p>
         </article>
       </section>
