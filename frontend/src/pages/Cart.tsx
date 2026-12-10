@@ -71,7 +71,11 @@ export default function Cart() {
   const shippingTouched = useRef(false);
   useEffect(() => {
     if (!config || shippingTouched.current || loadLastShipping()) return;
-    setShipping((prev) => (shippingTouched.current ? prev : shippingDefaultsFromMatchData(effectiveMatchData(config.customer_match_data))));
+    const derived = shippingDefaultsFromMatchData(effectiveMatchData(config.customer_match_data));
+    setShipping(derived);
+    // Config landed after mount: refresh the GTM EC stash (persistent
+    // {user_data} push) with the match-derived identity before begin_checkout.
+    stashEcUserDataForGtm(derived);
   }, [config]);
   const [payment, setPayment] = useState<PaymentId>("credit_card");
   const [card, setCard] = useState({ number: "4242 4242 4242 4242", expiry: "12/29", cvc: "123" });
@@ -92,6 +96,17 @@ export default function Cart() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [cart, subtotal, discountedSubtotal, appliedCoupon, discount],
   );
+  // GTM enhanced conversions: stash + persistent-push user_data at checkout
+  // entry, BEFORE begin_checkout fires (this effect is declared first, so it
+  // runs first), so container tags triggered from begin_checkout onward can
+  // read {{user_data}}. Values are the prefilled identity; refreshed below on
+  // shipping submit and again with the final order at purchase.
+  useEffect(() => {
+    stashEcUserDataForGtm(shipping);
+    // once on mount only
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useTrackOnce("begin_checkout", checkoutParams);
 
   const setS = (k: keyof ShippingInfo) => (v: string) => {
@@ -104,6 +119,8 @@ export default function Cart() {
     const missing = (Object.keys(shipping) as (keyof ShippingInfo)[]).filter((k) => k !== "phone" && !String(shipping[k]).trim());
     if (missing.length) return toast.error("Please complete all shipping fields");
     if (!/^\S+@\S+\.\S+$/.test(shipping.email)) return toast.error("Please enter a valid email");
+    // Refresh the GTM EC persistent variable with the confirmed shipping.
+    stashEcUserDataForGtm(shipping);
     track("add_shipping_info", { currency: CURRENCY, value: subtotal, shipping_tier: shipping.shipping_tier, items });
     setShippingDone(true);
   };
@@ -142,8 +159,8 @@ export default function Cart() {
       // Remember this customer: Config "Customer match data" and next-load
       // init-time advanced matching reflect the shipping details typed here.
       saveLastShipping(order.shipping);
-      // GTM enhanced conversions: stash consented user_data now (sessionStorage)
-      // so container tags can read it programmatically at purchase.
+      // GTM enhanced conversions: refresh the stash + persistent variable with
+      // the final order shipping (already available since checkout entry).
       stashEcUserDataForGtm(order.shipping);
       // No purchase track here: ThankYou fires it on mount, after its own
       // page_view — so page_view always precedes purchase in the log.

@@ -60,7 +60,7 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   ga4: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
   googleads: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
-  gtm: "Pushes consented checkout email, phone, and address as user_data to the dataLayer (and sessionStorage stash) on purchase for your container's Google tags to send as enhanced conversions. Requires analytics + advertising consent, and mapping {{user_data}} in your container.",
+  gtm: "Demo-side switch: makes consented checkout user_data available as a persistent {{user_data}} dataLayer variable from checkout entry (plus purchase event + sessionStorage stash) for your container's Google tags to send as enhanced conversions — the sending itself happens container-side when a tag maps {{user_data}} as its User-Provided Data. Requires analytics + advertising consent.",
   fbpixel: "Sends Customer match data (em, ph, fn, ln, ct, zp, country, external_id) with fbq init for matching; the pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
   tiktok: "Sends Customer match data (em→email, ph→phone_number, external_id) via ttq.identify for matching. Sent only with advertising consent.",
   openai: "Sends SHA-256 hashed Customer match data (em, ph, fn, ln, external_id + ct/st/zp/country geo) in the oaiq init user object. Sent only with advertising consent.",
