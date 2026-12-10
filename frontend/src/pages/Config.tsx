@@ -912,14 +912,13 @@ export default function Config() {
               >
                 <TriangleAlert className="size-4 shrink-0 text-[#D97706]" aria-hidden />
                 <span className="min-w-0 flex-1 truncate text-[13px]">
-                  <span className="font-semibold text-[#7A4A00]">{conflicts.length} stack warning{conflicts.length === 1 ? "" : "s"}</span>
-                  <span className="text-[#92400E]"> · {conflicts[0].title}{conflicts.length > 1 ? `, +${conflicts.length - 1} more` : ""}</span>
+                  <span className="font-semibold text-[#7A4A00]">{conflicts.length} Potential conflict{conflicts.length === 1 ? "" : "s"} on selected platforms</span>
                 </span>
                 <ChevronDown className={`size-4 shrink-0 text-[#B54708] transition-transform duration-200 ${warningsOpen ? "rotate-180" : ""}`} aria-hidden />
               </button>
               {warningsOpen && (
               <div id="config-conflict-details" className="px-5 pt-1 pb-4">
-                <p className="py-2 text-[11px] leading-relaxed text-[#86868B]">Won&apos;t block Activate — review these overlaps before you activate.</p>
+                <p className="py-2 text-[11px] leading-relaxed text-[#86868B]">Advised to review these before proceeding to sandbox commerce.</p>
                 <ul className="divide-y divide-[#F0F0F2]">
                   {conflicts.map((c) => (
                     <li key={c.id} className="py-3 first:pt-2 last:pb-0" data-testid={`config-conflict-${c.id}`}>
