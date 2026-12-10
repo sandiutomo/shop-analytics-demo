@@ -36,8 +36,9 @@ type RegionalRegime = {
   teach: string;
   /** Pre-answer defaults simplified into this demo's purpose model (real laws don't map 1:1). */
   purposes: { analytics: boolean; advertising: boolean; personalization: boolean };
-  /** Set when this demo simulates the regime (Event Dock → Consent scenario · geo defaults). */
-  demo?: string;
+  /** Flag-inspired colors (inline styles): CSS gradient for the top bar + primary color for the monogram badge / card tint. */
+  flagBar: string;
+  flagBadge: string;
 };
 
 /** Educational simplification — not legal advice. EU/US-CA/global rows mirror lib/consentScenarios defaults. */
@@ -51,7 +52,8 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     banner: "Ask first — No button too",
     teach: "Nothing runs until they say yes.",
     purposes: { analytics: false, advertising: false, personalization: false },
-    demo: "In demo · EU scenario",
+    flagBar: "linear-gradient(90deg,#003399 62%,#FFCC00 62%)",
+    flagBadge: "#003399",
   },
   {
     id: "uk",
@@ -62,6 +64,8 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     banner: "Ask first, like the EU",
     teach: "Same ask-first idea, UK regulator.",
     purposes: { analytics: false, advertising: false, personalization: false },
+    flagBar: "linear-gradient(90deg,#012169 50%,#FFFFFF 50% 68%,#C8102E 68%)",
+    flagBadge: "#012169",
   },
   {
     id: "us-ca",
@@ -72,7 +76,8 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     banner: "\u201CDo not sell my info\u201D link",
     teach: "Analytics runs; selling data off until allowed.",
     purposes: { analytics: true, advertising: false, personalization: false },
-    demo: "In demo · US-CA scenario",
+    flagBar: "linear-gradient(90deg,#B71234 70%,#F2A900 70%)",
+    flagBadge: "#B71234",
   },
   {
     id: "us-states",
@@ -83,6 +88,8 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     banner: "Opt-out links, no pop-up",
     teach: "Every state, slightly different rules.",
     purposes: { analytics: true, advertising: false, personalization: false },
+    flagBar: "linear-gradient(90deg,#3C3B6E 55%,#B22234 55%)",
+    flagBadge: "#3C3B6E",
   },
   {
     id: "br",
@@ -93,6 +100,8 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     banner: "Ask first, usually",
     teach: "Consent counts — not the only legal basis.",
     purposes: { analytics: false, advertising: false, personalization: false },
+    flagBar: "linear-gradient(90deg,#009739 40%,#FEDD00 40% 72%,#012169 72%)",
+    flagBadge: "#009739",
   },
   {
     id: "id",
@@ -103,6 +112,8 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     banner: "Ask first · register your app",
     teach: "Consent-based · report leaks within 3 days.",
     purposes: { analytics: false, advertising: false, personalization: false },
+    flagBar: "linear-gradient(90deg,#E70011 55%,#FFFFFF 55% 78%,#E70011 78%)",
+    flagBadge: "#E70011",
   },
   {
     id: "global",
@@ -113,7 +124,8 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     banner: "No pop-up needed",
     teach: "Everything runs by default.",
     purposes: { analytics: true, advertising: true, personalization: true },
-    demo: "In demo · Global scenario",
+    flagBar: "linear-gradient(90deg,#86868B 60%,#C7C7CC 60%)",
+    flagBadge: "#6E6E73",
   },
 ];
 
@@ -121,12 +133,6 @@ const REGIME_MODEL_STYLES: Record<RegionalRegime["model"], string> = {
   "Opt-in": "bg-[#EAF4FF] text-[#0058B0] ring-[#BFD9F5]",
   "Opt-out": "bg-[#FFF7E6] text-[#B54708] ring-[#F2D492]",
   "No banner regime": "bg-white text-[#6E6E73] ring-[#E5E5EA]",
-};
-
-const REGIME_MODEL_BARS: Record<RegionalRegime["model"], string> = {
-  "Opt-in": "bg-[#0071E3]",
-  "Opt-out": "bg-[#FF9F0A]",
-  "No banner regime": "bg-[#86868B]",
 };
 
 /** Map raw platform names to display names for the filter dropdown. */
@@ -1433,17 +1439,21 @@ export default function Insights() {
           <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
         </div>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
-          What runs <b>before the visitor answers</b> — by region. Green bar = on, empty = off. Simple guide, not
-          legal advice.
+          Imagine the same shopper opening this store while travelling. In Berlin, a banner greets them before
+          anything is allowed to track. In California, the shop simply works — with a small “Do not sell my info”
+          link tucked in the footer. In much of the rest of the world, no banner appears at all. The difference is
+          not the shop; it is the local rule for that very first moment, <b>before the visitor says yes or no</b>.
+          The cards below show that first moment at a glance — green bar means “on”, empty means “off”. A simple
+          tour to get the idea, not legal advice.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REGIONAL_REGIMES.map((r) => (
-            <article key={r.id} className="overflow-hidden rounded-xl bg-[#F5F5F7] ring-1 ring-[#E5E5EA]" data-testid={`regional-regime-${r.id}`}>
-              <div aria-hidden="true" className={`h-1.5 ${REGIME_MODEL_BARS[r.model]}`} />
+            <article key={r.id} className="overflow-hidden rounded-xl ring-1 ring-[#E5E5EA]" style={{ background: `linear-gradient(180deg, ${r.flagBadge}14 0%, #F5F5F7 58%)` }} data-testid={`regional-regime-${r.id}`}>
+              <div aria-hidden="true" className="h-1.5 w-full shadow-[inset_0_-1px_0_rgba(0,0,0,0.08)]" style={{ background: r.flagBar }} />
               <div className="p-4 pt-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span aria-hidden="true" className={`flex size-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ring-1 ${REGIME_MODEL_STYLES[r.model]}`}>{r.mark}</span>
+                    <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ring-1 ring-black/10" style={{ backgroundColor: r.flagBadge }}>{r.mark}</span>
                     <div>
                       <h3 className="text-sm font-bold leading-tight">{r.region}</h3>
                       <p className="text-[11px] leading-tight text-[#6E6E73]">{r.law}</p>
@@ -1468,7 +1478,6 @@ export default function Insights() {
                 </div>
                 <p className="mt-3 min-h-8 text-xs font-bold leading-snug text-[#1D1D1F]">{r.banner}</p>
                 <p className="min-h-8 text-xs leading-snug text-[#6E6E73]">{r.teach}</p>
-                {r.demo && <p className="mt-3 inline-block rounded-full bg-[#1D1D1F] px-2 py-0.5 text-[10px] font-semibold text-white">{r.demo}</p>}
               </div>
             </article>
           ))}
