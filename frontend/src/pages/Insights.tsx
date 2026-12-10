@@ -1625,14 +1625,96 @@ export default function Insights() {
           Most real sites don’t invent their own banner. They install a Consent Management Platform (CMP) —
           OneTrust, Cookiebot, Usercentrics and friends — and then every tag on the page has to understand what the
           visitor chose there. That common language is IAB TCF v2.2: a standard way for the CMP to publish the
-          choice so Google tags and other SDKs can read it.
+          choice so Google tags and other SDKs can read it. Follow one answer through four stops —
+          from the visitor’s click to the signals Google actually receives.
         </p>
+        <figure className="mx-auto mt-4 w-full max-w-4xl" data-testid="cmp-flow-illustration">
+          <svg
+            viewBox="0 0 860 264"
+            className="h-auto w-full"
+            role="img"
+            aria-labelledby="cmp-flow-title cmp-flow-desc"
+          >
+            <title id="cmp-flow-title">How a CMP choice flows: visitor answers, CMP captures and broadcasts it, Google Consent Mode translates it</title>
+            <desc id="cmp-flow-desc">
+              Four steps. One: the visitor answers purpose toggles in a CMP banner. Two: the CMP captures the signal,
+              stamping it useractioncomplete and encoding purposes into a TC string. Three: the CMP broadcasts the
+              value on the page via window.__tcfapi and the TC string. Four: Google Consent Mode translates the
+              mapped purposes into a gtag consent update, so Google hits carry the choice.
+            </desc>
+            <g aria-hidden="true">
+              <rect x="8" y="24" width="168" height="192" rx="12" fill="#FFFFFF" stroke="#D6D6DB" />
+              <text x="24" y="50" fontSize="12.5" fontWeight="700" fill="#424245">1 · Visitor answers</text>
+              <rect x="24" y="62" width="136" height="56" rx="8" fill="#EAF4FF" stroke="#BFD9F5" />
+              <text x="34" y="80" fontSize="10" fontWeight="700" fill="#424245">Your privacy choices</text>
+              <rect x="34" y="88" width="56" height="18" rx="9" fill="#0071E3" />
+              <text x="62" y="101" textAnchor="middle" fontSize="9" fontWeight="700" fill="#FFFFFF">Allow all</text>
+              <rect x="96" y="88" width="52" height="18" rx="9" fill="#FFFFFF" stroke="#BFD9F5" />
+              <text x="122" y="101" textAnchor="middle" fontSize="9" fontWeight="700" fill="#0058B0">Reject</text>
+              <text x="34" y="142" fontSize="10.5" fill="#424245">Measurement</text>
+              <text x="160" y="142" fontSize="11" fontWeight="700" fill="#248A3D">✓</text>
+              <text x="34" y="162" fontSize="10.5" fill="#424245">Ads</text>
+              <text x="160" y="162" fontSize="11" fontWeight="700" fill="#248A3D">✓</text>
+              <text x="34" y="182" fontSize="10.5" fill="#424245">Personalization</text>
+              <text x="160" y="182" fontSize="11" fontWeight="700" fill="#D64541">✕</text>
+              <text x="92" y="240" textAnchor="middle" fontSize="11" fill="#86868B">…in the CMP banner</text>
+
+              <rect x="200" y="24" width="168" height="192" rx="12" fill="#FFFFFF" stroke="#D6D6DB" />
+              <text x="216" y="50" fontSize="12.5" fontWeight="700" fill="#424245">2 · CMP captures</text>
+              <rect x="216" y="62" width="136" height="104" rx="8" fill="#1D1D1F" />
+              <text x="226" y="84" fontSize="9" fontFamily="monospace" fill="#F5F5F7">{`eventStatus:`}</text>
+              <text x="226" y="98" fontSize="9" fontFamily="monospace" fill="#7ED492">{`'useractioncomplete'`}</text>
+              <text x="226" y="118" fontSize="9" fontFamily="monospace" fill="#F5F5F7">{`purpose.consents:`}</text>
+              <text x="226" y="132" fontSize="9" fontFamily="monospace" fill="#F5F5F7">{` 1:`}<tspan fill="#7ED492">{`true`}</tspan><tspan fill="#F5F5F7">{` 2:`}</tspan><tspan fill="#7ED492">{`true`}</tspan></text>
+              <text x="226" y="146" fontSize="9" fontFamily="monospace" fill="#F5F5F7">{` 3:`}<tspan fill="#FF8A80">{`false`}</tspan><tspan fill="#F5F5F7">{` 4:`}</tspan><tspan fill="#FF8A80">{`false`}</tspan></text>
+              <text x="226" y="160" fontSize="9" fontFamily="monospace" fill="#F5F5F7">{` 7:`}<tspan fill="#7ED492">{`true`}</tspan><tspan fill="#F5F5F7">{` 9:`}</tspan><tspan fill="#7ED492">{`true`}</tspan></text>
+              <rect x="216" y="176" width="136" height="20" rx="10" fill="#FFF7E6" stroke="#F2D492" />
+              <text x="284" y="190" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#7A4A00">stamped + kept as proof</text>
+              <text x="284" y="240" textAnchor="middle" fontSize="11" fill="#86868B">the choice, on record</text>
+
+              <rect x="392" y="24" width="168" height="192" rx="12" fill="#FFFFFF" stroke="#D6D6DB" />
+              <text x="408" y="50" fontSize="12.5" fontWeight="700" fill="#424245">3 · CMP broadcasts</text>
+              <circle cx="476" cy="88" r="4" fill="#0071E3" />
+              <circle cx="476" cy="88" r="11" fill="none" stroke="#0071E3" strokeWidth="1.5" opacity="0.55" />
+              <circle cx="476" cy="88" r="18" fill="none" stroke="#0071E3" strokeWidth="1.5" opacity="0.3" />
+              <text x="498" y="92" fontSize="9.5" fill="#6E6E73">any tag can ask</text>
+              <rect x="408" y="116" width="136" height="22" rx="11" fill="#1D1D1F" />
+              <text x="476" y="131" textAnchor="middle" fontSize="9.5" fontFamily="monospace" fill="#F5F5F7">{"__tcfapi('getTCData')"}</text>
+              <rect x="408" y="146" width="136" height="22" rx="11" fill="#F5F5F7" stroke="#E5E5EA" />
+              <text x="476" y="161" textAnchor="middle" fontSize="9.5" fontFamily="monospace" fill="#424245">TC string: CQLx…YAAA</text>
+              <text x="476" y="192" textAnchor="middle" fontSize="10" fill="#6E6E73">one source of truth</text>
+              <text x="476" y="240" textAnchor="middle" fontSize="11" fill="#86868B">published on the page</text>
+
+              <rect x="584" y="24" width="268" height="192" rx="12" fill="#FFFFFF" stroke="#D6D6DB" />
+              <text x="600" y="50" fontSize="12.5" fontWeight="700" fill="#424245">4 · Google translates</text>
+              <rect x="600" y="62" width="236" height="104" rx="8" fill="#1D1D1F" />
+              <text x="612" y="84" fontSize="9.5" fontFamily="monospace" fill="#F5F5F7">{`gtag('consent', 'update', {`}</text>
+              <text x="612" y="104" fontSize="9.5" fontFamily="monospace" fill="#F5F5F7">{`  analytics_storage: `}<tspan fill="#7ED492">{`'granted'`}</tspan><tspan fill="#F5F5F7">{`,`}</tspan></text>
+              <text x="612" y="124" fontSize="9.5" fontFamily="monospace" fill="#F5F5F7">{`  ad_storage: `}<tspan fill="#7ED492">{`'granted'`}</tspan><tspan fill="#F5F5F7">{`,`}</tspan></text>
+              <text x="612" y="144" fontSize="9.5" fontFamily="monospace" fill="#F5F5F7">{`  ad_personalization: `}<tspan fill="#FF8A80">{`'denied'`}</tspan></text>
+              <text x="612" y="164" fontSize="9.5" fontFamily="monospace" fill="#F5F5F7">{`});`}</text>
+              <text x="718" y="240" textAnchor="middle" fontSize="11" fill="#86868B">9 → analytics · 1+2+7 → ads · 3+4 ✕ → off</text>
+
+              <line x1="180" y1="120" x2="194" y2="120" stroke="#86868B" strokeWidth="2" />
+              <polygon points="198,120 188,114 188,126" fill="#86868B" />
+              <line x1="372" y1="120" x2="386" y2="120" stroke="#86868B" strokeWidth="2" />
+              <polygon points="390,120 380,114 380,126" fill="#86868B" />
+              <line x1="564" y1="120" x2="578" y2="120" stroke="#86868B" strokeWidth="2" />
+              <polygon points="582,120 572,114 572,126" fill="#86868B" />
+            </g>
+          </svg>
+          <figcaption className="mt-2 text-xs leading-relaxed text-[#6E6E73]">
+            One answer, four stops: the visitor decides in the CMP banner, the CMP captures and stamps that signal,
+            broadcasts it on the page for any tag to read, and Google Consent Mode translates the mapped purposes —
+            so the codes on later Google hits tell the same story.
+          </figcaption>
+        </figure>
         <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {[
-            ["1 · Visitor answers", "The CMP banner records each purpose the visitor allowed or refused."],
-            ["2 · CMP publishes", "The CMP exposes that choice on the page as window.__tcfapi, plus a compact TC string encoding it."],
-            ["3 · Page translates", "Your site maps TCF purposes onto the purposes your tags use — measurement, ads, personalization."],
-            ["4 · Tags obey", "Google Consent Mode signals and non-Google SDK gating follow the translated choice, exactly as if the visitor had answered here."],
+            ["1 · Visitor answers", "In a real CMP banner the visitor toggles each purpose — measurement, ads, personalization — and confirms. Until this moment, defaults rule: in opt-in regions nothing optional has run yet."],
+            ["2 · CMP captures the signal", "The CMP stamps the answer with a completion event (useractioncomplete), stores it as proof, and encodes it into a TC string — the portable receipt of exactly what was chosen."],
+            ["3 · CMP broadcasts the value", "The choice is published on the page two ways any script can read: the window.__tcfapi function and the TC string. One source of truth — no tag has to ask the visitor again."],
+            ["4 · Google Consent translates it", "Your site or GTM reads the purposes, maps them (next card), and sends Google Consent Mode an update. Hits then carry the choice in their codes — and non-Google SDKs gate on the same mapped purposes."],
           ].map(([title, body]) => (
             <li key={title} className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid={`cmp-step-${title.slice(0, 1)}`}>
               <h3 className="text-sm font-bold">{title}</h3>
