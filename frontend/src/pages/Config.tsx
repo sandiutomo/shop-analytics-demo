@@ -36,8 +36,8 @@ const TAG_MANAGEMENT_DISCLAIMER: Partial<Record<Platform, string>> = {
   snowplow: "Snowplow sends events to your collector — confirm collector, enrichment and pipeline configuration in Snowplow for this to be fully working.",
   elevar: "Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working.",
 };
-const DISCLAIMER_CLASS = "mt-2 flex items-start gap-1.5 rounded-lg bg-[#F5F5F7] px-2.5 py-2 text-[11px] leading-snug text-[#6E6E73]";
-const SetupCode = ({ children }: { children: ReactNode }) => <code className="rounded bg-white/70 px-1 py-px font-mono text-[10px] text-[#1D1D1F]">{children}</code>;
+const DISCLAIMER_CLASS = "mt-2 flex items-start gap-1.5 rounded-lg bg-[#FFF7E6] px-2.5 py-2 text-[11px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]";
+const SetupCode = ({ children }: { children: ReactNode }) => <code className="rounded bg-white px-1 py-px font-mono text-[10px] text-[#1D1D1F]">{children}</code>;
 // A/B testing platforms: the experiment must exist in the platform, with the
 // exact hero_cta_v1 / control / treatment naming the demo resolves.
 const EXPERIMENTATION_SETUP: Partial<Record<Platform, ReactNode>> = {
@@ -362,9 +362,9 @@ export default function Config() {
         {["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
         {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
         {EXPERIMENTATION_SETUP[p] && (
-          <div className="mt-2 space-y-1 rounded-lg bg-[#F5F5F7] px-2.5 py-2 text-[11px] leading-snug text-[#6E6E73]" data-testid={`config-${p}-disclaimer`}>
-            <div className="flex items-center gap-1.5 font-medium text-[#1D1D1F]">
-              <FlaskConical className="size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+          <div className="mt-2 space-y-1 rounded-lg bg-[#FFF7E6] px-2.5 py-2 text-[11px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]" data-testid={`config-${p}-disclaimer`}>
+            <div className="flex items-center gap-1.5 font-medium text-[#7A4A00]">
+              <FlaskConical className="size-3.5 shrink-0 text-[#B54708]" aria-hidden />
               <span>A/B testing setup</span>
             </div>
             <p className="pl-5">{EXPERIMENTATION_SETUP[p]}</p>
@@ -372,19 +372,19 @@ export default function Config() {
         )}
         {TAG_MANAGEMENT_DISCLAIMER[p] && (
           <div className={DISCLAIMER_CLASS} data-testid={`config-${p}-disclaimer`}>
-            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+            <Info className="mt-px size-3.5 shrink-0 text-[#B54708]" aria-hidden />
             <p>{TAG_MANAGEMENT_DISCLAIMER[p]}</p>
           </div>
         )}
         {p === "d365" && (
           <div className={DISCLAIMER_CLASS} data-testid="config-d365-disclaimer">
-            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+            <Info className="mt-px size-3.5 shrink-0 text-[#B54708]" aria-hidden />
             <p>Customer Insights web tracking records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Dynamics 365 events. Product, cart, checkout, and purchase events are not sent.</p>
           </div>
         )}
         {p === "salesforcemc" && (
           <div className={DISCLAIMER_CLASS} data-testid="config-salesforcemc-disclaimer">
-            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+            <Info className="mt-px size-3.5 shrink-0 text-[#B54708]" aria-hidden />
             <p>Web Collect records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Marketing Cloud events. Product, cart, checkout, and purchase events are not sent.</p>
           </div>
         )}
@@ -424,7 +424,7 @@ export default function Config() {
         </div>
       )}
       {userDataSupported(p) && (
-        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-userdata-row-${p}`}>
+        <div className={`flex items-start gap-3 rounded-xl p-3 ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "bg-[#F5F5F7]"}`} data-testid={`config-userdata-row-${p}`}>
           <Fingerprint className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
           <div className="flex-1">
             <p className="text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
