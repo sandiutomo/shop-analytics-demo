@@ -1659,12 +1659,13 @@ export default function Insights() {
           <ArrowLeftRight className="size-5 text-[#0071E3]" />
           <h2 className="text-lg font-semibold">CMP interoperability — how a consent banner talks to your tags</h2>
         </div>
-        <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
-          Your banner rarely lives alone. Most stores plug in a Consent Management Platform (CMP) — OneTrust,
-          Cookiebot, Usercentrics — and from then on every tag has to understand the answer given there, not a
-          second banner of its own. IAB TCF v2.2 is the shared language for that handoff: the CMP publishes the
-          visitor’s choices on the page, Google tags read them and translate them into Consent Mode signals.
-          Below: one answer traced through four stops, then the six purposes this demo reads from that signal.
+        <p className="mt-1 text-sm leading-relaxed text-[#6E6E73]">
+          Most websites use a Consent Management Platform (CMP) to collect and store consent choices, instead of
+          building their own banner. Common CMPs include OneTrust, Cookiebot, and Usercentrics. Once a CMP is
+          installed, every tag on the page must follow the choice recorded by the CMP. IAB TCF v2.2 defines how
+          that choice is published: the CMP makes the visitor’s purpose choices available on the page, and Google
+          tags read them and convert them into Consent Mode signals. The illustration below shows this flow in
+          four steps, followed by the six TCF purposes this demo uses.
         </p>
         <figure className="mx-auto mt-4 w-full max-w-4xl" data-testid="cmp-flow-illustration">
           <svg
