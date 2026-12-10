@@ -918,7 +918,7 @@ export default function Config() {
               </button>
               {warningsOpen && (
               <div id="config-conflict-details" className="px-5 pt-1 pb-4">
-                <p className="py-2 text-[11px] leading-relaxed text-[#86868B]">Advised to review these before proceeding to sandbox commerce.</p>
+                <p className="py-2 text-[11px] leading-relaxed text-[#86868B]">Review these overlaps before activating — some results may be double-counted.</p>
                 <ul className="divide-y divide-[#F0F0F2]">
                   {conflicts.map((c) => (
                     <li key={c.id} className="py-3 first:pt-2 last:pb-0" data-testid={`config-conflict-${c.id}`}>
