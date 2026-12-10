@@ -81,10 +81,15 @@ export function setGoogleTagGatewayUrl(baseUrl: string | null) {
   }
   const prefix = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
   const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // fps.goog collect paths are encoded single-letter segments (…/ga/g/c, …/ag/g/c);
+  // the root-base pattern must catch those plus loader/conversion paths.
   googleGatewayPattern = prefix === url.origin
-    ? new RegExp(`^${escapedPrefix}/(?:g/collect|collect|gtm\\.js|gtag/js|pagead/)`, "i")
+    ? new RegExp(`^${escapedPrefix}/(?:g/collect|collect|gtm\\.js|gtag/js|pagead/|(?:[a-z]{1,4}/){1,4}g/c(?:\\?|/|$))`, "i")
     : new RegExp(`^${escapedPrefix}/`, "i");
 }
+
+/** True when `url` left via the configured first-party gateway path (any Google platform). */
+export const isGatewayUrl = (url: string): boolean => googleGatewayPattern?.test(url) ?? false;
 
 // ---------- Ad Blocker Simulator ----------
 let blocked = new Set<Platform>();
@@ -156,7 +161,7 @@ function notifyAutoHits(hit: RawHit) {
   const platform = (Object.keys(PATTERNS) as Platform[]).find((p) => matchesPlatform(p, hit.url));
   if (!platform) return;
   for (const name of names) {
-    const auto: AutoHit = { name, platform, at: new Date(hit.time).toISOString(), status: hit.status, ok: hit.ok, transport: hit.transport, gcs: paramValue(hit.text, "gcs"), gcd: paramValue(hit.text, "gcd") };
+    const auto: AutoHit = { name, platform, at: new Date(hit.time).toISOString(), status: hit.status, ok: hit.ok, transport: hit.transport, gcs: paramValue(hit.text, "gcs"), gcd: paramValue(hit.text, "gcd"), viaGateway: isGatewayUrl(hit.url) };
     autoListeners.forEach((cb) => cb(auto));
   }
 }
@@ -173,7 +178,7 @@ function emit(hit: RawHit) {
     const emMatch = hit.text.match(/(?:^|[?&;\s])em=([^&\s]*)/);
     e.done({
       ok: hit.ok,
-      hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString(), em: emMatch ? decode(emMatch[1]) : null },
+      hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString(), em: emMatch ? decode(emMatch[1]) : null, viaGateway: isGatewayUrl(hit.url) },
     });
     return false;
   });

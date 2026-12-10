@@ -185,6 +185,8 @@ export interface HitInfo {
   at: string;
   /** raw `em` parameter from the hit (Google enhanced-conversions status), when present */
   em?: string | null;
+  /** true when the hit left via the configured first-party Google Tag Gateway path */
+  viaGateway?: boolean;
 }
 
 /** A vendor-automatic hit observed on the wire (e.g. GA4 session_start) — never dispatched/logged by the demo. */
@@ -197,6 +199,8 @@ export interface AutoHit {
   transport: string;
   gcs?: string | null;
   gcd?: string | null;
+  /** true when the hit left via the configured first-party Google Tag Gateway path */
+  viaGateway?: boolean;
 }
 
 /** Encoded Consent Mode values (`gcs`/`gcd`) a consent update puts on the next Google hit. */
