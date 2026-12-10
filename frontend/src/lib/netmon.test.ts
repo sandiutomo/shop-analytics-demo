@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isGatewayUrl, parseAutoHitNames, setGoogleTagGatewayUrl } from "./netmon";
+import { absUrl, isGatewayUrl, parseAutoHitNames, setGoogleTagGatewayUrl } from "./netmon";
 
 describe("parseAutoHitNames", () => {
   it("finds GA4 automatic events in collect URLs and bodies", () => {
@@ -34,6 +34,15 @@ describe("isGatewayUrl (GTG transfer detection, all Google platforms)", () => {
     expect(isGatewayUrl("https://shop.example.com/ag/g/c?v=2&tid=AW-X")).toBe(true);
     expect(isGatewayUrl("https://shop.example.com/g/collect?v=2")).toBe(true);
     expect(isGatewayUrl("https://shop.example.com/shop")).toBe(false);
+  });
+
+  it("absolutizes relative gateway collect URLs (gtag fetch/beacon use relative paths)", () => {
+    (globalThis as Record<string, unknown>).location = { href: "https://shop.example.com/shop" };
+    setGoogleTagGatewayUrl("https://shop.example.com/metrics");
+    expect(absUrl("/metrics/ga/g/c?v=2&tid=G-X")).toBe("https://shop.example.com/metrics/ga/g/c?v=2&tid=G-X");
+    expect(isGatewayUrl("/metrics/ga/g/c?v=2&tid=G-X")).toBe(true);
+    expect(isGatewayUrl("/metrics/ag/g/c?v=2&tid=AW-X")).toBe(true);
+    expect(isGatewayUrl("/shop")).toBe(false);
   });
 
   it("is false everywhere when gateway is unset", () => {

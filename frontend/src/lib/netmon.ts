@@ -17,7 +17,19 @@ interface Expectation {
   since: number;
   done: (r: { ok: boolean; hit?: HitInfo }) => void;
   timer: ReturnType<typeof setTimeout>;
+  /** direct (non-gateway) Google hit held briefly while waiting for a gateway hit to land */
+  heldHit?: RawHit;
+  heldTimer?: ReturnType<typeof setTimeout>;
 }
+
+/** Gateway-served gtag uses relative collect URLs (`/metrics/ga/g/c?…`) — absolutize before matching. */
+export const absUrl = (u: string): string => {
+  try {
+    return typeof location !== "undefined" ? new URL(u, location.href).href : u;
+  } catch {
+    return u;
+  }
+};
 
 const GA_COLLECT = /(google-analytics\.com|analytics\.google\.com)\/(g\/)?collect/;
 const PATTERNS: Record<Platform, RegExp> = {
@@ -89,7 +101,7 @@ export function setGoogleTagGatewayUrl(baseUrl: string | null) {
 }
 
 /** True when `url` left via the configured first-party gateway path (any Google platform). */
-export const isGatewayUrl = (url: string): boolean => googleGatewayPattern?.test(url) ?? false;
+export const isGatewayUrl = (url: string): boolean => googleGatewayPattern?.test(absUrl(url)) ?? false;
 
 // ---------- Ad Blocker Simulator ----------
 let blocked = new Set<Platform>();
@@ -166,6 +178,20 @@ function notifyAutoHits(hit: RawHit) {
   }
 }
 
+function resolveExpectation(e: Expectation, hit: RawHit) {
+  clearTimeout(e.timer);
+  if (e.heldTimer) clearTimeout(e.heldTimer);
+  // Google enhanced conversions reports field problems in the hit's `em` parameter (URL or beacon body).
+  const emMatch = hit.text.match(/(?:^|[?&;\s])em=([^&\s]*)/);
+  e.done({
+    ok: hit.ok,
+    hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString(), em: emMatch ? decode(emMatch[1]) : null, viaGateway: isGatewayUrl(hit.url) },
+  });
+}
+
+const GOOGLE_PLATFORMS: Platform[] = ["ga4", "gtm", "googleads"];
+const GATEWAY_HOLD_MS = 1200;
+
 function emit(hit: RawHit) {
   recent.push(hit);
   if (recent.length > 300) recent.shift();
@@ -173,13 +199,19 @@ function emit(hit: RawHit) {
   pending = pending.filter((e) => {
     if (!matchesPlatform(e.platform, hit.url) || hit.time < e.since - 50) return true;
     if (!e.tests.every((t) => t.test(hit.text))) return true;
-    clearTimeout(e.timer);
-    // Google enhanced conversions reports field problems in the hit's `em` parameter (URL or beacon body).
-    const emMatch = hit.text.match(/(?:^|[?&;\s])em=([^&\s]*)/);
-    e.done({
-      ok: hit.ok,
-      hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString(), em: emMatch ? decode(emMatch[1]) : null, viaGateway: isGatewayUrl(hit.url) },
-    });
+    // GTG: Google tags often fire both a direct hit and a gateway hit for one event.
+    // Prefer the gateway hit — hold a direct match briefly for its gateway twin.
+    if (googleGatewayPattern && GOOGLE_PLATFORMS.includes(e.platform) && !isGatewayUrl(hit.url)) {
+      if (!e.heldHit) {
+        e.heldHit = hit;
+        e.heldTimer = setTimeout(() => {
+          pending = pending.filter((x) => x !== e);
+          if (e.heldHit) resolveExpectation(e, e.heldHit);
+        }, GATEWAY_HOLD_MS);
+      }
+      return true;
+    }
+    resolveExpectation(e, hit);
     return false;
   });
 }
@@ -211,7 +243,7 @@ export function installNetMon() {
 
   const origFetch = window.fetch.bind(window);
   window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
-    const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+    const url = absUrl(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     if (isBlocked(url)) {
       record(url, init?.body, Date.now(), null, false, "fetch");
       return Promise.reject(new TypeError(`Failed to fetch — ${BLOCK_NOTE}`));
@@ -231,7 +263,7 @@ export function installNetMon() {
   const origOpen = XMLHttpRequest.prototype.open;
   const origSend = XMLHttpRequest.prototype.send;
   XMLHttpRequest.prototype.open = function (this: TrackedXHR, ...args: unknown[]) {
-    this.__auraUrl = String(args[1]);
+    this.__auraUrl = absUrl(String(args[1]));
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     return (origOpen as any).apply(this, args);
   } as typeof XMLHttpRequest.prototype.open;
@@ -255,7 +287,7 @@ export function installNetMon() {
   if (navigator.sendBeacon) {
     const origBeacon = navigator.sendBeacon.bind(navigator);
     navigator.sendBeacon = (url: string | URL, data?: BodyInit | null) => {
-      const u = String(url);
+      const u = absUrl(String(url));
       if (isBlocked(u)) {
         record(u, data, Date.now(), null, false, "beacon");
         return false;
@@ -276,8 +308,8 @@ export function installNetMon() {
         return get.call(this);
       },
       set(v: string) {
-        if (isBlocked(String(v))) {
-          record(String(v), null, Date.now(), null, false, "img");
+        if (isBlocked(absUrl(String(v)))) {
+          record(absUrl(String(v)), null, Date.now(), null, false, "img");
           setTimeout(() => this.dispatchEvent(new Event("error")));
           return;
         }
@@ -313,7 +345,8 @@ export function expectHit(platform: Platform, tests: RegExp[], done: Expectation
     done,
     timer: setTimeout(() => {
       pending = pending.filter((e) => e !== exp);
-      done({ ok: false });
+      if (exp.heldHit) resolveExpectation(exp, exp.heldHit);
+      else done({ ok: false });
     }, SLOW[platform] ?? TIMEOUT_MS),
   };
   pending.push(exp);
