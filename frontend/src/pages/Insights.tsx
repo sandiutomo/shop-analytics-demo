@@ -1,5 +1,5 @@
 import { useState, useMemo } from "react";
-import { Activity, ArrowRight, Cookie, Database, FlaskConical, Globe, ShieldCheck, Timer, Trash2 } from "lucide-react";
+import { Activity, ArrowLeftRight, ArrowRight, Cookie, Database, FlaskConical, Globe, ShieldCheck, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useShop } from "@/context/ShopContext";
 import { Button } from "@/components/ui/button";
@@ -716,8 +716,10 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
 ];
 
 export default function Insights() {
-  const { events, clearEvents } = useShop();
+  const { events, clearEvents, config } = useShop();
   const experiment = summarizeExperimentEvents(events);
+  /** A/B test section only appears when an experimentation platform is actually on in the saved config. */
+  const experimentPlatformOn = (config?.platforms ?? []).some((s) => s.platform === "statsig" || s.platform === "abtasty" || s.platform === "launchdarkly");
   const [storageSearch, setStorageSearch] = useState("");
   const [consentParamInput, setConsentParamInput] = useState("");
   const decodedConsentParam = useMemo(() => decodeConsentParam(consentParamInput), [consentParamInput]);
@@ -794,6 +796,8 @@ export default function Insights() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-6 sm:px-6 sm:py-10 lg:px-8" data-testid="insights-page">
+      {experimentPlatformOn && (
+      <>
       <header className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <p className="flex items-center gap-2 text-sm font-medium text-[#0071E3]"><Activity className="size-4" /> Analytics lab</p>
@@ -849,6 +853,8 @@ export default function Insights() {
           })}
         </div>
       </section>
+      </>
+      )}
 
                         <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="consent-library" aria-label="Consent library">
         <div className="flex items-center gap-2">
@@ -1608,6 +1614,53 @@ export default function Insights() {
           Also shaping the map: Japan (APPI) · South Korea (PIPA) — each with its own consent and transfer rules.
           Demo simulates EU · California · Global (Event Dock → Consent scenario, top of consent panel).
         </p>
+      </section>
+
+      <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cmp-interoperability" aria-label="CMP interoperability">
+        <div className="flex items-center gap-2">
+          <ArrowLeftRight className="size-5 text-[#0071E3]" />
+          <h2 className="text-lg font-semibold">CMP interoperability — how a consent banner talks to your tags</h2>
+        </div>
+        <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
+          Most real sites don’t invent their own banner. They install a Consent Management Platform (CMP) —
+          OneTrust, Cookiebot, Usercentrics and friends — and then every tag on the page has to understand what the
+          visitor chose there. That common language is IAB TCF v2.2: a standard way for the CMP to publish the
+          choice so Google tags and other SDKs can read it.
+        </p>
+        <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            ["1 · Visitor answers", "The CMP banner records each purpose the visitor allowed or refused."],
+            ["2 · CMP publishes", "The CMP exposes that choice on the page as window.__tcfapi, plus a compact TC string encoding it."],
+            ["3 · Page translates", "Your site maps TCF purposes onto the purposes your tags use — measurement, ads, personalization."],
+            ["4 · Tags obey", "Google Consent Mode signals and non-Google SDK gating follow the translated choice, exactly as if the visitor had answered here."],
+          ].map(([title, body]) => (
+            <li key={title} className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid={`cmp-step-${title.slice(0, 1)}`}>
+              <h3 className="text-sm font-bold">{title}</h3>
+              <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">{body}</p>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-4 grid gap-3 lg:grid-cols-2">
+          <article className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-purpose-mapping">
+            <h3 className="text-sm font-bold">How this demo translates TCF purposes</h3>
+            <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#424245]">
+              <li><span className="font-mono font-semibold">Purpose 9</span> (measurement) → <strong>Analytics</strong></li>
+              <li><span className="font-mono font-semibold">Purposes 1 + 2 + 7</span> (store info, personalized ads, ad measurement) → <strong>Advertising</strong> — all three needed</li>
+              <li><span className="font-mono font-semibold">Purposes 3 + 4</span> (personalized content, profiles) → <strong>Personalization</strong> — both needed</li>
+            </ul>
+            <p className="mt-2 text-xs leading-relaxed text-[#6E6E73]">
+              Necessary storage is always granted and never travels through TCF.
+            </p>
+          </article>
+          <article className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-try-in-demo">
+            <h3 className="text-sm font-bold">Try it in this demo</h3>
+            <ul className="mt-2 space-y-1.5 text-xs leading-relaxed text-[#424245]">
+              <li>Open the Event Dock consent panel → <strong>CMP interoperability · TCF v2.2</strong>.</li>
+              <li>No real CMP is installed by default, so a mock signal lets you toggle purposes, watch the live TC string change (teaching-grade: demo CMP 999, core segment only, not certified), then <strong>Apply CMP signal</strong> to push the mapped choice into the same consent state as the banner.</li>
+              <li>If a real <span className="font-mono">__tcfapi</span> CMP is present on a page, the demo detects it and imports its completed choice automatically — the mock panel tells you which mode you are in.</li>
+            </ul>
+          </article>
+        </div>
       </section>
 
       <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cookie-library">
