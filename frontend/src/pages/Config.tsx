@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, ArrowUpRight, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, Info, LoaderCircle, MousePointerClick, Plus, RotateCcw, Sparkles, TriangleAlert, Video, X } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, Braces, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, Info, LoaderCircle, MousePointerClick, Plus, RotateCcw, ShieldCheck, Sparkles, TriangleAlert, User, Video, X } from "lucide-react";
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, clearLastShipping, effectiveMatchData, PRESETS, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
@@ -76,26 +76,36 @@ function isSecureScriptUrl(value: string) {
   }
 }
 
-function KVEditor({ title, hint, rows, onChange, testid, keyPlaceholder = "key", valuePlaceholder = "value" }: { title: string; hint: string; rows: KeyValue[]; onChange: (r: KeyValue[]) => void; testid: string; keyPlaceholder?: string; valuePlaceholder?: string }) {
+function KVEditor({ title, hint, rows, onChange, testid, keyPlaceholder = "key", valuePlaceholder = "value", addLabel, icon, columns2 = false, note }: { title: string; hint: string; rows: KeyValue[]; onChange: (r: KeyValue[]) => void; testid: string; keyPlaceholder?: string; valuePlaceholder?: string; addLabel?: string; icon?: ReactNode; columns2?: boolean; note?: string }) {
   const update = (i: number, patch: Partial<KeyValue>) => onChange(rows.map((r, j) => (j === i ? { ...r, ...patch } : r)));
   return (
-    <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid={`${testid}-section`}>
-      <h2 className="text-xl font-semibold">{title}</h2>
-      <p className="mt-1 text-sm text-[#6E6E73]">{hint}</p>
-      <div className="mt-5 space-y-2.5">
+    <section data-testid={`${testid}-section`}>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {icon && <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7] text-[#1D1D1F]">{icon}</span>}
+        <h3 className="text-[15px] font-semibold leading-tight">{title}</h3>
+        <span className="text-xs text-[#86868B]">{hint}</span>
+      </div>
+      <div className={columns2 ? "mt-3 grid gap-2 sm:grid-cols-2" : "mt-3 space-y-2"}>
         {rows.map((r, i) => (
-          <div key={i} className="flex animate-fade-up items-center gap-2" data-testid={`${testid}-row-${i}`}>
-            <Input value={r.key} placeholder={keyPlaceholder} onChange={(e) => update(i, { key: e.target.value })} className="h-10 flex-1 bg-white font-mono text-sm" data-testid={`${testid}-key-input-${i}`} />
-            <Input value={r.value} placeholder={valuePlaceholder} onChange={(e) => update(i, { value: e.target.value })} className="h-10 flex-1 bg-white font-mono text-sm" data-testid={`${testid}-value-input-${i}`} />
-            <button type="button" onClick={() => onChange(rows.filter((_, j) => j !== i))} className="rounded-lg p-2 text-[#86868B] transition-colors duration-150 hover:bg-[#F5F5F7] hover:text-[#D32F2F]" aria-label="Remove" data-testid={`${testid}-remove-button-${i}`}>
+          <div key={i} className="flex animate-fade-up items-center gap-1.5 rounded-xl bg-[#F5F5F7] p-1.5" data-testid={`${testid}-row-${i}`}>
+            <Input value={r.key} placeholder={keyPlaceholder} aria-label={`${title} key`} onChange={(e) => update(i, { key: e.target.value })} className="h-9 flex-[2] border-[#E5E5EA] bg-white font-mono text-[13px]" data-testid={`${testid}-key-input-${i}`} />
+            <span className="text-xs font-semibold text-[#A1A1A6]" aria-hidden="true">=</span>
+            <Input value={r.value} placeholder={valuePlaceholder} aria-label={`${title} value`} onChange={(e) => update(i, { value: e.target.value })} className="h-9 flex-[3] border-[#E5E5EA] bg-white font-mono text-[13px]" data-testid={`${testid}-value-input-${i}`} />
+            <button type="button" onClick={() => onChange(rows.filter((_, j) => j !== i))} className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[#86868B] transition-colors duration-150 hover:bg-white hover:text-[#D32F2F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40" aria-label="Remove" data-testid={`${testid}-remove-button-${i}`}>
               <X className="size-4" />
             </button>
           </div>
         ))}
-        {rows.length === 0 && <p className="text-sm text-[#86868B]">None yet.</p>}
+        {rows.length === 0 && <p className={`rounded-xl border border-dashed border-[#D2D2D7] px-3 py-3 text-center text-xs text-[#86868B] ${columns2 ? "sm:col-span-2" : ""}`}>None yet — add one below.</p>}
       </div>
-      <button type="button" onClick={() => onChange([...rows, { key: "", value: "" }])} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-[#0071E3] hover:underline" data-testid={`${testid}-add-button`}>
-        <Plus className="size-4" /> Add {title.toLowerCase().replace(/ies$/, "y").replace(/s$/, "")}
+      {note && (
+        <div className="mt-3 flex items-start gap-1.5 rounded-lg bg-[#F5F5F7] px-2.5 py-2 text-[11px] leading-snug text-[#6E6E73]">
+          <ShieldCheck className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+          <p>{note}</p>
+        </div>
+      )}
+      <button type="button" onClick={() => onChange([...rows, { key: "", value: "" }])} className="mt-3 inline-flex h-8 items-center gap-1.5 rounded-full border border-[#E5E5EA] bg-white px-3 text-xs font-medium text-[#0066CC] transition-colors duration-150 hover:border-[#C7C7CC] hover:bg-[#F5F5F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40" data-testid={`${testid}-add-button`}>
+        <Plus className="size-3.5" /> {addLabel ?? `Add ${title.toLowerCase().replace(/ies$/, "y").replace(/s$/, "")}`}
       </button>
     </section>
   );
@@ -554,21 +564,32 @@ export default function Config() {
             ))}
           </fieldset>
 
-          <div className="grid gap-6 xl:grid-cols-2">
-            <KVEditor title="Custom parameters" hint="Attached to every event." rows={custom} onChange={setCustom} testid="config-custom-param" keyPlaceholder="environment" valuePlaceholder="demo" />
-            <div className="space-y-6">
-              <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-user-id-section">
-                <h2 className="text-xl font-semibold">User ID</h2>
-                <p className="mt-1 text-sm text-[#6E6E73]">Used as the identify user ID — platforms call <code>identify(user_id)</code> with this value on load. It is not a user property; add traits in User properties below.</p>
-                <div className="mt-5">
-                  <Label htmlFor="user-id" className="text-xs text-[#6E6E73]">user_id</Label>
-                  <Input id="user-id" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="mt-1 h-10 bg-white font-mono text-sm" data-testid="config-user-id-input" />
-                </div>
-              </section>
-              <KVEditor title="User properties" hint="Set on the identified user at load." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" />
-              <KVEditor title="Customer match data" hint="Sent to toggled-on platforms (Meta, TikTok, OpenAI, Snap) with advertising consent. Prefills checkout shipping; defaults to the last checkout's customer." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" />
+          <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-event-user-data-section">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h2 className="text-lg font-semibold">Event &amp; user data</h2>
+              <p className="text-sm text-[#86868B]">Parameters, identity traits, and match data sent to enabled platforms.</p>
             </div>
-          </div>
+            <div className="mt-6 grid gap-x-10 gap-y-8 lg:grid-cols-2">
+              <KVEditor title="Custom parameters" hint="Merged into every event." rows={custom} onChange={setCustom} testid="config-custom-param" keyPlaceholder="environment" valuePlaceholder="demo" addLabel="Add parameter" icon={<Braces className="size-4" />} />
+              <div className="space-y-8">
+                <section data-testid="config-user-id-section">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7] text-[#1D1D1F]"><User className="size-4" /></span>
+                    <h3 className="text-[15px] font-semibold leading-tight">User ID</h3>
+                    <span className="font-mono text-[11px] text-[#86868B]">identify(user_id) on load</span>
+                  </div>
+                  <div className="mt-3 flex items-center gap-1.5 rounded-xl bg-[#F5F5F7] p-1.5">
+                    <span className="shrink-0 px-1.5 font-mono text-xs text-[#86868B]">user_id</span>
+                    <Input id="user-id" aria-label="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="h-9 flex-1 border-[#E5E5EA] bg-white font-mono text-[13px]" data-testid="config-user-id-input" />
+                  </div>
+                </section>
+                <KVEditor title="User properties" hint="Traits on the identified user." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" addLabel="Add property" icon={<User className="size-4" />} />
+              </div>
+              <div className="lg:col-span-2">
+                <KVEditor title="Customer match data" hint="Meta · TikTok · OpenAI · Snap, when toggled on." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 note="Sent only with advertising consent. Prefills checkout shipping; defaults to your last checkout's customer." />
+              </div>
+            </div>
+          </section>
         </div>
 
         <div className="space-y-4 lg:sticky lg:top-20 lg:self-start">
