@@ -519,7 +519,7 @@ export default function Config() {
           </fieldset>
 
           <div className="grid gap-6 xl:grid-cols-2">
-            <KVEditor title="Custom parameters" hint="Attached to every event sent to every platform. Suggested defaults: environment=demo, market=ID, sales_channel=online_store, store_id=sandbox_demo_store." rows={custom} onChange={setCustom} testid="config-custom-param" keyPlaceholder="environment" valuePlaceholder="demo" />
+            <KVEditor title="Custom parameters" hint="Attached to every event." rows={custom} onChange={setCustom} testid="config-custom-param" keyPlaceholder="environment" valuePlaceholder="demo" />
             <div className="space-y-6">
               <section className="rounded-2xl border border-[#E5E5EA] bg-white p-6" data-testid="config-user-id-section">
                 <h2 className="text-xl font-semibold">User ID</h2>
@@ -529,8 +529,8 @@ export default function Config() {
                   <Input id="user-id" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="mt-1 h-10 bg-white font-mono text-sm" data-testid="config-user-id-input" />
                 </div>
               </section>
-              <KVEditor title="User properties" hint="Traits attached to the identified user, set once on load via each platform's identify / user-properties call. Suggested defaults: loyalty_tier=gold, preferred_category=beauty, lifetime_order_count=4, lifetime_spend_idr=1250000." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" />
-              <KVEditor title="Customer match data" hint="Identifiers sent at load for advanced matching on platforms whose toggle is on (Meta, TikTok, OpenAI, Snap) — hashed by or for each pixel, only with advertising consent. Defaults reflect the last checkout's shipping customer (Budi Santoso persona before first checkout) and refresh after each purchase — edit freely, then Activate: saved values prefill checkout shipping; keys each platform accepts are mapped automatically, others are ignored. Suggested: email=budi@example.com, phone=+6281234567890, first_name=Budi, last_name=Santoso, city=Jakarta Selatan, postal_code=12190, country=ID." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" />
+              <KVEditor title="User properties" hint="Set on the identified user at load." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" />
+              <KVEditor title="Customer match data" hint="Sent to toggled-on platforms (Meta, TikTok, OpenAI, Snap) with advertising consent. Prefills checkout shipping; defaults to the last checkout's customer." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" />
             </div>
           </div>
         </div>
@@ -577,11 +577,7 @@ export default function Config() {
           <section className="rounded-2xl border border-[#E5E5EA] bg-[#FFF7E6] p-4" data-testid="config-google-tag-gateway-section">
               <div>
                 <h2 className="text-base font-semibold">Google Tag Gateway</h2>
-                <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
-                  Applies only to Google tags (GA4, GTM, Google Ads).
-                  Use your first-party gateway path on this site's domain (e.g. https://your-domain/metrics) — on Vercel, /metrics is proxied to Google's fps.goog origin by this repo's backend with geo headers injected.
-                  <a className="ml-1 text-[#0071E3] hover:underline" href="https://www.analyticsmania.com/post/google-tag-gateway/" target="_blank" rel="noreferrer">Setup</a>
-                </p>
+                <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">GA4, GTM, and Google Ads only.</p>
               </div>
               {googleTagGatewayEnabled && enabledGoogleTags && (
                 <div className="mt-3">

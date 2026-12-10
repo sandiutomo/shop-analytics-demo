@@ -69,9 +69,9 @@ function StatusBar({ d, index, gtgEnabled }: { d: Dispatch; index: number; gtgEn
       : "bypassed"
     : null;
   const GTG_STYLE = {
-    working: { color: "#30D158", label: "GTG transfer working", title: "Hit left via the first-party Google Tag Gateway path" },
-    failed: { color: "#FF453A", label: "GTG transfer failed", title: "Hit went via the gateway but failed or was blocked" },
-    bypassed: { color: "#FFD60A", label: "GTG bypassed — direct to Google", title: "Gateway is enabled but this hit went directly to Google, not via the first-party path" },
+    working: { color: "#30D158", label: "GTG proxied", title: "Hit left via the first-party Google Tag Gateway path" },
+    failed: { color: "#FF453A", label: "GTG failed", title: "Hit went via the gateway but failed or was blocked" },
+    bypassed: { color: "#FFD60A", label: "GTG bypassed", title: "Gateway is enabled but this hit went directly to Google, not via the first-party path" },
   } as const;
   // Enhanced conversions: badge only once the hit is observed — green when user_data
   // was sent with no `em` error codes, red with the decoded codes when Google flagged it.
@@ -330,7 +330,7 @@ export default function EventDock() {
       if (h.viaGateway) { if (h.ok) ok = true; else bad = true; } else direct = true;
     }
     if (ok && bad) return { label: "GTG partial", color: "#FFD60A" };
-    if (ok) return { label: "GTG working", color: "#30D158" };
+    if (ok) return { label: "GTG proxied", color: "#30D158" };
     if (bad) return { label: "GTG failed", color: "#FF453A" };
     if (direct) return { label: "GTG bypassed", color: "#FFD60A" };
     return { label: "GTG pending", color: "#98989D" };
@@ -974,7 +974,7 @@ export default function EventDock() {
                       <span className="size-1.5 shrink-0 rounded-full" style={{ background: h.ok ? "#30D158" : "#FF453A" }} />
                       <span className="font-mono text-[#D1D1D6]">{h.name}</span>
                       <span>{PLATFORM_META[h.platform].short} · automatic</span>
-                      {h.viaGateway && <span className="rounded border border-[#30D158]/40 bg-[#30D158]/10 px-1 py-px font-mono text-[9px] text-[#30D158]" title="Sent via first-party Google Tag Gateway">GTG</span>}
+                      {h.viaGateway && <span className="rounded border border-[#30D158]/40 bg-[#30D158]/10 px-1 py-px font-mono text-[9px] text-[#30D158]" title="Sent via first-party Google Tag Gateway">GTG proxied</span>}
                       {h.gcs && <span className="rounded border border-white/10 bg-black/30 px-1 py-px font-mono text-[9px] text-[#D1D1D6]">gcs {h.gcs}</span>}
                       {h.gcd && <span className="rounded border border-white/10 bg-black/30 px-1 py-px font-mono text-[9px] text-[#D1D1D6]" title={decodeGcdTitle(h.gcd)}>gcd {h.gcd}</span>}
                       <span className="ml-auto font-mono text-[9px]">{new Date(h.at).toLocaleTimeString([], { hour12: false })}</span>
