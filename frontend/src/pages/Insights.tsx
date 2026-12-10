@@ -251,7 +251,6 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "sessionStorage", name: "aura.attribution.v1", platform: "Storefront demo", usage: "Keeps campaign attribution details for the current tab." },
   { type: "sessionStorage", name: "aura.identify.mark", platform: "Storefront demo", usage: "Prevents duplicate user-identification events in the current tab." },
   { type: "sessionStorage", name: "aura.replay.<platform>", platform: "Storefront demo", usage: "Keeps a replay sampling decision consistent for a platform during the session." },
-  { type: "sessionStorage", name: "aura.ecUserData.v1", platform: "Storefront demo", usage: "Stashes consented checkout user_data for GTM enhanced conversions (persistent dataLayer variable from checkout entry) so container tags can read it programmatically from begin_checkout onward." },
 
   // Plausible — cookieless by default; the script only writes an opt-out flag.
   { type: "localStorage", name: "plausible_ignore", platform: "Plausible", usage: "Opt-out flag; when set, Plausible ignores this browser (used for testing/internal traffic)." },

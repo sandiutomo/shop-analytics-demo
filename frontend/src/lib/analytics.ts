@@ -8,7 +8,7 @@ import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, set
 import { StatsigClient } from "@statsig/js-client";
 import { readAbTastyVisitorIdCookie, readAdobeVisitorId, readCleverTapGuid, readContentsquareVisitorId, readContentsquareVisitorIdCookie, readFullstoryIdCookie, readGclAuBrowserIdCookie, readGclAwClickIdCookie, readHeapVisitorIdCookie, readKlaviyoIdCookie, readMoEngageDeviceIdCookie, readMoEngageDeviceIdFromStorage, readPianoVisitorIdCookie, readPiwikVisitorIdCookie, readSnowplowVisitorIdCookie, readTealiumVisitorIdCookie } from "@/lib/analyticsIdentity";
 import { debugOn } from "@/lib/platformDebug";
-import { buildUserData, clearEcUserData, loadEcUserData, parseEcEm, saveEcUserData, userDataAllowed, type UserDataObject, type UserDataSource } from "@/lib/userData";
+import { buildUserData, parseEcEm, userDataAllowed, type UserDataObject, type UserDataSource } from "@/lib/userData";
 import { buildOpenAIUser, buildSnapUser } from "@/lib/advancedMatching";
 import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
 import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
@@ -756,7 +756,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
           return "// Enter a valid HTTPS Google Tag Gateway base URL to generate the GTM snippet.";
         }
       }
-      const gtmEc = "\n<!-- Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config): from checkout entry the demo pushes a persistent { user_data } dataLayer variable (refreshed on the purchase event, which also carries user_data) and stashes it at sessionStorage['aura.ecUserData.v1']. In your container, map a Data Layer Variable named user_data as the User-Provided Data of your GA4 / Google Ads tags — the Google tag normalizes + SHA-256 hashes it in-browser — or read sessionStorage from a Custom JS variable / custom HTML tag. Send only with analytics + advertising consent. -->";
+      const gtmEc = "\n<!-- Enhanced conversions (user-provided data; no Config toggle — consent-gated): from checkout entry the demo pushes a persistent { user_data } dataLayer variable (refreshed on the purchase event, which also carries user_data). In your container, create a Data Layer Variable named user_data and map it as the User-Provided Data of your GA4 / Google Ads tags — the Google tag normalizes + SHA-256 hashes it in-browser. Send only with analytics + advertising consent. -->";
       return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}${gtmEc}\n<!-- Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this setup to be fully working. The demo pushes dataLayer events; your container decides what fires. -->`;
     }
     case "mixpanel":
@@ -1112,11 +1112,6 @@ function load(s: PlatformSetting) {
         break;
       case "gtm": {
         ensureGtag();
-        // Rehydrate the persistent EC variable from the sessionStorage stash
-        // (written at checkout) so container tags can read it before/without
-        // the purchase push — only while the toggle + both consents still hold.
-        const stashedEc = s.user_data_enabled && userDataAllowed("gtm", consent, requireConsent) ? loadEcUserData() : null;
-        if (stashedEc) w.dataLayer.push({ user_data: stashedEc });
         w.dataLayer.push({ "gtm.start": Date.now(), event: "gtm.js" });
         injectScript(googleTagGatewayUrl
           ? googleTagScriptUrl(googleTagGatewayUrl, "gtm.js", id)
@@ -1929,17 +1924,16 @@ function attachableUserData(s: PlatformSetting, userData?: UserDataObject): User
   return s.user_data_enabled && userData && userDataAllowed(s.platform, consent, requireConsent) ? userData : undefined;
 }
 
-/** Stash checkout shipping as GTM enhanced-conversions user_data: sessionStorage
- *  copy for programmatic reads PLUS a persistent { user_data } dataLayer push,
- *  so container tags can read {{user_data}} from checkout entry (Cart calls this
- *  on mount, before begin_checkout fires) through purchase. No-op unless GTM is
- *  enabled with its EC toggle on and the GTM consent gate passes. */
+/** Publish checkout shipping as the persistent GTM enhanced-conversions
+ *  variable: pushes { user_data } to the dataLayer (no Config toggle, no
+ *  storage copy — gated solely by the GTM consent pair). Cart calls this on
+ *  mount (before begin_checkout fires) and on shipping/purchase refreshes, so
+ *  container tags can read {{user_data}} from checkout entry onward. */
 export function stashEcUserDataForGtm(source: UserDataSource): void {
   const s = settings.find((x) => x.platform === "gtm");
-  if (!s?.user_data_enabled || !userDataAllowed("gtm", consent, requireConsent)) return;
+  if (!s || !userDataAllowed("gtm", consent, requireConsent)) return;
   const userData = buildUserData(source);
   if (!userData) return;
-  saveEcUserData(userData);
   w.dataLayer = w.dataLayer || [];
   w.dataLayer.push({ user_data: userData });
 }
@@ -1985,10 +1979,11 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       const custom = Object.fromEntries(Object.entries(rest).filter(([k]) => !GA_ECOM_KEYS.includes(k)));
       const ecommerce = Object.fromEntries(Object.entries(rest).filter(([k]) => GA_ECOM_KEYS.includes(k)));
       // Enhanced conversions via GTM: the demo has no Google tag of its own
-      // here — it hands consented user_data to the container (persistent
-      // dataLayer variable + on the purchase event, mirrored to the
-      // sessionStorage stash) for the container's GA4/Ads tags to send.
-      const gtmUserData = name === "purchase" ? attachableUserData(s, userData) : undefined;
+      // here and NO Config toggle — consented user_data is handed to the
+      // container as a persistent { user_data } dataLayer variable (published
+      // since checkout entry, refreshed here) plus the purchase-event field,
+      // for its GA4/Ads tags to send as User-Provided Data. Consent-gated only.
+      const gtmUserData = name === "purchase" && userData && userDataAllowed("gtm", consent, requireConsent) ? userData : undefined;
       const obj = { event: name, ...custom, ecommerce: { ...ecommerce, items }, ...(gtmUserData ? { user_data: gtmUserData } : {}) };
       const codeLines = [
         ...(gtmUserData ? [call("dataLayer.push", { user_data: gtmUserData })] : []),
@@ -1999,17 +1994,14 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: codeLines.join("\n"),
         run: () => {
           w.dataLayer = w.dataLayer || [];
-          if (gtmUserData) {
-            saveEcUserData(gtmUserData);
-            w.dataLayer.push({ user_data: gtmUserData });
-          }
+          if (gtmUserData) w.dataLayer.push({ user_data: gtmUserData });
           w.dataLayer.push({ ecommerce: null });
           w.dataLayer.push(obj);
         },
         tests: [param("en", name)],
         ecAttached: !!gtmUserData,
         note: gtmUserData
-          ? "Enhanced conversions: user_data pushed to the dataLayer (persistent since checkout entry + purchase) and stashed in sessionStorage aura.ecUserData.v1 — map {{user_data}} as User-Provided Data in your container's GA4 / Google Ads tags (or read sessionStorage via a Custom JS variable). A network hit only appears if a tag in your GTM container fires on this event."
+          ? "Enhanced conversions: user_data available as persistent {{user_data}} since checkout entry (refreshed on this purchase event) — map it as User-Provided Data in your container's GA4 / Google Ads tags. A network hit only appears if a tag in your GTM container fires on this event."
           : "A network hit only appears if a tag in your GTM container fires on this event.",
       };
     }
@@ -2627,9 +2619,12 @@ export function updateConsent(
   options: { loadAllowedPlatforms?: boolean } = {},
 ) {
   consent = c;
-  // Consent revoked/partial for the GTM gate: drop the stashed EC user_data
-  // so no later container tag can read it.
-  if (!userDataAllowed("gtm", c, requireConsent)) clearEcUserData();
+  // Consent revoked/partial for the GTM gate: clear the persistent EC
+  // variable so no later container tag can read it.
+  if (!userDataAllowed("gtm", c, requireConsent) && settings.some((s) => s.platform === "gtm")) {
+    w.dataLayer = w.dataLayer || [];
+    w.dataLayer.push({ user_data: undefined });
+  }
   const revoked = settings.some((s) => !GOOGLE_TAG_PLATFORMS.has(s.platform) && loaded[s.platform] && !allowed(s.platform));
   if (revoked) return { reload: true, consentRows: [] as Dispatch[], identify: [] as Dispatch[] };
 

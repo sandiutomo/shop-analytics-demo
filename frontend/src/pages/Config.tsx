@@ -28,7 +28,7 @@ const GROUP_SHORT_LABEL: Record<string, string> = { web: "Web", tagcdp: "Tag/CDP
 // Tag-management / pipeline platforms load a library or collector hook — the
 // actual tags, destinations and rules must be configured in the platform itself.
 const TAG_MANAGEMENT_DISCLAIMER: Partial<Record<Platform, string>> = {
-  gtm: "GTM loads only the container — every tag, trigger and variable must be configured in GTM for this to be fully working. The demo pushes dataLayer events for your container to consume.",
+  gtm: "GTM loads only the container — every tag, trigger and variable must be configured in GTM for this to be fully working. The demo pushes dataLayer events for your container to consume. Enhanced conversions: consented checkout user_data is published as a persistent {{user_data}} dataLayer variable from checkout entry (no toggle — consent-gated) — map a Data Layer Variable named user_data as User-Provided Data on your Google tags.",
   adobelaunch: "Adobe Launch loads only the library — every rule, data element and extension must be configured in Launch for this to be fully working. The demo sends Direct Call events for your rules to consume.",
   tealium: "Tealium loads only the tag library — every tag, load rule and extension must be configured in Tealium iQ for this to be fully working. The demo seeds utag_data and utag.link events for your tags to consume.",
   segment: "Segment collects events into your workspace — configure destinations in Segment for this to be fully working. The demo sends track and identify calls to your Segment source.",
@@ -60,7 +60,6 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   ga4: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
   googleads: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
-  gtm: "Demo-side switch: makes consented checkout user_data available as a persistent {{user_data}} dataLayer variable from checkout entry (plus purchase event + sessionStorage stash) for your container's Google tags to send as enhanced conversions — the sending itself happens container-side when a tag maps {{user_data}} as its User-Provided Data. Requires analytics + advertising consent.",
   fbpixel: "Sends Customer match data (em, ph, fn, ln, ct, zp, country, external_id) with fbq init for matching; the pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
   tiktok: "Sends Customer match data (em→email, ph→phone_number, external_id) via ttq.identify for matching. Sent only with advertising consent.",
   openai: "Sends SHA-256 hashed Customer match data (em, ph, fn, ln, external_id + ct/st/zp/country geo) in the oaiq init user object. Sent only with advertising consent.",

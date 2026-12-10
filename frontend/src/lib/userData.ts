@@ -38,10 +38,11 @@ export interface UserDataSource {
 
 // Platforms whose per-platform Config toggle (`user_data_enabled`) gates
 // sending customer match data: Google UPD/enhanced conversions for GA4 +
-// Google Ads + GTM (pushed to the dataLayer / sessionStorage for the
-// container's Google tags to read), advanced matching for the ad pixels
-// (Meta/TikTok/OpenAI/Snap).
-export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "gtm", "googleads", "fbpixel", "tiktok", "openai", "snappixel"];
+// Google Ads, advanced matching for the ad pixels (Meta/TikTok/OpenAI/Snap).
+// GTM is deliberately NOT here: it has no toggle — checkout user_data is
+// always stashed in sessionStorage (consent-gated via userDataAllowed below)
+// for the container to read via a Custom JS variable.
+export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "googleads", "fbpixel", "tiktok", "openai", "snappixel"];
 
 export function userDataSupported(platform: Platform): boolean {
   return USER_DATA_PLATFORMS.includes(platform);
@@ -126,44 +127,6 @@ export function buildUserData(source: UserDataSource): UserDataObject | undefine
 }
 
 /**
- * EC user_data stash for GTM containers: the durable per-tab copy a GTM
- * Custom JS variable / custom HTML tag can read programmatically
- * (`JSON.parse(sessionStorage.getItem(EC_STORAGE_KEY))`), surviving full
- * page reloads between checkout and the purchase event. The dataLayer
- * mirror (`{user_data}` pushes) serves built-in Google tags via a Data
- * Layer Variable. Demo-internal only; written solely under the GTM gate
- * below and cleared when that gate closes.
- */
-export const EC_STORAGE_KEY = "aura.ecUserData.v1";
-
-export function saveEcUserData(userData: UserDataObject): void {
-  try {
-    sessionStorage.setItem(EC_STORAGE_KEY, JSON.stringify(userData));
-  } catch {
-    // storage unavailable (private mode quota etc.) — dataLayer mirror still works
-  }
-}
-
-export function loadEcUserData(): UserDataObject | null {
-  try {
-    const raw = sessionStorage.getItem(EC_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as UserDataObject;
-    return parsed && typeof parsed === "object" ? parsed : null;
-  } catch {
-    return null;
-  }
-}
-
-export function clearEcUserData(): void {
-  try {
-    sessionStorage.removeItem(EC_STORAGE_KEY);
-  } catch {
-    // storage unavailable — nothing to clear
-  }
-}
-
-/**
  * Consent gate for attaching user_data / advanced-matching identifiers.
  * UPD is consented first-party data: GA4 attaches under analytics_storage;
  * Google Ads conversions and the ad pixels (Meta/TikTok/OpenAI/Snap) attach
@@ -175,7 +138,9 @@ export function clearEcUserData(): void {
  * this reads the raw visitor choice.
  */
 export function userDataAllowed(platform: Platform, consent: Consent | null, requireConsent: boolean): boolean {
-  if (!userDataSupported(platform)) return false;
+  // GTM is toggle-less (always stashed under consent), so it bypasses the
+  // supported-set check and is gated by consent alone below.
+  if (platform !== "gtm" && !userDataSupported(platform)) return false;
   if (!requireConsent) return true;
   const signals = googleConsentSignals(consent);
   if (platform === "ga4") return signals.analytics_storage === "granted";

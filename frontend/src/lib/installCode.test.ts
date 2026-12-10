@@ -19,7 +19,7 @@ const match = {
 
 const CASES: [Platform, string, string][] = [
   ["ga4", "G-DEMO123456", "Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config)"],
-  ["gtm", "GTM-DEMO123", "Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config)"],
+  ["gtm", "GTM-DEMO123", "Enhanced conversions (user-provided data; no Config toggle"],
   ["googleads", "AW-123456789", "Enhanced conversions (needs the Enhanced conversions toggle in Config)"],
   ["fbpixel", "123456789012345", "Advanced matching (needs the Advanced matching toggle in Config)"],
   ["tiktok", "C4DEMO1234567890", "Advanced matching (needs the Advanced matching toggle in Config)"],
@@ -36,11 +36,12 @@ describe("installCode enhanced-conversions comments", () => {
     }
   });
 
-  it("GTM snippet documents both container access paths for pushed user_data", () => {
-    const out = installCode({ platform: "gtm", analytics_id: "GTM-DEMO123", user_data_enabled: true }, user, false, null, match);
-    expect(out).toContain("sessionStorage['aura.ecUserData.v1']");
+  it("GTM snippet documents the persistent user_data variable mapping (no toggle, no storage)", () => {
+    const out = installCode({ platform: "gtm", analytics_id: "GTM-DEMO123", user_data_enabled: false }, user, false, null, match);
+    expect(out).toContain("persistent { user_data } dataLayer variable");
     expect(out).toContain("Data Layer Variable named user_data");
     expect(out).toContain("analytics + advertising consent");
+    expect(out).not.toContain("sessionStorage");
   });
 
   it("canonical short match keys (em/ph/fn/…) map per platform, like legacy long forms", () => {
