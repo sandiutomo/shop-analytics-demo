@@ -687,6 +687,58 @@ export default function EventDock() {
                     : "Purpose gating is disabled in this configuration."}
                   Browser-observed requests do not confirm vendor-side processing.
                 </p>
+                <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="consent-scenarios-panel">
+                  <summary className="flex cursor-pointer items-center justify-between gap-2">
+                    <span className="text-[11px] font-semibold text-[#D1D1D6]">Consent scenario · geo defaults</span>
+                    <span className="rounded-full bg-[#0071E3]/15 px-2 py-0.5 text-[9px] font-medium text-[#7FB3FF]">
+                      {scenarioById(consentScenario).label} · {scenarioById(consentScenario).mode}
+                    </span>
+                  </summary>
+                  <p className="mt-1.5 text-[10px] leading-relaxed text-[#98989D]">
+                    Pretend the visitor is in this region — its rules decide what runs <b>before</b> they answer. Switching reloads the shop.
+                  </p>
+                  <div className="mt-2 grid grid-cols-3 gap-1.5">
+                    {CONSENT_SCENARIOS.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        aria-pressed={consentScenario === s.id}
+                        onClick={() => setConsentScenario(s.id)}
+                        className={`rounded-md px-2 py-1.5 text-left transition-colors duration-150 ${consentScenario === s.id ? "bg-[#0071E3] text-white" : "bg-white/[0.06] text-[#D1D1D6] hover:bg-white/10"}`}
+                        data-testid={`consent-scenario-${s.id}`}
+                      >
+                        <span className="block text-[11px] font-semibold leading-tight">{s.label}</span>
+                        <span className="mt-0.5 block text-[9px] font-normal leading-tight opacity-80">{s.hint}</span>
+                      </button>
+                    ))}
+                  </div>
+                  <p className="mt-1.5 text-[10px] leading-relaxed text-[#98989D]" data-testid="consent-scenario-blurb">
+                    {scenarioById(consentScenario).blurb} A saved choice still wins over the region default.
+                  </p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    <label className="text-[10px] text-[#98989D]">
+                      Choice expiry{" "}
+                      <select
+                        value={consentExpiryDays}
+                        onChange={(e) => setConsentExpiryDays(Number(e.target.value))}
+                        className="ml-1 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-1 text-[10px] text-white outline-none"
+                        data-testid="consent-expiry-select"
+                        aria-label="Consent choice expiry"
+                      >
+                        {CONSENT_EXPIRY_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
+                      </select>
+                    </label>
+                    <button
+                      type="button"
+                      disabled={!consent}
+                      onClick={expireConsentNow}
+                      className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[10px] font-medium text-[#D1D1D6] transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                      data-testid="consent-expire-now-button"
+                    >
+                      Simulate expiry now
+                    </button>
+                  </div>
+                </details>
                 <div className="mt-3 flex items-center justify-between rounded-lg bg-white/[0.04] px-3 py-2" data-testid="consent-purpose-necessary">
                   <div>
                     <p className="text-xs font-medium text-[#F5F5F7]">Necessary</p>
@@ -763,50 +815,6 @@ export default function EventDock() {
                     </dl>
                   </details>
                 </details>
-                <section className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="consent-scenarios-panel">
-                  <h3 className="text-[11px] font-semibold text-[#D1D1D6]">Consent scenario · geo defaults</h3>
-                  <div className="mt-2 grid grid-cols-3 gap-1.5">
-                    {CONSENT_SCENARIOS.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        aria-pressed={consentScenario === s.id}
-                        onClick={() => setConsentScenario(s.id)}
-                        className={`rounded-md px-2 py-1.5 text-[10px] font-medium transition-colors duration-150 ${consentScenario === s.id ? "bg-[#0071E3] text-white" : "bg-white/[0.06] text-[#D1D1D6] hover:bg-white/10"}`}
-                        data-testid={`consent-scenario-${s.id}`}
-                      >
-                        {s.label}
-                        <span className="mt-0.5 block text-[8.5px] font-normal opacity-80">{s.mode}</span>
-                      </button>
-                    ))}
-                  </div>
-                  <p className="mt-1.5 text-[10px] text-[#98989D]" data-testid="consent-scenario-blurb">
-                    {CONSENT_SCENARIOS.find((s) => s.id === consentScenario)?.blurb} Switching reloads the page so pre-answer defaults re-init; a saved choice still wins.
-                  </p>
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
-                    <label className="text-[10px] text-[#98989D]">
-                      Choice expiry{" "}
-                      <select
-                        value={consentExpiryDays}
-                        onChange={(e) => setConsentExpiryDays(Number(e.target.value))}
-                        className="ml-1 rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-1 text-[10px] text-white outline-none"
-                        data-testid="consent-expiry-select"
-                        aria-label="Consent choice expiry"
-                      >
-                        {CONSENT_EXPIRY_OPTIONS.map((o) => <option key={o.days} value={o.days}>{o.label}</option>)}
-                      </select>
-                    </label>
-                    <button
-                      type="button"
-                      disabled={!consent}
-                      onClick={expireConsentNow}
-                      className="rounded-full bg-white/[0.06] px-2.5 py-1 text-[10px] font-medium text-[#D1D1D6] transition-colors duration-150 hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
-                      data-testid="consent-expire-now-button"
-                    >
-                      Simulate expiry now
-                    </button>
-                  </div>
-                </section>
                 <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="cmp-interoperability-demo">
                   <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">CMP interoperability · TCF v2.2</summary>
                   <p className="mt-1 text-[10px] text-[#98989D]">

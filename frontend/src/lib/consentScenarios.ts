@@ -11,6 +11,8 @@ export interface ConsentScenario {
   bannerVariant: ConsentBannerVariant;
   /** Consent treated as in effect before the visitor answers (Google defaults + SDK gating). */
   defaultConsent: Consent;
+  /** Plain-language consequence for picker buttons, e.g. what runs before answering. */
+  hint: string;
   blurb: string;
 }
 
@@ -24,6 +26,7 @@ export const CONSENT_SCENARIOS: ConsentScenario[] = [
     mode: "opt-in",
     bannerVariant: "gdpr",
     defaultConsent: { necessary: true, analytics: false, advertising: false, personalization: false },
+    hint: "Nothing optional runs until you accept",
     blurb: "Nothing optional runs until the visitor accepts. Google Consent Mode defaults deny all optional signals.",
   },
   {
@@ -33,6 +36,7 @@ export const CONSENT_SCENARIOS: ConsentScenario[] = [
     mode: "opt-out",
     bannerVariant: "ccpa",
     defaultConsent: { necessary: true, analytics: true, advertising: false, personalization: false },
+    hint: "Analytics runs · ads wait for you",
     blurb: "Analytics runs by default. Sale/share for advertising stays off until allowed; a “Do not sell or share” choice is offered.",
   },
   {
@@ -42,6 +46,7 @@ export const CONSENT_SCENARIOS: ConsentScenario[] = [
     mode: "none",
     bannerVariant: "none",
     defaultConsent: ALL_GRANTED,
+    hint: "Everything runs · no banner",
     blurb: "No banner is shown and every purpose is treated as granted (until the visitor opens privacy choices manually).",
   },
 ];

@@ -28,6 +28,7 @@ type LibraryEntry = {
 
 type RegionalRegime = {
   id: string;
+  mark: string;
   region: string;
   law: string;
   model: "Opt-in" | "Opt-out" | "No banner regime";
@@ -43,60 +44,76 @@ type RegionalRegime = {
 const REGIONAL_REGIMES: RegionalRegime[] = [
   {
     id: "eu",
-    region: "European Union · EEA",
-    law: "GDPR + ePrivacy rules",
+    mark: "EU",
+    region: "European Union",
+    law: "GDPR + ePrivacy · EEA",
     model: "Opt-in",
-    banner: "Prior consent banner — Reject must be as easy as Accept",
-    teach: "Cookies/SDK storage stays off until the visitor actively opts in. Consent Mode defaults deny everything, and CMPs (TCF for ads) record the choice.",
+    banner: "Banner first — reject = accept",
+    teach: "Nothing runs until opt-in.",
     purposes: { analytics: false, advertising: false, personalization: false },
-    demo: "Simulated in demo · EU scenario",
+    demo: "In demo · EU scenario",
   },
   {
     id: "uk",
+    mark: "UK",
     region: "United Kingdom",
     law: "UK GDPR + PECR",
     model: "Opt-in",
-    banner: "Prior consent banner, ICO-enforced",
-    teach: "The post-Brexit twin of GDPR/ePrivacy: same opt-in mechanics, UK-specific ICO guidance (e.g. consent-or-pay models, analytics-cookie exemptions in narrow cases).",
+    banner: "Banner first — ICO enforced",
+    teach: "Opt-in, UK-style enforcement.",
     purposes: { analytics: false, advertising: false, personalization: false },
   },
   {
     id: "us-ca",
-    region: "California, USA",
+    mark: "CA",
+    region: "California",
     law: "CCPA / CPRA",
     model: "Opt-out",
-    banner: "\u201CDo not sell or share\u201D link — no blocking banner required",
-    teach: "Analytics may run by default, but sale/share for advertising must stop on opt-out — including browser Global Privacy Control (GPC) signals.",
+    banner: "Footer link — honor GPC signal",
+    teach: "Analytics on · ad sale opt-out.",
     purposes: { analytics: true, advertising: false, personalization: false },
-    demo: "Simulated in demo · US-CA scenario",
+    demo: "In demo · US-CA scenario",
   },
   {
     id: "us-states",
-    region: "Other US states (CO · CT · VA · TX · …)",
-    law: "State privacy laws (patchwork)",
+    mark: "US",
+    region: "Other US states",
+    law: "CO · CT · VA · TX · …",
     model: "Opt-out",
-    banner: "Opt-out links + universal opt-out mechanisms in several states",
-    teach: "No federal omnibus law: most states follow the sale/targeted-advertising opt-out pattern; Colorado, Connecticut and others also require honoring GPC-style browser signals.",
+    banner: "Opt-out links — GPC in CO/CT",
+    teach: "State patchwork, no federal law.",
     purposes: { analytics: true, advertising: false, personalization: false },
   },
   {
     id: "br",
+    mark: "BR",
     region: "Brazil",
     law: "LGPD",
     model: "Opt-in",
-    banner: "Consent banner for tracking cookies in practice",
-    teach: "Consent is one of ten lawful bases, but advertising cookies generally rely on it — consent must be free, informed, unambiguous and revocable (ANPD oversight).",
+    banner: "Consent banner in practice",
+    teach: "Consent = one of 10 lawful bases.",
+    purposes: { analytics: false, advertising: false, personalization: false },
+  },
+  {
+    id: "id",
+    mark: "ID",
+    region: "Indonesia",
+    law: "UU PDP No. 27/2022",
+    model: "Opt-in",
+    banner: "Consent banner · PSE registration",
+    teach: "Consent-based · breach notice ≤ 3×24h · transfer limits.",
     purposes: { analytics: false, advertising: false, personalization: false },
   },
   {
     id: "global",
+    mark: "GL",
     region: "Rest of world",
-    law: "No single banner regime",
+    law: "No banner regime",
     model: "No banner regime",
-    banner: "No banner required by law (other duties may still apply)",
-    teach: "Many jurisdictions regulate privacy without a cookie opt-in rule. This demo's global scenario therefore treats every purpose as granted until changed manually.",
+    banner: "No banner required",
+    teach: "All granted by default.",
     purposes: { analytics: true, advertising: true, personalization: true },
-    demo: "Simulated in demo · Global scenario",
+    demo: "In demo · Global scenario",
   },
 ];
 
@@ -104,6 +121,12 @@ const REGIME_MODEL_STYLES: Record<RegionalRegime["model"], string> = {
   "Opt-in": "bg-[#EAF4FF] text-[#0058B0] ring-[#BFD9F5]",
   "Opt-out": "bg-[#FFF7E6] text-[#B54708] ring-[#F2D492]",
   "No banner regime": "bg-white text-[#6E6E73] ring-[#E5E5EA]",
+};
+
+const REGIME_MODEL_BARS: Record<RegionalRegime["model"], string> = {
+  "Opt-in": "bg-[#0071E3]",
+  "Opt-out": "bg-[#FF9F0A]",
+  "No banner regime": "bg-[#86868B]",
 };
 
 /** Map raw platform names to display names for the filter dropdown. */
@@ -1410,41 +1433,49 @@ export default function Insights() {
           <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
         </div>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
-          Why the same shop can show a blocking banner in one country and a footer link in another. Each card is the
-          simplified pre-answer rule: what may run (dots) before the visitor says anything. Simplified for education —
-          not legal advice; real laws don't map 1:1 onto this demo's four purposes.
+          What may run <b>before the visitor answers</b> — by region. Bars = pre-answer defaults, simplified into this
+          demo's purposes. Education only, not legal advice.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REGIONAL_REGIMES.map((r) => (
-            <article key={r.id} className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid={`regional-regime-${r.id}`}>
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <h3 className="text-sm font-bold">{r.region}</h3>
-                  <p className="mt-0.5 text-[11px] text-[#6E6E73]">{r.law}</p>
+            <article key={r.id} className="overflow-hidden rounded-xl bg-[#F5F5F7] ring-1 ring-[#E5E5EA]" data-testid={`regional-regime-${r.id}`}>
+              <div aria-hidden="true" className={`h-1.5 ${REGIME_MODEL_BARS[r.model]}`} />
+              <div className="p-4 pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span aria-hidden="true" className={`flex size-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold ring-1 ${REGIME_MODEL_STYLES[r.model]}`}>{r.mark}</span>
+                    <div>
+                      <h3 className="text-sm font-bold leading-tight">{r.region}</h3>
+                      <p className="text-[11px] leading-tight text-[#6E6E73]">{r.law}</p>
+                    </div>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${REGIME_MODEL_STYLES[r.model]}`}>{r.model}</span>
                 </div>
-                <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${REGIME_MODEL_STYLES[r.model]}`}>{r.model}</span>
+                <div className="mt-3 rounded-lg bg-white p-2.5 ring-1 ring-[#E5E5EA]" aria-label={`Pre-answer defaults in ${r.region}: analytics ${r.purposes.analytics ? "granted" : "denied"}, advertising ${r.purposes.advertising ? "granted" : "denied"}, personalization ${r.purposes.personalization ? "granted" : "denied"}`}>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(Object.entries(r.purposes) as [keyof RegionalRegime["purposes"], boolean][]).map(([purpose, on]) => (
+                      <div key={purpose}>
+                        <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[#E5E5EA]">
+                          <div className={`h-full rounded-full ${on ? "bg-[#30D158]" : "bg-transparent"}`} style={{ width: on ? "100%" : "0%" }} />
+                        </div>
+                        <p className="mt-1 text-[9px] font-semibold uppercase tracking-wide text-[#6E6E73]">
+                          {purpose === "advertising" ? "Ad" : purpose[0].toUpperCase() + purpose.slice(1)}
+                          <span className={on ? "text-[#248A3D]" : "text-[#86868B]"}> · {on ? "on" : "off"}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-3 text-xs font-bold text-[#1D1D1F]">{r.banner}</p>
+                <p className="mt-0.5 text-xs text-[#6E6E73]">{r.teach}</p>
+                {r.demo && <p className="mt-3 inline-block rounded-full bg-[#1D1D1F] px-2 py-0.5 text-[10px] font-semibold text-white">{r.demo}</p>}
               </div>
-              <div className="mt-3 flex flex-wrap gap-x-3 gap-y-1" aria-label={`Pre-answer defaults: analytics ${r.purposes.analytics ? "granted" : "denied"}, advertising ${r.purposes.advertising ? "granted" : "denied"}, personalization ${r.purposes.personalization ? "granted" : "denied"}`}>
-                {(Object.entries(r.purposes) as [keyof RegionalRegime["purposes"], boolean][]).map(([purpose, on]) => (
-                  <span key={purpose} className="inline-flex items-center gap-1 text-[10px] font-medium text-[#424245]">
-                    <span aria-hidden="true" className={`size-2 rounded-full ${on ? "bg-[#30D158]" : "bg-[#D6D6DB]"}`} />
-                    {purpose === "advertising" ? "Ad" : purpose[0].toUpperCase() + purpose.slice(1)}
-                    <span className="sr-only">{on ? "granted" : "denied"} pre-answer</span>
-                  </span>
-                ))}
-                <span className="text-[10px] text-[#86868B]">pre-answer</span>
-              </div>
-              <p className="mt-3 text-xs font-semibold text-[#424245]">{r.banner}</p>
-              <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">{r.teach}</p>
-              {r.demo && <p className="mt-3 inline-block rounded-full bg-[#1D1D1F] px-2 py-0.5 text-[10px] font-semibold text-white">{r.demo}</p>}
             </article>
           ))}
         </div>
-        <p className="mt-3 text-xs leading-relaxed text-[#86868B]">
-          Not pictured: Canada (PIPEDA + Quebec Law 25 — consent-based), Japan (APPI), India (DPDP Act 2023), South
-          Korea (PIPA), China (PIPL) — each with its own consent/transfer rules. Try the simulated regimes in the
-          Event Dock consent panel (Consent scenario · geo defaults, below Google Consent Mode v2): switching reloads
-          the shop with that region's pre-answer defaults.
+        <p className="mt-3 text-xs text-[#86868B]">
+          Also: Canada (PIPEDA · Law 25) · Japan (APPI) · India (DPDP) · Korea (PIPA) · China (PIPL). Demo simulates
+          EU · California · Global — Event Dock → Consent scenario (top of consent panel).
         </p>
       </section>
 
