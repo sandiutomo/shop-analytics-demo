@@ -424,7 +424,7 @@ export default function Config() {
         </div>
       )}
       {userDataSupported(p) && (
-        <div className={`flex items-start gap-3 rounded-xl p-3 ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "bg-[#F5F5F7]"}`} data-testid={`config-userdata-row-${p}`}>
+        <div className={`flex items-start gap-3 rounded-xl p-3 ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
           <Fingerprint className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
           <div className="flex-1">
             <p className="text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
