@@ -1786,8 +1786,7 @@ export default function Insights() {
             <span className="font-mono">window.__tcfapi</span>, where any tag can read which purposes were consented
             to. The demo follows the same contract: when a real CMP is present, it reads that published signal
             through <span className="font-mono">window.__tcfapi</span> and applies the mapped purposes to the consent
-            settings automatically — no mock toggles and no Apply step. The panel indicates whether the current
-            signal comes from the mock or from a real CMP.
+            settings automatically.
           </p>
         </article>
       </section>
