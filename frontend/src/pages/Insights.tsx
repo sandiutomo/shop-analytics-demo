@@ -41,52 +41,28 @@ type RegionalRegime = {
   flagBadge: string;
 };
 
-/** Educational simplification — not legal advice. EU/US-CA/global rows mirror lib/consentScenarios defaults. */
+/** Educational simplification — not legal advice. Aggregated: EU+UK share GDPR-style opt-in; USA = California CCPA/CPRA + other state opt-out laws. EU/US-CA/global purposes mirror lib/consentScenarios defaults. */
 const REGIONAL_REGIMES: RegionalRegime[] = [
   {
-    id: "eu",
+    id: "eu-uk",
     mark: "EU",
-    region: "European Union",
-    law: "GDPR + cookie rules (Europe)",
+    region: "EU & UK",
+    law: "GDPR + UK GDPR",
     model: "Opt-in",
     banner: "Ask first — No button too",
-    teach: "Nothing runs until they say yes.",
+    teach: "Opt-in first — saying no or withdrawing is just as easy.",
     purposes: { analytics: false, advertising: false, personalization: false },
-    flagBar: "linear-gradient(90deg,#003399 62%,#FFCC00 62%)",
+    flagBar: "linear-gradient(90deg,#003399 0 38%,#FFCC00 38% 50%,#012169 50% 82%,#C8102E 82%)",
     flagBadge: "#003399",
   },
   {
-    id: "uk",
-    mark: "UK",
-    region: "United Kingdom",
-    law: "UK privacy + cookie rules",
-    model: "Opt-in",
-    banner: "Ask first, like the EU",
-    teach: "Same ask-first idea, UK regulator.",
-    purposes: { analytics: false, advertising: false, personalization: false },
-    flagBar: "linear-gradient(90deg,#012169 50%,#FFFFFF 50% 68%,#C8102E 68%)",
-    flagBadge: "#012169",
-  },
-  {
-    id: "us-ca",
-    mark: "CA",
-    region: "California",
-    law: "CCPA/CPRA (California)",
-    model: "Opt-out",
-    banner: "\u201CDo not sell my info\u201D link",
-    teach: "Analytics runs; selling data off until allowed.",
-    purposes: { analytics: true, advertising: false, personalization: false },
-    flagBar: "linear-gradient(90deg,#B71234 70%,#F2A900 70%)",
-    flagBadge: "#B71234",
-  },
-  {
-    id: "us-states",
+    id: "usa",
     mark: "US",
-    region: "Other US states",
-    law: "CO · CT · VA · TX…",
+    region: "United States",
+    law: "CCPA/CPRA + state laws",
     model: "Opt-out",
-    banner: "Opt-out links, no pop-up",
-    teach: "Every state, slightly different rules.",
+    banner: "\u201CDo not sell my info\u201D links",
+    teach: "Analytics runs \u00B7 honor GPC \u201Cdo not sell\u201D signals.",
     purposes: { analytics: true, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#3C3B6E 55%,#B22234 55%)",
     flagBadge: "#3C3B6E",
@@ -116,6 +92,54 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     flagBadge: "#E70011",
   },
   {
+    id: "in",
+    mark: "IN",
+    region: "India",
+    law: "DPDP Act 2023",
+    model: "Opt-in",
+    banner: "Clear notice in your language",
+    teach: "Withdrawable consent · extra care for children's data.",
+    purposes: { analytics: false, advertising: false, personalization: false },
+    flagBar: "linear-gradient(90deg,#FF9933 38%,#FFFFFF 38% 64%,#138808 64%)",
+    flagBadge: "#138808",
+  },
+  {
+    id: "cn",
+    mark: "CN",
+    region: "China",
+    law: "PIPL (China)",
+    model: "Opt-in",
+    banner: "Separate yes for sensitive data",
+    teach: "Separate consent for sensitive data & overseas transfers.",
+    purposes: { analytics: false, advertising: false, personalization: false },
+    flagBar: "linear-gradient(90deg,#DE2910 72%,#FFDE00 72%)",
+    flagBadge: "#DE2910",
+  },
+  {
+    id: "th",
+    mark: "TH",
+    region: "Thailand",
+    law: "PDPA (Thailand)",
+    model: "Opt-in",
+    banner: "Ask first — explicit for sensitive",
+    teach: "Explicit consent for sensitive data · 72h breach report.",
+    purposes: { analytics: false, advertising: false, personalization: false },
+    flagBar: "linear-gradient(90deg,#A51931 20%,#FFFFFF 20% 40%,#2D2A4A 40% 60%,#FFFFFF 60% 80%,#A51931 80%)",
+    flagBadge: "#2D2A4A",
+  },
+  {
+    id: "ca",
+    mark: "CA",
+    region: "Canada",
+    law: "PIPEDA + Quebec Law 25",
+    model: "Opt-in",
+    banner: "Meaningful consent, clearly explained",
+    teach: "People must know what, why — and be able to say no.",
+    purposes: { analytics: false, advertising: false, personalization: false },
+    flagBar: "linear-gradient(90deg,#D80621 30%,#FFFFFF 30% 70%,#D80621 70%)",
+    flagBadge: "#D80621",
+  },
+  {
     id: "global",
     mark: "GL",
     region: "Rest of world",
@@ -126,65 +150,6 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     purposes: { analytics: true, advertising: true, personalization: true },
     flagBar: "linear-gradient(90deg,#86868B 60%,#C7C7CC 60%)",
     flagBadge: "#6E6E73",
-  },
-];
-
-type RegionalLawNote = {
-  id: string;
-  title: string;
-  color: string;
-  body: string;
-};
-
-/** Law-by-law reference behind the cards above — simplified for learning, not legal advice. */
-const REGIONAL_LAW_NOTES: RegionalLawNote[] = [
-  {
-    id: "gdpr",
-    title: "GDPR — EU (and UK GDPR)",
-    color: "#003399",
-    body: "Ask first: clear, affirmative opt-in before non-essential cookies run or personal data is processed on the basis of consent. Saying no — and withdrawing a yes later — must be just as easy as agreeing.",
-  },
-  {
-    id: "ccpa",
-    title: "CCPA / CPRA — California",
-    color: "#B71234",
-    body: "The opposite starting point: selling or sharing personal information — including cross-context ads that follow people around — is allowed until the person opts out. Sites must honor browser opt-out signals like Global Privacy Control (GPC), and sensitive information gets extra limits.",
-  },
-  {
-    id: "lgpd",
-    title: "LGPD — Brazil",
-    color: "#009739",
-    body: "Applies whenever data of people in Brazil is processed, even by companies outside Brazil. You need a valid legal reason to process data; consent must be free, informed and unequivocal (in writing for sensitive data). ANPD guidance treats necessary and non-necessary cookies differently.",
-  },
-  {
-    id: "uu-pdp",
-    title: "UU PDP (Law No. 27/2022) — Indonesia",
-    color: "#E70011",
-    body: "Consent-based protection for personal data, including for services targeting people in Indonesia. If data leaks, the controller must report it within 3×24 hours — to the authority and to the people affected.",
-  },
-  {
-    id: "dpdp",
-    title: "DPDP Act 2023 — India",
-    color: "#FF9933",
-    body: "Consent comes with a clear, plain-language notice — available in English and the scheduled Indian languages — that says exactly what data is collected and why. Consent can be withdrawn, breaches must be notified to the Data Protection Board and affected individuals, and children’s data gets special care: verifiable parental consent, and no tracking or targeted ads aimed at children.",
-  },
-  {
-    id: "pipl",
-    title: "PIPL — China",
-    color: "#DE2910",
-    body: "An opt-in law in the GDPR family, with Chinese twists: separate consent is needed for sensitive personal information (including children under 14) and for sending data overseas, and transfers abroad face extra checks. It also reaches companies outside China when they offer products or analyse people inside China.",
-  },
-  {
-    id: "pdpa-th",
-    title: "PDPA — Thailand",
-    color: "#2D2A4A",
-    body: "Consent-based, and extraterritorial: it covers offering goods or services to people in Thailand or monitoring their behaviour there. Sensitive data needs explicit consent, cookies that are not strictly necessary need a choice, and breaches must be reported within 72 hours.",
-  },
-  {
-    id: "pipeda",
-    title: "PIPEDA — Canada (and Quebec Law 25)",
-    color: "#D80621",
-    body: "Federal PIPEDA rests on meaningful consent for commercial activity: people should know what is collected, why, and be able to say no — with limits on refusing service. Quebec’s Law 25 goes further, tightening consent for sensitive data and adding privacy-by-design duties.",
   },
 ];
 
@@ -1540,24 +1505,6 @@ export default function Insights() {
               </div>
             </article>
           ))}
-        </div>
-        <div className="mt-5" data-testid="regional-law-notes">
-          <h3 className="text-sm font-bold">The laws behind the cards</h3>
-          <p className="mt-1 text-xs leading-snug text-[#86868B]">
-            What each regime actually asks for: when consent is needed, when it is not, and how saying no works. Same simplified tour as the cards:
-            education, not legal advice.
-          </p>
-          <ul className="mt-3 grid gap-3 lg:grid-cols-2">
-            {REGIONAL_LAW_NOTES.map((n) => (
-              <li key={n.id} className="rounded-xl bg-white p-4 ring-1 ring-[#E5E5EA]" data-testid={`regional-law-${n.id}`}>
-                <p className="flex items-center gap-2 text-[13px] font-bold text-[#1D1D1F]">
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: n.color }} />
-                  {n.title}
-                </p>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#424245]">{n.body}</p>
-              </li>
-            ))}
-          </ul>
         </div>
         <p className="mt-3 text-xs leading-snug text-[#86868B]">
           Also shaping the map: Japan (APPI) · South Korea (PIPA) — each with its own consent and transfer rules.
