@@ -171,7 +171,7 @@ export const DEMO_SCRIPTS: DemoScript[] = [
     id: "ec-purchase",
     name: "Enhanced conversions purchase",
     blurb: "Consented user data trails a GA4 + Google Ads purchase.",
-    outcome: "Purchase row EC pill — green when Google's em lands, amber on placeholders.",
+    outcome: "EC header pill on checkout events — green when Google's em lands, amber on placeholders.",
     startPath: "/shop",
     consent: ALL_GRANTED,
     blocked: [],
@@ -191,7 +191,7 @@ export const DEMO_SCRIPTS: DemoScript[] = [
       },
       {
         title: "Read the EC pill",
-        body: "Find the purchase row's EC pill in the Event Log. Green “Enhanced conversions sent” when Google's em parameter lands on the hit; amber “EC data pushed — no em on hit yet” on this placeholder property, because gtag strips user_data until UPD is enabled in GA4 Admin.",
+        body: "Find the EC pill beside the event name in the Event Log (next to any Via GTG pill) — it appears on every checkout event while EC is active, from begin_checkout on. Green “EC sent” when Google's em parameter lands on the hit; amber “EC no em” on this placeholder property, because gtag strips user_data until UPD is enabled in GA4 Admin.",
         dockPanel: "identity",
       },
     ],

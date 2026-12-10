@@ -923,6 +923,15 @@ let userProps: Params = {};
 let matchProps: Params = {}; // Config "Customer match data" — init-time advanced-matching identifiers
 let requireConsent = false;
 let consent: Consent | null = null;
+/** Last checkout identity published for Enhanced Conversions (in-memory only).
+ *  Set when Cart publishes shipping (GTM persistent push is the external copy);
+ *  GA4/Ads fall back to it on events without an explicit per-event user_data,
+ *  so EC attaches on every event while active — each platform still gates at
+ *  attach time via userDataAllowed (+ toggle for GA4/Ads). */
+let activeUserData: UserDataObject | undefined;
+/** Mirror of the GTM persistent {user_data} dataLayer variable: set only on an
+ *  actual push, cleared when the GTM consent gate closes. */
+let gtmEcUserData: UserDataObject | undefined;
 let scenarioDefaultConsent: Consent | null = null; // pre-answer defaults (geo scenario); visitor choice overrides
 let googleTagGatewayUrl: string | null = null;
 /** Default first-party GTG endpoint for this demo deployment (Vercel /metrics proxy). */
@@ -1924,16 +1933,21 @@ function attachableUserData(s: PlatformSetting, userData?: UserDataObject): User
   return s.user_data_enabled && userData && userDataAllowed(s.platform, consent, requireConsent) ? userData : undefined;
 }
 
-/** Publish checkout shipping as the persistent GTM enhanced-conversions
- *  variable: pushes { user_data } to the dataLayer (no Config toggle, no
- *  storage copy — gated solely by the GTM consent pair). Cart calls this on
- *  mount (before begin_checkout fires) and on shipping/purchase refreshes, so
- *  container tags can read {{user_data}} from checkout entry onward. */
+/** Publish checkout shipping as the active Enhanced Conversions identity:
+ *  records it in-memory for GA4/Ads attach fallbacks and pushes the persistent
+ *  { user_data } GTM variable to the dataLayer (no Config toggle, no storage
+ *  copy — gated solely by the GTM consent pair). Cart calls this on mount
+ *  (before begin_checkout fires) and on shipping/purchase refreshes, so EC is
+ *  active from checkout entry onward on every Google platform. */
 export function stashEcUserDataForGtm(source: UserDataSource): void {
-  const s = settings.find((x) => x.platform === "gtm");
-  if (!s || !userDataAllowed("gtm", consent, requireConsent)) return;
   const userData = buildUserData(source);
   if (!userData) return;
+  // Recorded regardless of platform/consent: per-platform attach gates decide
+  // at dispatch time whether GA4/Ads may use it (GTM push below is stricter).
+  activeUserData = userData;
+  const s = settings.find((x) => x.platform === "gtm");
+  if (!s || !userDataAllowed("gtm", consent, requireConsent)) return;
+  gtmEcUserData = userData;
   w.dataLayer = w.dataLayer || [];
   w.dataLayer.push({ user_data: userData });
 }
@@ -1949,7 +1963,10 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         };
       }
       const { rest } = splitItems(params);
-      const adsUserData = attachableUserData(s, userData);
+      // Conversion fired only on purchase; explicit per-event user_data wins,
+      // else the published checkout identity (attachableUserData re-checks
+      // the Ads toggle + ad_user_data consent).
+      const adsUserData = attachableUserData(s, userData ?? activeUserData);
       const conversion = {
         send_to: `${s.analytics_id}/${s.extra}`,
         ...(debugOn(s) ? { debug_mode: true } : {}),
@@ -1969,7 +1986,10 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       // Event-level debug_mode as well as the config one: config debug_mode alone arrives
       // as ep.debug_mode=true on /g/collect (there is no _dbg param on GA4 hits; _dbg=1
       // only appears on Google Ads hits). Per-event makes it robust to config ordering.
-      const gaUserData = name === "purchase" ? attachableUserData(s, userData) : undefined;
+      // EC attaches on every event while active: explicit per-event user_data
+      // (purchase) wins, else the published checkout identity.
+      // attachableUserData re-checks the GA4 toggle + analytics consent.
+      const gaUserData = attachableUserData(s, name === "purchase" && userData ? userData : activeUserData);
       const withUserData = gaUserData ? { ...params, user_data: gaUserData } : params;
       const gaParams = debugOn(s) ? { ...withUserData, debug_mode: true } : withUserData;
       return { code: call("gtag", "event", name, gaParams), run: () => w.gtag?.("event", name, gaParams), tests: [param("en", name), param("tid", s.analytics_id)], ecAttached: !!gaUserData };
@@ -1981,12 +2001,17 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       // Enhanced conversions via GTM: the demo has no Google tag of its own
       // here and NO Config toggle — consented user_data is handed to the
       // container as a persistent { user_data } dataLayer variable (published
-      // since checkout entry, refreshed here) plus the purchase-event field,
-      // for its GA4/Ads tags to send as User-Provided Data. Consent-gated only.
-      const gtmUserData = name === "purchase" && userData && userDataAllowed("gtm", consent, requireConsent) ? userData : undefined;
-      const obj = { event: name, ...custom, ecommerce: { ...ecommerce, items }, ...(gtmUserData ? { user_data: gtmUserData } : {}) };
+      // since checkout entry, refreshed on purchase) plus the purchase-event
+      // field, for its GA4/Ads tags to send as User-Provided Data on ANY event
+      // they fire from checkout entry onward. Consent-gated only. EC counts
+      // as attached on every event while that variable is published, so the
+      // badge lights whenever the container's hit carries (or misses) `em`.
+      const gtmAllowed = userDataAllowed("gtm", consent, requireConsent);
+      const purchaseUserData = name === "purchase" && userData && gtmAllowed ? userData : undefined;
+      const gtmActiveUserData = purchaseUserData ?? (gtmAllowed ? gtmEcUserData : undefined);
+      const obj = { event: name, ...custom, ecommerce: { ...ecommerce, items }, ...(purchaseUserData ? { user_data: purchaseUserData } : {}) };
       const codeLines = [
-        ...(gtmUserData ? [call("dataLayer.push", { user_data: gtmUserData })] : []),
+        ...(purchaseUserData ? [call("dataLayer.push", { user_data: purchaseUserData })] : []),
         "dataLayer.push({ ecommerce: null });",
         call("dataLayer.push", obj),
       ];
@@ -1994,15 +2019,21 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: codeLines.join("\n"),
         run: () => {
           w.dataLayer = w.dataLayer || [];
-          if (gtmUserData) w.dataLayer.push({ user_data: gtmUserData });
+          if (purchaseUserData) {
+            gtmEcUserData = purchaseUserData;
+            activeUserData = purchaseUserData;
+            w.dataLayer.push({ user_data: purchaseUserData });
+          }
           w.dataLayer.push({ ecommerce: null });
           w.dataLayer.push(obj);
         },
         tests: [param("en", name)],
-        ecAttached: !!gtmUserData,
-        note: gtmUserData
+        ecAttached: !!gtmActiveUserData,
+        note: purchaseUserData
           ? "Enhanced conversions: user_data available as persistent {{user_data}} since checkout entry (refreshed on this purchase event) — map it as User-Provided Data in your container's GA4 / Google Ads tags. A network hit only appears if a tag in your GTM container fires on this event."
-          : "A network hit only appears if a tag in your GTM container fires on this event.",
+          : gtmActiveUserData
+            ? "Enhanced conversions active: {{user_data}} is published for container tags firing on this event — the badge turns green when their hit carries `em`, amber when it lands without."
+            : "A network hit only appears if a tag in your GTM container fires on this event.",
       };
     }
     case "mixpanel":
@@ -2546,7 +2577,7 @@ function googleNote(p: Platform, s: PlatformSetting): { note: string; cookieless
   if (!requireConsent || !GOOGLE_TAG_PLATFORMS.has(p) || (p === "gtm" ? consent?.analytics && consent?.advertising : consent?.analytics)) return undefined;
   if (p === "ga4" && debugOn(s))
     return { note: "GA4 debug mode on: analytics_storage granted for Google tags so events appear in DebugView — Google hides debug events while Analytics consent is denied. Turn the GA4 debug toggle off to follow the banner choice exactly.", cookieless: false };
-  const gaEcNote = p === "ga4" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics consent is granted." : p === "gtm" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics and advertising consent are granted." : "";
+  const gaEcNote = p === "ga4" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics consent is granted." : p === "gtm" ? " Enhanced-conversions user data withheld until analytics and advertising consent are granted." : "";
   return { note: `Consent Mode v2: analytics_storage ${consent?.analytics ? "granted" : "denied"} — Google Analytics can send cookieless pings. DebugView stays empty until Analytics consent is granted.${gaEcNote}`, cookieless: true };
 }
 
@@ -2596,6 +2627,8 @@ export function initAnalytics(
   const key = JSON.stringify({ platforms, user, match: opts.match ?? {}, rc: opts.requireConsent, gateway: opts.googleTagGatewayUrl, experimentUserId: opts.experimentUserId, scenarioDefault: opts.scenarioDefaultConsent ?? null });
   if (activeKey) return { ok: activeKey === key, identify: [] };
   activeKey = key;
+  activeUserData = undefined;
+  gtmEcUserData = undefined;
   settings = platforms;
   userProps = user;
   matchProps = opts.match ?? {};
@@ -2622,6 +2655,7 @@ export function updateConsent(
   // Consent revoked/partial for the GTM gate: clear the persistent EC
   // variable so no later container tag can read it.
   if (!userDataAllowed("gtm", c, requireConsent) && settings.some((s) => s.platform === "gtm")) {
+    gtmEcUserData = undefined;
     w.dataLayer = w.dataLayer || [];
     w.dataLayer.push({ user_data: undefined });
   }

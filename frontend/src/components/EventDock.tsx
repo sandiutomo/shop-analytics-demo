@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { AnimatePresence, motion, useDragControls } from "motion/react";
-import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, Fingerprint, GripHorizontal, GripVertical, History, Minus, RotateCcw, Route, ShieldBan, Terminal, Trash2, TriangleAlert } from "lucide-react";
+import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, Fingerprint, GripHorizontal, GripVertical, History, Minus, RotateCcw, Route, ShieldBan, Terminal, Trash2 } from "lucide-react";
 import ConsentReplay from "@/components/ConsentReplay";
 import { toast } from "sonner";
 import { useShop } from "@/context/ShopContext";
@@ -61,13 +61,8 @@ function decodeGcdTitle(gcd: string): string | undefined {
 
 function StatusBar({ d, index }: { d: Dispatch; index: number }) {
   const st = STATE[d.status];
-  // Enhanced conversions: badge only once the hit is observed — green when the hit
-  // carried a clean `em` (Google accepted user_data), amber when user_data was
-  // pushed but the hit has no `em` (e.g. a GTM container not mapping it into its
-  // tags), red with the decoded codes when Google flagged field problems.
-  const ecSent = !!d.ec?.attached && d.status === "sent" && d.ec.emPresent && d.ec.errors.length === 0;
-  const ecNoEm = !!d.ec?.attached && d.status === "sent" && !d.ec.emPresent && d.ec.errors.length === 0;
-  const ecErrors = d.ec?.attached ? d.ec.errors : [];
+  // EC badge lives in the row header beside the event name (aggregated across
+  // dispatches, like the GTG badge) — see EventRow.ecBadge.
   const decodedGcs = d.consentCodes ? decodeGcs(d.consentCodes.gcs) : null;
   return (
     <div className="mb-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px]" data-testid={`event-log-item-${index}-net-${d.platform}`}>
@@ -81,32 +76,6 @@ function StatusBar({ d, index }: { d: Dispatch; index: number }) {
           </span>
         )}
       </div>
-      {ecSent && (
-        <p className="mt-1.5" data-testid={`event-log-item-${index}-ec-badge-${d.platform}`}>
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#30D158]/40 bg-[#30D158]/15 px-2 py-0.5 font-medium text-[#30D158]">
-            <Fingerprint className="size-3" /> Enhanced conversions sent
-          </span>
-        </p>
-      )}
-      {ecNoEm && (
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1" data-testid={`event-log-item-${index}-ec-badge-${d.platform}`}>
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#FF9F0A]/40 bg-[#FF9F0A]/15 px-2 py-0.5 font-medium text-[#FF9F0A]">
-            <Fingerprint className="size-3" /> EC data pushed — no em on hit yet
-          </span>
-          <span className="text-[#98989D]">Google didn’t receive user_data on this hit</span>
-        </p>
-      )}
-      {ecErrors.length > 0 && (
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-1" data-testid={`event-log-item-${index}-ec-badge-${d.platform}`}>
-          <span
-            className="inline-flex items-center gap-1 rounded-full border border-[#FF453A]/40 bg-[#FF453A]/15 px-2 py-0.5 font-medium text-[#FF6961]"
-            title={ecErrors.map((e) => `${e.code} — ${e.label}`).join("; ")}
-          >
-            <TriangleAlert className="size-3" /> Enhanced conversion data error
-          </span>
-          <span className="text-[#98989D]">{ecErrors.map((e) => `${e.code} — ${e.label}`).join(" · ")}</span>
-        </p>
-      )}
       {d.consentCodes && (
         <div className="mt-1.5" data-testid={`event-log-item-${index}-consent-codes-${d.platform}`}>
           <p className="flex flex-wrap items-center gap-1.5">
@@ -169,6 +138,25 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
       return { label: "GTG failed", color: "#FF453A", title: "Hit went via the gateway but failed or was blocked" };
     return { label: "GTG bypassed", color: "#FFD60A", title: "Gateway is enabled but this hit went directly to Google, not via the first-party path" };
   })();
+  // EC badge beside the event name (side by side with GTG): aggregates this
+  // event's dispatches where Enhanced Conversions was active — green when a
+  // hit carried a clean `em`, red with decoded codes when Google flagged
+  // field problems, amber when EC was pushed but the hit carried no `em`.
+  // Only shown once a hit is observed (pending/not-seen dispatches stay bare).
+  const ecBadge = (() => {
+    const attached = evt.dispatches.filter((d) => d.ec?.attached);
+    if (!attached.length) return null;
+    const detail = attached
+      .map((d) => `${PLATFORM_META[d.platform].short}: ${d.ec?.errors.length ? d.ec.errors.map((e) => `${e.code} — ${e.label}`).join("; ") : d.status === "sent" ? (d.ec?.emPresent ? "em on hit" : "no em on hit yet") : d.status}`)
+      .join(" · ");
+    if (attached.some((d) => d.ec?.errors.length))
+      return { label: "EC error", color: "#FF453A", title: `Enhanced conversions data error — ${detail}` };
+    if (attached.some((d) => d.status === "sent" && d.ec?.emPresent))
+      return { label: "EC sent", color: "#30D158", title: `Enhanced conversions sent — Google received user_data (em on hit). ${detail}` };
+    if (attached.some((d) => d.status === "sent"))
+      return { label: "EC no em", color: "#FF9F0A", title: `EC data pushed — no em on hit yet: Google didn’t receive user_data on this hit. ${detail}` };
+    return null;
+  })();
 
   const copy = async () => {
     if (!current) return;
@@ -202,6 +190,16 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
             data-testid={`event-log-item-${index}-gtg-badge`}
           >
             <Route className="size-3" /> {gtgBadge.label}
+          </span>
+        )}
+        {ecBadge && (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[9px] font-medium"
+            style={{ color: ecBadge.color, borderColor: `${ecBadge.color}66`, background: `${ecBadge.color}14` }}
+            title={ecBadge.title}
+            data-testid={`event-log-item-${index}-ec-badge`}
+          >
+            <Fingerprint className="size-3" /> {ecBadge.label}
           </span>
         )}
         <span className="hidden shrink-0 whitespace-nowrap font-mono text-[10.5px] text-[#98989D] sm:inline">{new Date(evt.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</span>
