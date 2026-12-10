@@ -84,11 +84,17 @@ describe("toIsoCountryCode", () => {
 });
 
 describe("userDataAllowed consent gate", () => {
-  it("supports GA4 + Google Ads only", () => {
+  it("supports GA4, Google Ads, and the advanced-matching ad pixels only", () => {
     expect(userDataSupported("ga4")).toBe(true);
     expect(userDataSupported("googleads")).toBe(true);
+    expect(userDataSupported("fbpixel")).toBe(true);
+    expect(userDataSupported("tiktok")).toBe(true);
+    expect(userDataSupported("openai")).toBe(true);
+    expect(userDataSupported("snappixel")).toBe(true);
     expect(userDataSupported("gtm")).toBe(false);
     expect(userDataSupported("mixpanel")).toBe(false);
+    expect(userDataSupported("linkedin")).toBe(false);
+    expect(userDataSupported("bingads")).toBe(false);
   });
 
   it("GA4 needs analytics granted, Ads needs advertising (ad_user_data) granted", () => {
@@ -100,6 +106,17 @@ describe("userDataAllowed consent gate", () => {
     expect(userDataAllowed("googleads", { ...granted, personalization: false }, true)).toBe(true);
     expect(userDataAllowed("ga4", denied, true)).toBe(false);
     expect(userDataAllowed("ga4", null, true)).toBe(false);
+  });
+
+  it("ad pixels need advertising (ad_user_data) granted, not analytics/personalization", () => {
+    for (const p of ["fbpixel", "tiktok", "openai", "snappixel"] as const) {
+      expect(userDataAllowed(p, granted, true)).toBe(true);
+      expect(userDataAllowed(p, { ...granted, advertising: false }, true)).toBe(false);
+      expect(userDataAllowed(p, { ...granted, analytics: false }, true)).toBe(true);
+      expect(userDataAllowed(p, { ...granted, personalization: false }, true)).toBe(true);
+      expect(userDataAllowed(p, null, true)).toBe(false);
+      expect(userDataAllowed(p, null, false)).toBe(true);
+    }
   });
 
   it("attaches freely when consent is not required, never for unsupported platforms", () => {

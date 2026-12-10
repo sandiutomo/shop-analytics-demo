@@ -1,5 +1,5 @@
 import { apiPut } from "@/lib/api";
-import { DEMO_CUSTOM_PARAMETERS, DEMO_USER_ID, DEMO_USER_PROPERTIES } from "@/lib/presets";
+import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES } from "@/lib/presets";
 import type { AnalyticsConfigIn, Consent, Platform, PlatformSetting } from "@/lib/types";
 
 /** EventDock panels a coach step can open/highlight (see EventDock listener). */
@@ -174,6 +174,7 @@ export function scriptConfigPayload(script: DemoScript): AnalyticsConfigIn {
       { key: "user_id", value: DEMO_USER_ID },
       ...DEMO_USER_PROPERTIES.map((row) => ({ ...row })),
     ],
+    customer_match_data: DEMO_MATCH_DATA.map((row) => ({ ...row })),
     require_consent: true,
     google_tag_gateway_enabled: false,
     google_tag_gateway_url: null,

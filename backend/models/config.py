@@ -24,7 +24,7 @@ class PlatformSetting(BaseModel):
     session_replay: Optional[bool] = None  # only for platforms with session replay; None = platform default
     replay_sample: Optional[int] = Field(default=None, ge=0, le=100)  # % of sessions recorded; None = 100
     debug_mode: Optional[bool] = None  # only for platforms with a documented client-side debug flag; None = platform default
-    user_data_enabled: Optional[bool] = None  # Google UPD/enhanced conversions (GA4 + Google Ads gtag only); None = off
+    user_data_enabled: Optional[bool] = None  # per-platform customer match data toggle (Google UPD/enhanced conversions on GA4 + Google Ads; advanced matching on Meta/TikTok/OpenAI/Snap); None = off
     autocapture_options: Optional[Dict[str, bool]] = None  # per-autocapture-type toggles (mixpanel/amplitude/posthog/heap); None = platform defaults
 
 
@@ -37,6 +37,7 @@ class AnalyticsConfigIn(BaseModel):
     platforms: List[PlatformSetting] = Field(min_length=1)
     custom_params: List[KeyValue] = []
     user_properties: List[KeyValue] = []
+    customer_match_data: List[KeyValue] = []  # init-time advanced-matching identifiers (email/phone/name/address) for ad pixels
     require_consent: bool = True
     google_tag_gateway_enabled: bool = False
     google_tag_gateway_url: Optional[str] = Field(default=None, max_length=500)
@@ -155,6 +156,7 @@ class AnalyticsConfig(BaseModel):
     platforms: List[PlatformSetting] = []
     custom_params: List[KeyValue] = []
     user_properties: List[KeyValue] = []
+    customer_match_data: List[KeyValue] = []
     require_consent: bool = True
     google_tag_gateway_enabled: bool = False
     google_tag_gateway_url: Optional[str] = None

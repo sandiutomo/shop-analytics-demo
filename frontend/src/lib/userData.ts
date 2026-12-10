@@ -35,7 +35,10 @@ export interface UserDataSource {
   country?: string;
 }
 
-export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "googleads"];
+// Platforms whose per-platform Config toggle (`user_data_enabled`) gates
+// sending customer match data: Google UPD/enhanced conversions for GA4 +
+// Google Ads, advanced matching for the ad pixels (Meta/TikTok/OpenAI/Snap).
+export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "googleads", "fbpixel", "tiktok", "openai", "snappixel"];
 
 export function userDataSupported(platform: Platform): boolean {
   return USER_DATA_PLATFORMS.includes(platform);
@@ -120,11 +123,13 @@ export function buildUserData(source: UserDataSource): UserDataObject | undefine
 }
 
 /**
- * Consent gate for attaching user_data. UPD is consented first-party data:
- * GA4 attaches under analytics_storage, Google Ads conversion under
- * ad_user_data. Without a consent requirement everything attaches. The GA4
- * debug-mode override (which grants analytics_storage for DebugView) must
- * NOT unlock user data, so this reads the raw visitor choice.
+ * Consent gate for attaching user_data / advanced-matching identifiers.
+ * UPD is consented first-party data: GA4 attaches under analytics_storage;
+ * Google Ads conversions and the ad pixels (Meta/TikTok/OpenAI/Snap) attach
+ * under ad_user_data (the advertising purpose). Without a consent
+ * requirement everything attaches. The GA4 debug-mode override (which
+ * grants analytics_storage for DebugView) must NOT unlock user data, so
+ * this reads the raw visitor choice.
  */
 export function userDataAllowed(platform: Platform, consent: Consent | null, requireConsent: boolean): boolean {
   if (!userDataSupported(platform)) return false;

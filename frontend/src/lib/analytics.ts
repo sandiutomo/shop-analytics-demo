@@ -9,6 +9,7 @@ import { StatsigClient } from "@statsig/js-client";
 import { readAbTastyVisitorIdCookie, readAdobeVisitorId, readCleverTapGuid, readContentsquareVisitorId, readContentsquareVisitorIdCookie, readFullstoryIdCookie, readGclAuBrowserIdCookie, readGclAwClickIdCookie, readHeapVisitorIdCookie, readKlaviyoIdCookie, readMoEngageDeviceIdCookie, readMoEngageDeviceIdFromStorage, readPianoVisitorIdCookie, readPiwikVisitorIdCookie, readSnowplowVisitorIdCookie, readTealiumVisitorIdCookie } from "@/lib/analyticsIdentity";
 import { debugOn } from "@/lib/platformDebug";
 import { parseEcEm, userDataAllowed, type UserDataObject } from "@/lib/userData";
+import { buildOpenAIUser, buildSnapUser } from "@/lib/advancedMatching";
 import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
 import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
 
@@ -623,12 +624,18 @@ function mapKeys(user: Params, keys: Record<string, string>, normalise = false):
   return out;
 }
 const unmapped = (user: Params, keys: Record<string, string>) => Object.keys(user).filter((k) => !keys[k.toLowerCase()]);
-export const fbUser = (user: Params) => mapKeys(user, FB_KEYS, true);
+export const fbUser = (user: Params) => {
+  const out = mapKeys(user, FB_KEYS, true);
+  // Meta expects phone as country-code digits only (no `+`/separators) and birthday as YYYYMMDD.
+  if (typeof out.ph === "string") out.ph = out.ph.replace(/\D/g, "");
+  if (typeof out.db === "string") out.db = out.db.replace(/\D/g, "");
+  return out;
+};
 export const ttUser = (user: Params) => mapKeys(user, TT_KEYS);
 
 /** Human-readable install code for the Config page preview. */
-export function installCode(s: PlatformSetting, user: Params, consentMode = false, gatewayUrl: string | null = null): string {
-  const base = installCodeBase(s, user, consentMode, gatewayUrl);
+export function installCode(s: PlatformSetting, user: Params, consentMode = false, gatewayUrl: string | null = null, match: Params = {}): string {
+  const base = installCodeBase(s, user, consentMode, gatewayUrl, match);
   const notes: string[] = [];
   if (REPLAY_DEFAULT[s.platform] !== undefined) {
     notes.push(`<!-- session replay: ${replayOn(s) ? `ON · ${replaySample(s)}% of sessions` : "OFF"} — ${REPLAY_HINT[s.platform]} -->`);
@@ -641,12 +648,13 @@ export function installCode(s: PlatformSetting, user: Params, consentMode = fals
   return notes.length ? `${base}\n${notes.join("\n")}` : base;
 }
 
-function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean, gatewayUrl: string | null): string {
+function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean, gatewayUrl: string | null, match: Params): string {
   const cm = consentMode
     ? `\n  gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', personalization_storage: 'denied', functionality_storage: 'granted', security_storage: 'granted', wait_for_update: 500 });`
     : "";
   const id = s.analytics_id || PLATFORM_META[s.platform].placeholder;
   const uid = user.user_id as string | undefined;
+  const matchSrc: Params = { ...user, ...match }; // advanced-matching source: match-data group wins over traits
   switch (s.platform) {
     case "ga4":
       const gaEc = s.user_data_enabled ? "\n  // Enhanced conversions (user-provided data): add user_data to purchase events, only with consent. Send plain values — Google normalizes + SHA-256 hashes them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });" : "";
@@ -680,10 +688,14 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script>/* PostHog JS snippet */</script>\n<script>\n  posthog.init('${id}', { api_host: '${s.extra || POSTHOG_HOST}', autocapture: ${autocaptureEnabled(s, "autocapture")}, rageclick: ${autocaptureEnabled(s, "rageclick")}, capture_dead_clicks: ${autocaptureEnabled(s, "capture_dead_clicks")}${debugOn(s) ? ", debug: true" : ""} });${hasKeys(user) ? (uid ? `\n  posthog.identify('${uid}', ${JSON.stringify(user)});` : `\n  posthog.setPersonProperties(${JSON.stringify(user)});`) : ""}\n</script>`;
     case "umami":
       return `<script defer src="${s.extra || UMAMI_SRC}"\n  data-website-id="${id}"></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
-    case "fbpixel":
-      return `<script>/* Meta Pixel base code */</script>\n<script>\n  fbq('init', '${id}'${hasKeys(fbUser(user)) ? `, ${JSON.stringify(fbUser(user))}` : ""});\n  fbq('track', 'PageView');\n</script>`;
-    case "tiktok":
-      return `<script>/* TikTok Pixel base code */</script>\n<script>\n  ttq.load('${id}');${debugOn(s) ? "\n  ttq.debug(true);" : ""}\n  ttq.page();${hasKeys(ttUser(user)) ? `\n  ttq.identify(${JSON.stringify(ttUser(user))});` : ""}\n</script>`;
+    case "fbpixel": {
+      const fb = s.user_data_enabled ? fbUser(matchSrc) : {};
+      return `<script>/* Meta Pixel base code */</script>\n<script>\n${s.user_data_enabled && hasKeys(fb) ? "  // Advanced matching — send only with advertising consent; the pixel hashes values in-browser.\n" : ""}  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView');\n</script>`;
+    }
+    case "tiktok": {
+      const tt = s.user_data_enabled ? ttUser(matchSrc) : {};
+      return `<script>/* TikTok Pixel base code */</script>\n<script>\n  ttq.load('${id}');${debugOn(s) ? "\n  ttq.debug(true);" : ""}\n  ttq.page();${hasKeys(tt) ? `\n  ttq.identify(${JSON.stringify(tt)});` : ""}\n</script>`;
+    }
     case "matomo":
       return `<script>\n  var _paq = window._paq = window._paq || [];${uid ? `\n  _paq.push(['setUserId', '${uid}']);` : ""}\n  _paq.push(['trackPageView']);\n  _paq.push(['enableLinkTracking']);\n  _paq.push(['setTrackerUrl', '${s.extra || MATOMO_URL}matomo.php']);\n  _paq.push(['setSiteId', '${id}']);\n</script>\n<script async src="${s.extra || MATOMO_URL}matomo.js"></script>`;
     case "simpleanalytics":
@@ -706,8 +718,10 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script src="${BRAZE_SRC}"></script>\n<script>\n  braze.initialize('${id}', { baseUrl: '${s.extra || BRAZE_URL}', enableLogging: ${debugOn(s)} });${uid ? `\n  braze.changeUser('${uid}');` : ""}\n  braze.openSession();\n</script>`;
     case "moengage":
       return `<script src="${MOE_SRC}"></script>\n<script>\n  window.Moengage = moe({ app_id: '${id}', cluster: '${s.extra || "DC_1"}', debug_logs: ${debugOn(s) ? 1 : 0} });${uid ? `\n  Moengage.add_unique_user_id('${uid}');` : ""}\n</script>`;
-    case "openai":
-      return `<script>/* OpenAI Ads pixel loader → bzrcdn.openai.com/sdk/oaiq.min.js */</script>\n<script>\n  oaiq('init', { pixelId: '${id}' });\n  oaiq('measure', 'page_viewed');\n</script>`;
+    case "openai": {
+      const oaiUser = s.user_data_enabled ? buildOpenAIUser(matchSrc) : {};
+      return `<script>/* OpenAI Ads pixel loader → bzrcdn.openai.com/sdk/oaiq.min.js */</script>\n<script>\n  oaiq('init', { pixelId: '${id}'${hasKeys(oaiUser) ? `, user: ${JSON.stringify(oaiUser)}` : ""} });\n  oaiq('measure', 'page_viewed');\n</script>`;
+    }
     case "snowplow":
       return `<script>/* Snowplow sp.js v3 loader */</script>\n<script>\n  snowplow('newTracker', 'sp', '${id}', { appId: '${s.extra || "aura-shop"}', eventMethod: 'post' });${uid ? `\n  snowplow('setUserId', '${uid}');` : ""}\n  snowplow('trackPageView');\n</script>`;
     case "tealium": {
@@ -778,8 +792,10 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script type="module">\n  import StatsigClient from "https://esm.sh/@statsig/js-client@3.33.8";\n  const statsig = new StatsigClient(${JSON.stringify(id)}, { userID: ${JSON.stringify(uid || "anonymous-visitor")} });\n  await statsig.initializeAsync();\n  const experiment = statsig.getExperiment("hero_cta_v1");\n  const configuredVariant = String(experiment.get("variant", "")).toLowerCase();\n  const groupName = String(experiment.groupName || "").toLowerCase();\n  const variant = configuredVariant || groupName;\n  if (variant === "control" || variant === "treatment") {\n    statsig.logEvent("experiment_exposure", undefined, { experiment_key: "hero_cta_v1", experiment_variant: variant });\n  } else {\n    console.warn("No supported hero_cta_v1 Statsig variant was assigned.");\n  }\n</script>`;
     case "bingads":
       return `<script>\n  window.uetq = window.uetq || [];\n  (function(w,d,t,r,u){var f,n,i;w[u]=w[u]||[];f=function(){var o={ti:${JSON.stringify(id)},enableAutoSpaTracking:false};o.q=w[u];w[u]=new UET(o);w[u].push("pageLoad")};n=d.createElement(t);n.src=r;n.async=1;n.onload=n.onreadystatechange=function(){var s=this.readyState;if(!s||s==="loaded"||s==="complete"){f();n.onload=n.onreadystatechange=null}};i=d.getElementsByTagName(t)[0];i.parentNode.insertBefore(n,i)})(window,document,"script","https://bat.bing.com/bat.js","uetq");\n  // UET ecommerce event: uetq.push("event", "purchase", { event_category, event_action, event_label, revenue_value, currency });\n</script>`;
-    case "snappixel":
-      return `<script>${SNAP_PIXEL_SNIPPET}</script>\n<script>\n  snaptr("init", ${JSON.stringify(id)});\n  snaptr("track", "PAGE_VIEW");\n  // Standard ecommerce events use snaptr("track", "ADD_CART" | "START_CHECKOUT" | "PURCHASE", properties).\n</script>`;
+    case "snappixel": {
+      const snapUser = s.user_data_enabled ? buildSnapUser(matchSrc) : {};
+      return `<script>${SNAP_PIXEL_SNIPPET}</script>\n<script>\n  snaptr("init", ${JSON.stringify(id)}${hasKeys(snapUser) ? `, ${JSON.stringify(snapUser)}` : ""});\n  snaptr("track", "PAGE_VIEW");\n  // Standard ecommerce events use snaptr("track", "ADD_CART" | "START_CHECKOUT" | "PURCHASE", properties).\n</script>`;
+    }
     case "spotify":
       return `<script>${SPOTIFY_SNIPPET}</script>\n<script>\n  spdt("conf", { key: ${JSON.stringify(id)} });\n  spdt("consent", "granted");\n  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).\n</script>`;
     case "linkedin":
@@ -804,6 +820,7 @@ interface Built {
 let activeKey: string | null = null;
 let settings: PlatformSetting[] = [];
 let userProps: Params = {};
+let matchProps: Params = {}; // Config "Customer match data" — init-time advanced-matching identifiers
 let requireConsent = false;
 let consent: Consent | null = null;
 let scenarioDefaultConsent: Consent | null = null; // pre-answer defaults (geo scenario); visitor choice overrides
@@ -819,6 +836,12 @@ let statsigClient: StatsigClient | null = null;
 let statsigInitKey = "";
 let statsigInitPromise: Promise<StatsigClient> | null = null;
 let statsigUserId = "sdc-anonymous";
+
+/** Match-data source for ad-pixel mappers: user traits merged under the dedicated match-data group (match data wins). */
+const matchSource = (): Params => ({ ...userProps, ...matchProps });
+
+/** Runtime send decision for match identifiers: per-platform toggle ON and the consent gate passed. */
+const matchAllowed = (s: PlatformSetting): boolean => !!s.user_data_enabled && userDataAllowed(s.platform, consent, requireConsent);
 
 function getStatsigClient(setting: PlatformSetting, userId: string): Promise<StatsigClient> {
   const key = `${setting.analytics_id}:${userId}`;
@@ -1032,12 +1055,14 @@ function load(s: PlatformSetting) {
       case "umami":
         injectScript(s.extra || UMAMI_SRC, { "data-website-id": id }, () => markReady("umami"));
         break;
-      case "fbpixel":
+      case "fbpixel": {
         injectInline(FB_SNIPPET);
-        // Meta's user profile = advanced matching, which must be passed to init
-        w.fbq("init", id, hasKeys(fbUser(userProps)) ? fbUser(userProps) : undefined);
+        // Meta's user profile = advanced matching, which must be passed to init (toggle + consent gated)
+        const fb = matchAllowed(s) ? fbUser(matchSource()) : {};
+        w.fbq("init", id, hasKeys(fb) ? fb : undefined);
         w.fbq("track", "PageView");
         break;
+      }
       case "tiktok":
         injectInline(TIKTOK_SNIPPET);
         w.ttq.load(id);
@@ -1106,11 +1131,13 @@ function load(s: PlatformSetting) {
           markReady("moengage");
         });
         break;
-      case "openai":
+      case "openai": {
         injectInline(OAIQ_SNIPPET);
-        w.oaiq("init", { pixelId: id });
+        const oaiUser = matchAllowed(s) ? buildOpenAIUser(matchSource()) : {};
+        w.oaiq("init", { pixelId: id, ...(hasKeys(oaiUser) ? { user: oaiUser } : {}) });
         w.oaiq("measure", "page_viewed");
         break;
+      }
       case "snowplow":
         injectInline(SNOWPLOW_SNIPPET);
         w.snowplow("newTracker", "sp", id, { appId: s.extra || "aura-shop", eventMethod: "post", bufferSize: 1 });
@@ -1261,12 +1288,15 @@ function load(s: PlatformSetting) {
           markReady("bingads");
         });
         break;
-      case "snappixel":
+      case "snappixel": {
         injectInline(SNAP_PIXEL_SNIPPET);
-        w.snaptr("init", id);
+        const snapUser = matchAllowed(s) ? buildSnapUser(matchSource()) : {};
+        if (hasKeys(snapUser)) w.snaptr("init", id, snapUser);
+        else w.snaptr("init", id);
         w.snaptr("track", "PAGE_VIEW");
         markReady("snappixel");
         break;
+      }
       case "spotify":
         w.spdt = w.spdt || function (...args: unknown[]) {
           (w.spdt.q = w.spdt.q || []).push(args);
@@ -1341,8 +1371,19 @@ function identifyFor(s: PlatformSetting): Built | null {
         tests: [/"type":\s*"identify"/],
       };
     case "fbpixel": {
-      const mapped = fbUser(user);
-      const skipped = unmapped(user, FB_KEYS);
+      if (!matchAllowed(s)) {
+        return {
+          code: `fbq('init', '${s.analytics_id}');`,
+          run: () => undefined, // passed to fbq('init') when the pixel loaded
+          tests: [param("ev", "PageView")],
+          note: s.user_data_enabled
+            ? "Advanced-matching identifiers withheld until advertising consent is granted — init sent without user data."
+            : "Advanced matching is off for Meta in Config — init sent without user data.",
+        };
+      }
+      const src = matchSource();
+      const mapped = fbUser(src);
+      const skipped = unmapped(src, FB_KEYS);
       return {
         code: `fbq('init', '${s.analytics_id}', ${j(mapped)});${skipped.length ? `\n// not an advanced-matching key, skipped: ${skipped.join(", ")}` : ""}`,
         run: () => undefined, // passed to fbq('init') when the pixel loaded
@@ -1351,8 +1392,18 @@ function identifyFor(s: PlatformSetting): Built | null {
       };
     }
     case "tiktok": {
-      const mapped = ttUser(user);
-      const skipped = unmapped(user, TT_KEYS);
+      if (!matchAllowed(s)) {
+        return {
+          code: s.user_data_enabled
+            ? "// Advanced-matching identifiers withheld until advertising consent is granted — no ttq.identify call."
+            : "// Advanced matching is off for TikTok in Config — no ttq.identify call.",
+          run: () => undefined,
+          tests: null,
+        };
+      }
+      const src = matchSource();
+      const mapped = ttUser(src);
+      const skipped = unmapped(src, TT_KEYS);
       return {
         code: `${call("ttq.identify", mapped)}${skipped.length ? `\n// not a TikTok identify key, skipped: ${skipped.join(", ")}` : ""}`,
         run: () => w.ttq.identify(mapped),
@@ -1360,13 +1411,15 @@ function identifyFor(s: PlatformSetting): Built | null {
         note: "TikTok attaches identity to the next event request — no separate call.",
       };
     }
-    case "piwikpro":
+    case "piwikpro": {
+      const skipped = Object.keys(user).filter((k) => k !== "user_id");
       return {
-        code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}// other keys need Piwik PRO custom dimensions: ${Object.keys(user).filter((k) => k !== "user_id").join(", ") || "none"}`,
+        code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}${skipped.length ? `// Not sent to Piwik PRO: ${skipped.join(", ")}. Piwik PRO takes extra traits only via custom dimensions configured in its admin, which this demo does not set up.` : !uid ? "// No user ID set — Piwik PRO visitor stays anonymous." : ""}`,
         run: () => undefined, // set before the first trackPageView
         tests: uid ? [param("uid", uid)] : null,
         note: "Piwik PRO's visitor profile is keyed by setUserId; it rides on the first page-view hit.",
       };
+    }
     case "heap":
       return {
         code: `${uid ? `heap.identify('${uid}');\n` : ""}${call("heap.addUserProperties", user)}`,
@@ -1424,13 +1477,47 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "abtasty":
     case "statsig":
     case "bingads":
-    case "snappixel":
     case "spotify":
       return null;
     case "linkedin":
       return { code: "// LinkedIn Insight Tag has no user-properties API.", run: () => undefined, tests: null };
-    case "openai":
-      return { code: "// OpenAI pixel: automatic advanced matching hashes customer data in the browser — no user-properties call.", run: () => undefined, tests: null };
+    case "snappixel": {
+      const snapUser = matchAllowed(s) ? buildSnapUser(matchSource()) : {};
+      if (hasKeys(snapUser)) {
+        return {
+          code: `snaptr("init", '${s.analytics_id}', ${j(snapUser)});`,
+          run: () => undefined, // applied to snaptr init when the pixel loaded
+          tests: null,
+          note: "Snap advanced matching rides on snaptr init (applied at load) — there is no separate identify call.",
+        };
+      }
+      return {
+        code: s.user_data_enabled
+          ? "// Snap advanced-matching identifiers withheld until advertising consent is granted — plain snaptr init, no user data."
+          : "// Advanced matching is off for Snap in Config — plain snaptr init, no user data.",
+        run: () => undefined,
+        tests: null,
+      };
+    }
+    case "openai": {
+      const oaiUser = matchAllowed(s) ? buildOpenAIUser(matchSource()) : {};
+      if (hasKeys(oaiUser)) {
+        return {
+          code: `oaiq('init', { pixelId: '${s.analytics_id}', user: ${j(oaiUser)} });`,
+          run: () => w.oaiq?.("init", { pixelId: s.analytics_id, user: oaiUser }),
+          tests: null,
+          note: "Manual advanced matching: identifiers are SHA-256 hashed into the init user object (request-scoped). Automatic advanced matching may also detect customer data on the page.",
+        };
+      }
+      return {
+        code: "// OpenAI pixel: automatic advanced matching hashes customer data in the browser — no user-properties call.",
+        run: () => undefined,
+        tests: null,
+        note: s.user_data_enabled
+          ? "Manual advanced-matching identifiers withheld until advertising consent is granted — only automatic matching (if enabled in Ads Manager) applies."
+          : "Manual advanced matching is off for OpenAI in Config — only automatic matching (if enabled in Ads Manager) applies.",
+      };
+    }
     case "snowplow":
       return {
         code: `${uid ? `snowplow('setUserId', '${uid}');\n` : ""}// other attributes need a custom context entity (Iglu schema): ${Object.keys(user).filter((k) => k !== "user_id").join(", ") || "none"}`,
@@ -1485,13 +1572,15 @@ function identifyFor(s: PlatformSetting): Built | null {
         note: "Contentsquare uploads identity/properties with its next batched request.",
       };
     }
-    case "matomo":
+    case "matomo": {
+      const skipped = Object.keys(user).filter((k) => k !== "user_id");
       return {
-        code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}// other keys need Matomo Custom Dimensions (configured per site): ${Object.keys(user).filter((k) => k !== "user_id").join(", ") || "none"}`,
+        code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}${skipped.length ? `// Not sent to Matomo: ${skipped.join(", ")}. Matomo takes extra traits only via Custom Dimensions configured per site, which this demo does not set up.` : !uid ? "// No user ID set — Matomo visitor stays anonymous." : ""}`,
         run: () => undefined, // set before the first trackPageView
         tests: uid ? [param("uid", uid)] : null,
         note: "Matomo's user profile is setUserId; it rides on the first page-view hit.",
       };
+    }
     case "simpleanalytics":
       return { code: "// Simple Analytics is privacy-first: no user profiles or identify call.", run: () => undefined, tests: null };
     case "plausible":
@@ -1769,7 +1858,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         cmds = [["trackEvent", "Ecommerce", name, it?.item_name ?? "", value || undefined]];
         tests = [param("e_a", name)];
       }
-      return { code: cmds.map((c) => `_paq.push(${JSON.stringify(c)});`).join("\n"), run: () => cmds.forEach((c) => w._paq?.push(c)), tests, note: "Custom parameters need Matomo Custom Dimensions, so they are not attached." };
+      return { code: cmds.map((c) => `_paq.push(${JSON.stringify(c)});`).join("\n"), run: () => cmds.forEach((c) => w._paq?.push(c)), tests, note: "Sent without your Config custom parameters (e.g. store_id): Matomo takes extra values only via Custom Dimensions configured per site, which this demo does not set up." };
     }
     case "simpleanalytics": {
       const { items, rest } = splitItems(params);
@@ -1970,7 +2059,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       else if (name === "add_to_cart") cmds = [["ecommerceAddToCart", products]];
       else if (name === "purchase") cmds = [["ecommerceOrder", products, { orderId: rest.transaction_id, grandTotal: rest.value, tax: rest.tax, shipping: rest.shipping }, { currencyCode: rest.currency }]];
       else cmds = [["trackEvent", "Ecommerce", name, items[0]?.item_name ?? "", Number(rest.value ?? 0) || undefined]];
-      return { code: cmds.map((c) => `_paq.push(${JSON.stringify(c)});`).join("\n"), run: () => cmds.forEach((c) => w._paq?.push(c)), tests: [], note: "Piwik PRO ecommerce API; custom parameters need custom dimensions, so they are not attached." };
+      return { code: cmds.map((c) => `_paq.push(${JSON.stringify(c)});`).join("\n"), run: () => cmds.forEach((c) => w._paq?.push(c)), tests: [], note: "Sent via Piwik PRO's ecommerce API without your Config custom parameters (e.g. store_id): Piwik PRO takes extra values only via custom dimensions configured in its admin, which this demo does not set up." };
     }
     case "heap": {
       const { items, rest } = splitItems(params);
@@ -2228,13 +2317,14 @@ function identifyAll(eventId: string, targets: PlatformSetting[]): Dispatch[] {
 export function initAnalytics(
   platforms: PlatformSetting[],
   user: Params,
-  opts: { requireConsent: boolean; consent: Consent | null; identifyId: string; experimentUserId: string; googleTagGatewayUrl: string | null; scenarioDefaultConsent?: Consent | null },
+  opts: { requireConsent: boolean; consent: Consent | null; identifyId: string; experimentUserId: string; googleTagGatewayUrl: string | null; scenarioDefaultConsent?: Consent | null; match?: Params },
 ): { ok: boolean; identify: Dispatch[] } {
-  const key = JSON.stringify({ platforms, user, rc: opts.requireConsent, gateway: opts.googleTagGatewayUrl, experimentUserId: opts.experimentUserId, scenarioDefault: opts.scenarioDefaultConsent ?? null });
+  const key = JSON.stringify({ platforms, user, match: opts.match ?? {}, rc: opts.requireConsent, gateway: opts.googleTagGatewayUrl, experimentUserId: opts.experimentUserId, scenarioDefault: opts.scenarioDefaultConsent ?? null });
   if (activeKey) return { ok: activeKey === key, identify: [] };
   activeKey = key;
   settings = platforms;
   userProps = user;
+  matchProps = opts.match ?? {};
   statsigUserId = opts.experimentUserId;
   requireConsent = opts.requireConsent;
   consent = opts.consent;

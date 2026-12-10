@@ -71,6 +71,7 @@ export interface AnalyticsConfig {
   platforms: PlatformSetting[];
   custom_params: KeyValue[];
   user_properties: KeyValue[];
+  customer_match_data: KeyValue[];
   require_consent: boolean;
   google_tag_gateway_enabled: boolean;
   google_tag_gateway_url: string | null;
@@ -83,6 +84,7 @@ export interface AnalyticsConfigIn {
   platforms: PlatformSetting[];
   custom_params: KeyValue[];
   user_properties: KeyValue[];
+  customer_match_data: KeyValue[];
   require_consent: boolean;
   google_tag_gateway_enabled: boolean;
   google_tag_gateway_url: string | null;

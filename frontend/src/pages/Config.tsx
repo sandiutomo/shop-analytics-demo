@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowRight, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, MousePointerClick, Plus, RotateCcw, Sparkles, TriangleAlert, Video, X } from "lucide-react";
-import { DEMO_CUSTOM_PARAMETERS, DEMO_USER_ID, DEMO_USER_PROPERTIES, PRESETS, type Preset } from "@/lib/presets";
+import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, PRESETS, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
 import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject } from "@/lib/analytics";
@@ -27,6 +27,22 @@ const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
 const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider"];
 const autocaptureDefaults = (p: Platform): Record<string, boolean> =>
   Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, option.defaultOn]));
+// Per-platform copy for the customer match-data toggle (`user_data_enabled`):
+// Google calls it enhanced conversions; the ad pixels call it advanced matching.
+const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
+  fbpixel: "Advanced matching",
+  tiktok: "Advanced matching",
+  openai: "Advanced matching",
+  snappixel: "Advanced matching",
+};
+const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
+  ga4: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
+  googleads: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
+  fbpixel: "Sends Customer match data (email, phone, name, address + external_id) with fbq init for matching; the pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
+  tiktok: "Sends Customer match data (email, phone, external_id) via ttq.identify for matching. Sent only with advertising consent.",
+  openai: "Sends SHA-256 hashed Customer match data (email, phone, names, external_id + geo) in the oaiq init user object. Sent only with advertising consent.",
+  snappixel: "Sends SHA-256 hashed email/phone from Customer match data in the snaptr init call. Sent only with advertising consent.",
+};
 const emptyDraft = (): Draft =>
   Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, autocapture: autocaptureDefaults(p) }])) as Draft;
 
@@ -81,6 +97,7 @@ export default function Config() {
   const [custom, setCustom] = useState<KeyValue[]>(() => DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
   const [userId, setUserId] = useState(DEMO_USER_ID);
   const [user, setUser] = useState<KeyValue[]>(() => DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
+  const [match, setMatch] = useState<KeyValue[]>(() => DEMO_MATCH_DATA.map((row) => ({ ...row })));
   const [preview, setPreview] = useState<Platform | null>(null);
   const [requireConsent, setRequireConsent] = useState(true);
   const [googleTagGatewayEnabled, setGoogleTagGatewayEnabled] = useState(false);
@@ -100,6 +117,7 @@ export default function Config() {
     setCustom(loadedCustom.length ? loadedCustom : DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
     setUserId(loadedUserId?.trim() ? loadedUserId : DEMO_USER_ID);
     setUser(loadedUser.length ? loadedUser : DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
+    setMatch(config.customer_match_data?.length ? config.customer_match_data : DEMO_MATCH_DATA.map((row) => ({ ...row })));
     setRequireConsent(config.require_consent);
     setGoogleTagGatewayEnabled(config.google_tag_gateway_enabled);
     setGoogleTagGatewayUrl(config.google_tag_gateway_url ?? "");
@@ -148,13 +166,15 @@ export default function Config() {
   const trimmedUserId = userId.trim();
   const propertyRows = user.filter((u) => u.key.trim() && u.key.trim().toLowerCase() !== "user_id");
   const userObject = { ...(trimmedUserId ? { user_id: trimmedUserId } : {}), ...kvToObject(propertyRows) };
+  const matchRows = match.filter((r) => r.key.trim());
+  const matchObject = kvToObject(matchRows);
   // Warnings only — conflicts explain double-firing risks, they never block Activate.
   const conflicts = detectPlatformConflicts(settings, { label: (p) => PLATFORM_META[p].short });
   const snippetText = !shownSetting
     ? "// Select at least one platform"
     : googleTagGatewayEnabled && !isSecureGatewayUrl(googleTagGatewayUrl)
       ? "// Enter a valid HTTPS Google Tag Gateway base URL."
-      : installCode(shownSetting, userObject, requireConsent, googleTagGatewayEnabled ? googleTagGatewayUrl : null);
+      : installCode(shownSetting, userObject, requireConsent, googleTagGatewayEnabled ? googleTagGatewayUrl : null, matchObject);
 
   const [presetId, setPresetId] = useState<string | null>(null);
   const resetPlatformSelection = () => {
@@ -172,6 +192,7 @@ export default function Config() {
       setCustom(DEMO_CUSTOM_PARAMETERS.map((row) => ({ ...row })));
       setUserId(DEMO_USER_ID);
       setUser(DEMO_USER_PROPERTIES.map((row) => ({ ...row })));
+      setMatch(DEMO_MATCH_DATA.map((row) => ({ ...row })));
       setRequireConsent(true);
       setGoogleTagGatewayEnabled(false);
       setGoogleTagGatewayUrl("");
@@ -182,7 +203,7 @@ export default function Config() {
     }
     const d = emptyDraft();
     for (const [p, v] of Object.entries(ps.platforms) as [Platform, NonNullable<Preset["platforms"][Platform]>][])
-      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, autocapture: autocaptureDefaults(p) };
+      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, autocapture: autocaptureDefaults(p) };
     setDraft(d);
     setCustom(ps.custom);
     setUserId(ps.userId || DEMO_USER_ID);
@@ -360,14 +381,14 @@ export default function Config() {
                         <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-userdata-row-${p}`}>
                           <Fingerprint className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
                           <div className="flex-1">
-                            <p className="text-xs font-medium">Enhanced conversions data</p>
-                            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">Sends consented checkout email, phone, and address as <code>user_data</code> on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.</p>
+                            <p className="text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
+                            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">{USER_DATA_ROW_HINT[p]}</p>
                           </div>
                           <button
                             type="button"
                             role="switch"
                             aria-checked={draft[p].userData}
-                            aria-label={`Enhanced conversions data for ${meta.short}`}
+                            aria-label={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`}
                             onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))}
                             className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].userData ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
                             data-testid={`config-userdata-switch-${p}`}
@@ -491,6 +512,7 @@ export default function Config() {
                 </div>
               </section>
               <KVEditor title="User properties" hint="Traits attached to the identified user, set once on load via each platform's identify / user-properties call. Suggested defaults: loyalty_tier=gold, preferred_category=beauty, lifetime_order_count=4, lifetime_spend_idr=1250000." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" />
+              <KVEditor title="Customer match data" hint="Identifiers sent at load for advanced matching on platforms whose toggle is on (Meta, TikTok, OpenAI, Snap) — hashed by or for each pixel, only with advertising consent. Defaults match the checkout persona (Budi Santoso); keys each platform accepts are mapped automatically, others are ignored. Suggested: email=budi@example.com, phone=+6281234567890, first_name=Budi, last_name=Santoso, city=Jakarta Selatan, postal_code=12190, country=ID." rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="email" valuePlaceholder="budi@example.com" />
             </div>
           </div>
         </div>
@@ -607,6 +629,7 @@ export default function Config() {
               platforms: settings,
               custom_params: custom.filter((c) => c.key.trim()),
               user_properties: [...(trimmedUserId ? [{ key: "user_id", value: trimmedUserId }] : []), ...propertyRows],
+              customer_match_data: matchRows,
               require_consent: requireConsent,
               google_tag_gateway_enabled: googleTagGatewayEnabled && enabledGoogleTags,
               google_tag_gateway_url: googleTagGatewayEnabled && enabledGoogleTags ? googleTagGatewayUrl.trim() : null,

@@ -285,8 +285,10 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const boot = useCallback(() => {
     if (!config?.configured || pathname === "/") return false;
     const user = kvToObject(config.user_properties);
+    const match = kvToObject(config.customer_match_data ?? []);
     const identifyId = crypto.randomUUID();
     const res = initAnalytics(config.platforms, user, {
+      match,
       requireConsent: config.require_consent,
       consent: consentRef.current,
       identifyId,

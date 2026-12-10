@@ -5,6 +5,7 @@ import { useMutation } from "@tanstack/react-query";
 import { Check, CreditCard, Landmark, Minus, Plus, Smartphone } from "lucide-react";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
+import { DEMO_CUSTOMER } from "@/lib/presets";
 import { CURRENCY } from "@/lib/products";
 import { cartValue, toItem, useShop } from "@/context/ShopContext";
 import { idr, useTrackOnce } from "@/hooks/useTrackOnce";
@@ -53,14 +54,16 @@ export default function Cart() {
   const subtotal = cartValue(cart);
   const items = cart.map((l) => toItem(l.product, l.quantity));
 
+  // Defaults come from the shared demo persona so init-time advanced
+  // matching and purchase-time Google user_data describe the same customer.
   const [shipping, setShipping] = useState<ShippingInfo>({
-    full_name: "Budi Santoso",
-    email: "budi@example.com",
-    phone: "+6281234567890",
-    address: "Jl. Jend. Sudirman Kav. 52-53",
-    city: "Jakarta Selatan",
-    postal_code: "12190",
-    country: "Indonesia",
+    full_name: DEMO_CUSTOMER.full_name,
+    email: DEMO_CUSTOMER.email,
+    phone: DEMO_CUSTOMER.phone,
+    address: DEMO_CUSTOMER.address,
+    city: DEMO_CUSTOMER.city,
+    postal_code: DEMO_CUSTOMER.postal_code,
+    country: DEMO_CUSTOMER.country,
     shipping_tier: "Standard",
   });
   const [payment, setPayment] = useState<PaymentId>("credit_card");
