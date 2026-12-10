@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { DEMO_SCRIPTS, parseCoachState, scriptConfigPayload } from "@/lib/demoScripts";
 import { DEMO_USER_ID } from "@/lib/presets";
 
+// demoScripts imports analytics.ts, which reads `window` at module scope; stub it before importing.
+(globalThis as Record<string, unknown>).window ??= globalThis;
+const { DEMO_SCRIPTS, parseCoachState, scriptConfigPayload } = await import("@/lib/demoScripts");
+
 describe("demo scripts", () => {
-  it("ships exactly the three presenter scripts with unique ids", () => {
-    expect(DEMO_SCRIPTS.map((s) => s.id)).toEqual(["consent-denied", "adblock-loss", "replay-stack"]);
+  it("ships exactly the five presenter scripts with unique ids", () => {
+    expect(DEMO_SCRIPTS.map((s) => s.id)).toEqual(["consent-denied", "adblock-loss", "replay-stack", "gtg-proxy", "ec-purchase"]);
   });
 
   it("every script has coach steps with a dock panel or scroll target to highlight", () => {
@@ -36,6 +39,23 @@ describe("demo scripts", () => {
     const replayOn = script.platforms.filter((p) => p.session_replay && (p.replay_sample ?? 100) > 0);
     expect(replayOn.length).toBeGreaterThanOrEqual(3);
     expect(script.startPath).toBe("/");
+  });
+
+  it("gtg-proxy script enables the gateway at the default prod URL for the three Google tags", () => {
+    const script = DEMO_SCRIPTS.find((s) => s.id === "gtg-proxy")!;
+    expect(script.platforms.map((p) => p.platform)).toEqual(["ga4", "googleads", "gtm"]);
+    expect(script.startPath).toBe("/");
+    const payload = scriptConfigPayload(script);
+    expect(payload.google_tag_gateway_enabled).toBe(true);
+    expect(payload.google_tag_gateway_url).toBe("https://shop-analytics-demo.vercel.app/metrics/");
+  });
+
+  it("ec-purchase script enables user data on GA4 + Ads under granted consent", () => {
+    const script = DEMO_SCRIPTS.find((s) => s.id === "ec-purchase")!;
+    expect(script.consent.analytics && script.consent.advertising).toBe(true);
+    expect(script.platforms.map((p) => p.platform)).toEqual(["ga4", "googleads"]);
+    expect(script.platforms.every((p) => p.user_data_enabled === true)).toBe(true);
+    expect(scriptConfigPayload(script).google_tag_gateway_enabled).toBe(false);
   });
 
   it("config payload keeps user_id as the leading row and no duplicate platforms", () => {

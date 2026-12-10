@@ -1,4 +1,5 @@
 import { apiPut } from "@/lib/api";
+import { DEFAULT_GOOGLE_TAG_GATEWAY_URL } from "@/lib/analytics";
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES } from "@/lib/presets";
 import type { AnalyticsConfigIn, Consent, Platform, PlatformSetting } from "@/lib/types";
 
@@ -27,6 +28,8 @@ export interface DemoScript {
   blocked: Platform[];
   platforms: PlatformSetting[];
   steps: CoachStep[];
+  /** When set, the saved config enables Google Tag Gateway at this base URL. */
+  gatewayUrl?: string;
 }
 
 export const COACH_STORAGE_KEY = "aura.demo-script.v1";
@@ -53,7 +56,7 @@ export function parseCoachState(raw: string | null): CoachState | null {
 function setting(
   platform: Platform,
   analyticsId: string,
-  opts: { extra?: string; replay?: boolean; sample?: number } = {},
+  opts: { extra?: string; replay?: boolean; sample?: number; userData?: boolean } = {},
 ): PlatformSetting {
   return {
     platform,
@@ -63,6 +66,7 @@ function setting(
     replay_sample: opts.replay === undefined ? null : (opts.sample ?? 100),
     debug_mode: null,
     autocapture_options: null,
+    user_data_enabled: opts.userData === undefined ? null : opts.userData,
   };
 }
 
@@ -164,6 +168,67 @@ export const DEMO_SCRIPTS: DemoScript[] = [
       },
     ],
   },
+  {
+    id: "gtg-proxy",
+    name: "GTG proxy run",
+    blurb: "GA4, Ads and GTM load via the first-party /metrics gateway.",
+    outcome: "Same Google hits, first-party path — Event Log rows badge “Via GTG”.",
+    startPath: "/",
+    consent: ALL_GRANTED,
+    blocked: [],
+    gatewayUrl: DEFAULT_GOOGLE_TAG_GATEWAY_URL,
+    platforms: [
+      setting("ga4", "G-DEMO123456"),
+      setting("googleads", "AW-123456789", { extra: "AbCdEfGhIjKLmNoP" }),
+      setting("gtm", "GTM-DEMO123"),
+    ],
+    steps: [
+      {
+        title: "Gateway preset on",
+        body: "Stack saved with Google Tag Gateway enabled at the production /metrics endpoint. GA4, Google Ads and GTM now load from the first-party proxy instead of googletagmanager.com.",
+        scrollTestId: "config-google-tag-gateway-section",
+      },
+      {
+        title: "Validate the gateway",
+        body: "Run Validate gateway — a health check plus a geo-header probe against the endpoint. Healthy means the proxy serves the Google tags and passes geo headers through.",
+        scrollTestId: "config-google-tag-gateway-validate-button",
+      },
+      {
+        title: "Activate and watch the proxy",
+        body: "Click “Activate & open the store”. On the shop, GA4/Ads/GTM rows in the Event Log carry a “Via GTG” badge — same hits, first-party path. Flip the gateway off in Config and re-activate to compare direct loading.",
+        scrollTestId: "config-confirm-button",
+      },
+    ],
+  },
+  {
+    id: "ec-purchase",
+    name: "Enhanced conversions purchase",
+    blurb: "Consented user data trails a GA4 + Google Ads purchase.",
+    outcome: "Purchase row EC pill — green when Google's em lands, amber on placeholders.",
+    startPath: "/shop",
+    consent: ALL_GRANTED,
+    blocked: [],
+    platforms: [
+      setting("ga4", "G-DEMO123456", { userData: true }),
+      setting("googleads", "AW-123456789", { extra: "AbCdEfGhIjKLmNoP", userData: true }),
+    ],
+    steps: [
+      {
+        title: "Consent unlocks user data",
+        body: "Analytics + advertising consent are pre-granted — that pair gates Enhanced Conversions. Checkout builds user_data (email, phone, address) only under consent; deny advertising in the Consent playground and the Ads side switches off.",
+        dockPanel: "consent",
+      },
+      {
+        title: "Buy with prefilled checkout",
+        body: "Open the mascara, add to bag, and place the order. Shipping is prefilled with the demo persona, so the purchase carries Google-matched identifiers as a side channel — never inside the shared event payload the other platforms receive.",
+      },
+      {
+        title: "Read the EC pill",
+        body: "Find the purchase row's EC pill in the Event Log. Green “Enhanced conversions sent” when Google's em parameter lands on the hit; amber “EC data pushed — no em on hit yet” on this placeholder property, because gtag strips user_data until UPD is enabled in GA4 Admin.",
+        dockPanel: "identity",
+      },
+    ],
+  },
 ];
 
 export function scriptConfigPayload(script: DemoScript): AnalyticsConfigIn {
@@ -176,8 +241,8 @@ export function scriptConfigPayload(script: DemoScript): AnalyticsConfigIn {
     ],
     customer_match_data: DEMO_MATCH_DATA.map((row) => ({ ...row })),
     require_consent: true,
-    google_tag_gateway_enabled: false,
-    google_tag_gateway_url: null,
+    google_tag_gateway_enabled: !!script.gatewayUrl,
+    google_tag_gateway_url: script.gatewayUrl ?? null,
   };
 }
 
