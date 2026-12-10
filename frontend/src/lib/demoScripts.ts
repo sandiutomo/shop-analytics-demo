@@ -136,39 +136,6 @@ export const DEMO_SCRIPTS: DemoScript[] = [
     ],
   },
   {
-    id: "replay-stack",
-    name: "Replay-heavy stack",
-    blurb: "Four session-replay tools at once — see the Config conflict warning.",
-    outcome: "Non-blocking overlap warning, then REC badge + replay links per platform.",
-    startPath: "/",
-    consent: ALL_GRANTED,
-    blocked: [],
-    platforms: [
-      setting("ga4", "G-DEMO123456"),
-      setting("clarity", "demo123456", { replay: true }),
-      setting("fullstory", "o-DEMO1234", { replay: true }),
-      setting("posthog", "phc_DEMO1234567890", { replay: true }),
-      setting("mixpanel", "0123456789abcdef0123456789abcdef", { replay: true }),
-    ],
-    steps: [
-      {
-        title: "Four replay tools conflict",
-        body: "The Config sidebar flags 3+ session-replay tools recording at once: stacked cost, payload, and privacy surface. It’s a warning only — Activate still works.",
-        scrollTestId: "config-conflict-warnings",
-      },
-      {
-        title: "Activate and watch REC",
-        body: "Click “Activate & open the store”. The header REC badge shows which replay tools are actually recording this session (consent and sample roll permitting).",
-        scrollTestId: "config-confirm-button",
-      },
-      {
-        title: "Compare the same session",
-        body: "Open the replay panel: recorded sessions get a link per platform. Compare Clarity, Fullstory, PostHog, and Mixpanel coverage of the exact same actions.",
-        dockPanel: "replay",
-      },
-    ],
-  },
-  {
     id: "gtg-proxy",
     name: "GTG proxy run",
     blurb: "GA4, Ads and GTM load via the first-party /metrics gateway.",

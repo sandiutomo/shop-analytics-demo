@@ -6,8 +6,8 @@ import { DEMO_USER_ID } from "@/lib/presets";
 const { DEMO_SCRIPTS, parseCoachState, scriptConfigPayload } = await import("@/lib/demoScripts");
 
 describe("demo scripts", () => {
-  it("ships exactly the five presenter scripts with unique ids", () => {
-    expect(DEMO_SCRIPTS.map((s) => s.id)).toEqual(["consent-denied", "adblock-loss", "replay-stack", "gtg-proxy", "ec-purchase"]);
+  it("ships exactly the four presenter scripts with unique ids", () => {
+    expect(DEMO_SCRIPTS.map((s) => s.id)).toEqual(["consent-denied", "adblock-loss", "gtg-proxy", "ec-purchase"]);
   });
 
   it("every script has coach steps with a dock panel or scroll target to highlight", () => {
@@ -32,13 +32,6 @@ describe("demo scripts", () => {
     const script = DEMO_SCRIPTS.find((s) => s.id === "adblock-loss")!;
     expect(script.consent.analytics && script.consent.advertising).toBe(true);
     expect(script.blocked).toEqual(["fbpixel", "tiktok"]);
-  });
-
-  it("replay preset enables 3+ replay tools so the conflict warning fires", () => {
-    const script = DEMO_SCRIPTS.find((s) => s.id === "replay-stack")!;
-    const replayOn = script.platforms.filter((p) => p.session_replay && (p.replay_sample ?? 100) > 0);
-    expect(replayOn.length).toBeGreaterThanOrEqual(3);
-    expect(script.startPath).toBe("/");
   });
 
   it("gtg-proxy script enables the gateway at the default prod URL for the three Google tags", () => {
