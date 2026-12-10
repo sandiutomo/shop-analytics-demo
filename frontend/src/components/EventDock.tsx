@@ -687,7 +687,7 @@ export default function EventDock() {
                     : "Purpose gating is disabled in this configuration."}
                   Browser-observed requests do not confirm vendor-side processing.
                 </p>
-                <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="consent-scenarios-panel">
+                <details className="mt-3 rounded-lg border border-[#0071E3]/30 bg-[#0071E3]/[0.06] px-3 py-2" data-testid="consent-scenarios-panel">
                   <summary className="flex cursor-pointer items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-[#D1D1D6]">Consent scenario · geo defaults</span>
                     <span className="rounded-full bg-[#0071E3]/15 px-2 py-0.5 text-[9px] font-medium text-[#7FB3FF]">
@@ -769,7 +769,7 @@ export default function EventDock() {
                     </div>
                   );
                 })}
-                <details className="mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="google-consent-mode-panel">
+                <details className="mt-3 rounded-lg border border-[#30D158]/25 bg-[#30D158]/[0.05] px-3 py-2" data-testid="google-consent-mode-panel">
                   <summary className="flex cursor-pointer items-center justify-between gap-2">
                     <span className="text-[11px] font-semibold text-[#D1D1D6]">Google Consent Mode v2</span>
                     <span className={`rounded-full px-2 py-0.5 text-[9px] ${googleTags.length && config?.require_consent ? "bg-[#30D158]/15 text-[#7EE787]" : "bg-white/10 text-[#98989D]"}`}>

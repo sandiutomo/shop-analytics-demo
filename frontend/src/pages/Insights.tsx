@@ -46,10 +46,10 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     id: "eu",
     mark: "EU",
     region: "European Union",
-    law: "GDPR + ePrivacy · EEA",
+    law: "GDPR + cookie rules (Europe)",
     model: "Opt-in",
-    banner: "Banner first — reject = accept",
-    teach: "Nothing runs until opt-in.",
+    banner: "Ask first — No button too",
+    teach: "Nothing runs until they say yes.",
     purposes: { analytics: false, advertising: false, personalization: false },
     demo: "In demo · EU scenario",
   },
@@ -57,20 +57,20 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     id: "uk",
     mark: "UK",
     region: "United Kingdom",
-    law: "UK GDPR + PECR",
+    law: "UK privacy + cookie rules",
     model: "Opt-in",
-    banner: "Banner first — ICO enforced",
-    teach: "Opt-in, UK-style enforcement.",
+    banner: "Ask first, like the EU",
+    teach: "Same ask-first idea, UK regulator.",
     purposes: { analytics: false, advertising: false, personalization: false },
   },
   {
     id: "us-ca",
     mark: "CA",
     region: "California",
-    law: "CCPA / CPRA",
+    law: "CCPA/CPRA (California)",
     model: "Opt-out",
-    banner: "Footer link — honor GPC signal",
-    teach: "Analytics on · ad sale opt-out.",
+    banner: "\u201CDo not sell my info\u201D link",
+    teach: "Analytics runs; selling data off until allowed.",
     purposes: { analytics: true, advertising: false, personalization: false },
     demo: "In demo · US-CA scenario",
   },
@@ -78,40 +78,40 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     id: "us-states",
     mark: "US",
     region: "Other US states",
-    law: "CO · CT · VA · TX · …",
+    law: "CO · CT · VA · TX…",
     model: "Opt-out",
-    banner: "Opt-out links — GPC in CO/CT",
-    teach: "State patchwork, no federal law.",
+    banner: "Opt-out links, no pop-up",
+    teach: "Every state, slightly different rules.",
     purposes: { analytics: true, advertising: false, personalization: false },
   },
   {
     id: "br",
     mark: "BR",
     region: "Brazil",
-    law: "LGPD",
+    law: "LGPD (Brazil)",
     model: "Opt-in",
-    banner: "Consent banner in practice",
-    teach: "Consent = one of 10 lawful bases.",
+    banner: "Ask first, usually",
+    teach: "Consent counts — not the only legal basis.",
     purposes: { analytics: false, advertising: false, personalization: false },
   },
   {
     id: "id",
     mark: "ID",
     region: "Indonesia",
-    law: "UU PDP No. 27/2022",
+    law: "UU PDP · Indonesia privacy law",
     model: "Opt-in",
-    banner: "Consent banner · PSE registration",
-    teach: "Consent-based · breach notice ≤ 3×24h · transfer limits.",
+    banner: "Ask first · register your app",
+    teach: "Consent-based · report leaks within 3 days.",
     purposes: { analytics: false, advertising: false, personalization: false },
   },
   {
     id: "global",
     mark: "GL",
     region: "Rest of world",
-    law: "No banner regime",
+    law: "No banner rule",
     model: "No banner regime",
-    banner: "No banner required",
-    teach: "All granted by default.",
+    banner: "No pop-up needed",
+    teach: "Everything runs by default.",
     purposes: { analytics: true, advertising: true, personalization: true },
     demo: "In demo · Global scenario",
   },
@@ -1433,8 +1433,8 @@ export default function Insights() {
           <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
         </div>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
-          What may run <b>before the visitor answers</b> — by region. Bars = pre-answer defaults, simplified into this
-          demo's purposes. Education only, not legal advice.
+          What runs <b>before the visitor answers</b> — by region. Green bar = on, empty = off. Simple guide, not
+          legal advice.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REGIONAL_REGIMES.map((r) => (
@@ -1454,28 +1454,28 @@ export default function Insights() {
                 <div className="mt-3 rounded-lg bg-white p-2.5 ring-1 ring-[#E5E5EA]" aria-label={`Pre-answer defaults in ${r.region}: analytics ${r.purposes.analytics ? "granted" : "denied"}, advertising ${r.purposes.advertising ? "granted" : "denied"}, personalization ${r.purposes.personalization ? "granted" : "denied"}`}>
                   <div className="grid grid-cols-3 gap-2">
                     {(Object.entries(r.purposes) as [keyof RegionalRegime["purposes"], boolean][]).map(([purpose, on]) => (
-                      <div key={purpose}>
+                      <div key={purpose} className="min-w-0">
                         <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[#E5E5EA]">
                           <div className={`h-full rounded-full ${on ? "bg-[#30D158]" : "bg-transparent"}`} style={{ width: on ? "100%" : "0%" }} />
                         </div>
-                        <p className="mt-1 text-[9px] font-semibold uppercase tracking-wide text-[#6E6E73]">
-                          {purpose === "advertising" ? "Ad" : purpose[0].toUpperCase() + purpose.slice(1)}
+                        <p className="mt-1 whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-[#6E6E73]">
+                          {purpose === "advertising" ? "Ads" : purpose === "personalization" ? "Pers." : "Analytics"}
                           <span className={on ? "text-[#248A3D]" : "text-[#86868B]"}> · {on ? "on" : "off"}</span>
                         </p>
                       </div>
                     ))}
                   </div>
                 </div>
-                <p className="mt-3 text-xs font-bold text-[#1D1D1F]">{r.banner}</p>
-                <p className="mt-0.5 text-xs text-[#6E6E73]">{r.teach}</p>
+                <p className="mt-3 min-h-8 text-xs font-bold leading-snug text-[#1D1D1F]">{r.banner}</p>
+                <p className="min-h-8 text-xs leading-snug text-[#6E6E73]">{r.teach}</p>
                 {r.demo && <p className="mt-3 inline-block rounded-full bg-[#1D1D1F] px-2 py-0.5 text-[10px] font-semibold text-white">{r.demo}</p>}
               </div>
             </article>
           ))}
         </div>
-        <p className="mt-3 text-xs text-[#86868B]">
-          Also: Canada (PIPEDA · Law 25) · Japan (APPI) · India (DPDP) · Korea (PIPA) · China (PIPL). Demo simulates
-          EU · California · Global — Event Dock → Consent scenario (top of consent panel).
+        <p className="mt-3 text-xs leading-snug text-[#86868B]">
+          Also: Canada · Japan · India · Korea · China — each has its own rules. Demo simulates EU · California ·
+          Global (Event Dock → Consent scenario, top of consent panel).
         </p>
       </section>
 
