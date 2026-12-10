@@ -424,7 +424,7 @@ export default function EventDock() {
             exit={{ opacity: 0, y: 24, scale: 0.98 }}
             transition={{ duration: 0.25, ease: [0.22, 1, 0.36, 1] }}
             style={{ "--event-dock-width": `${dockWidth}px` } as CSSProperties}
-            className="pointer-events-auto absolute bottom-0 right-0 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#121214]/90 text-[#F5F5F7] shadow-[0_24px_80px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:max-h-[80dvh] sm:w-[min(var(--event-dock-width),100%)]"
+            className="pointer-events-auto absolute bottom-0 left-0 flex max-h-[72dvh] w-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#121214]/90 text-[#F5F5F7] shadow-[0_24px_80px_-12px_rgba(0,0,0,0.55)] backdrop-blur-2xl sm:max-h-[80dvh] sm:w-[min(var(--event-dock-width),100%)]"
             data-testid="event-dock"
           >
             <div
@@ -448,7 +448,7 @@ export default function EventDock() {
                 const availableWidth = bounds.current?.clientWidth ?? window.innerWidth;
                 const maxWidth = Math.min(MAX_DOCK_WIDTH, availableWidth);
                 const minWidth = Math.min(MIN_DOCK_WIDTH, maxWidth);
-                const width = start.width + start.x - event.clientX;
+                const width = start.width + event.clientX - start.x;
                 setDockWidth(Math.min(maxWidth, Math.max(minWidth, width)));
               }}
               onPointerUp={(event) => {
@@ -463,10 +463,10 @@ export default function EventDock() {
                 const availableWidth = bounds.current?.clientWidth ?? window.innerWidth;
                 const maxWidth = Math.min(MAX_DOCK_WIDTH, availableWidth);
                 const minWidth = Math.min(MIN_DOCK_WIDTH, maxWidth);
-                const delta = event.key === "ArrowLeft" ? 24 : -24;
+                const delta = event.key === "ArrowRight" ? 24 : -24;
                 setDockWidth((width) => Math.min(maxWidth, Math.max(minWidth, width + delta)));
               }}
-              className="absolute inset-y-0 left-0 z-10 hidden w-3 cursor-ew-resize touch-none items-center justify-center text-[#52525B] hover:text-[#98989D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2997FF] sm:flex"
+              className="absolute inset-y-0 right-0 z-10 hidden w-3 cursor-ew-resize touch-none items-center justify-center text-[#52525B] hover:text-[#98989D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2997FF] sm:flex"
               data-testid="event-dock-resize-handle"
             >
               <GripVertical className="size-4" />
@@ -954,7 +954,7 @@ export default function EventDock() {
             onClick={() => setDockOpen(true)}
             aria-label={`Restore EventDock, ${events.length} events`}
             title="Restore EventDock"
-            className="pointer-events-auto absolute bottom-0 right-0 flex items-center gap-2 rounded-full bg-[#121214] px-4 py-3 text-sm font-medium text-white shadow-2xl transition-transform duration-150 hover:scale-[1.03] active:scale-95"
+            className="pointer-events-auto absolute bottom-0 left-0 flex items-center gap-2 rounded-full bg-[#121214] px-4 py-3 text-sm font-medium text-white shadow-2xl transition-transform duration-150 hover:scale-[1.03] active:scale-95"
             data-testid="event-dock-toggle-button"
           >
             <span className="relative flex size-2">

@@ -148,7 +148,13 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
         ],
       };
     case "amplitude":
-      return { identifiers: [{ name: "device_id", value: str(w.amplitude?.getDeviceId?.() ?? w.amplitude?.options?.deviceId), source: "SDK getDeviceId()" }] };
+      return {
+        identifiers: [
+          { name: "device_id", value: str(w.amplitude?.getDeviceId?.() ?? w.amplitude?.options?.deviceId), source: "SDK getDeviceId()" },
+          // Amplitude has no distinct_id name in the browser SDK; user_id (setUserId/getUserId) is the equivalent distinct ID.
+          { name: "user_id", value: str(w.amplitude?.getUserId?.() ?? w.amplitude?.options?.userId), source: "SDK getUserId()" },
+        ],
+      };
     case "posthog":
       return {
         identifiers: [
