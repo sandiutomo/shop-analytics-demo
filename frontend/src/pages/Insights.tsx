@@ -1605,13 +1605,12 @@ export default function Insights() {
           <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
         </div>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
-          One shopper, one phone, same little store — three very different hellos. Monday in Berlin: up pops a
-          banner before a single tracker is allowed to fire. Tuesday in California: the shop just loads, analytics
-          already running, with a tiny “Do not sell my info” link tucked away in the footer. Wednesday,
-          somewhere with no banner law: no pop-up, no questions, everything simply runs. The shop didn’t
-          change — the local rule for that split second before anyone says yes or no did. These cards freeze that
-          split second: what is already running (green bar) and what is still waiting (empty bar) before the
-          visitor touches a thing. Think sightseeing, not studying law.
+          The same store behaves differently depending on where the visitor is located, before the visitor answers
+          any consent prompt. In Berlin, a consent banner is shown first and optional tracking does not run until
+          the visitor responds. In California, the page loads with analytics already running, and the visitor can
+          use a “Do not sell or share my info” link in the footer to opt out. In regions without a banner
+          requirement, no prompt is shown and all purposes run by default. Each card below shows this pre-answer
+          state: a green bar means the purpose is already on, an empty bar means it is off until the visitor acts.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REGIONAL_REGIMES.map((r) => (
