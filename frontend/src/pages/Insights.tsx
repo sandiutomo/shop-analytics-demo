@@ -1,4 +1,4 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { Activity, ArrowLeftRight, ArrowRight, Cookie, Database, FlaskConical, Globe, ShieldCheck, Timer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useShop } from "@/context/ShopContext";
@@ -720,6 +720,23 @@ export default function Insights() {
   const experiment = summarizeExperimentEvents(events);
   /** A/B test section only appears when an experimentation platform is actually on in the saved config. */
   const experimentPlatformOn = (config?.platforms ?? []).some((s) => s.platform === "statsig" || s.platform === "abtasty" || s.platform === "launchdarkly");
+  /** Sticky section-nav scrollspy: highlight the section currently in view. */
+  const [activeInsightSection, setActiveInsightSection] = useState("insights-consent-library");
+  useEffect(() => {
+    const ids = [
+      ...(experimentPlatformOn ? ["insights-experiment-results"] : []),
+      "insights-consent-library",
+      "insights-regional-regimes",
+      "insights-cmp-interoperability",
+      "insights-cookie-library",
+    ];
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) if (entry.isIntersecting) setActiveInsightSection(entry.target.id);
+    }, { rootMargin: "-140px 0px -65% 0px" });
+    ids.forEach((id) => { const el = document.getElementById(id); if (el) observer.observe(el); });
+    return () => observer.disconnect();
+  }, [experimentPlatformOn]);
+  const scrollToInsightSection = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
   const [storageSearch, setStorageSearch] = useState("");
   const [consentParamInput, setConsentParamInput] = useState("");
   const decodedConsentParam = useMemo(() => decodeConsentParam(consentParamInput), [consentParamInput]);
@@ -829,7 +846,7 @@ export default function Insights() {
         </p>
       </section>
 
-      <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="experiment-results">
+      <section id="insights-experiment-results" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="experiment-results">
         <h2 className="flex items-center gap-2 text-lg font-semibold"><FlaskConical className="size-5 text-[#0071E3]" /> CTA A/B test</h2>
         <p className="mt-1 text-sm text-[#6E6E73]">Check which button copy was assigned and whether this tab logged a purchase with that variant.</p>
         {experiment.control.exposures + experiment.treatment.exposures === 0 && (
@@ -856,7 +873,29 @@ export default function Insights() {
       </>
       )}
 
-                        <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="consent-library" aria-label="Consent library">
+                        <nav className="sticky top-20 z-30 mb-6 mt-6 sm:mb-8 sm:mt-8" aria-label="Insights sections" data-testid="insights-section-nav">
+        <div className="flex items-center gap-1.5 overflow-x-auto rounded-full border border-[#E5E5EA] bg-white/95 p-1.5 shadow-sm backdrop-blur [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          {experimentPlatformOn && (
+            <>
+              <span className="shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[#86868B]">Experiment</span>
+              <button type="button" onClick={() => scrollToInsightSection("insights-experiment-results")} aria-current={activeInsightSection === "insights-experiment-results" ? "true" : undefined} data-testid="insights-section-nav-experiment-results" className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${activeInsightSection === "insights-experiment-results" ? "bg-[#1D1D1F] text-white" : "text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"}`}>A/B test</button>
+              <span aria-hidden="true" className="mx-1 h-[22px] w-px shrink-0 bg-[#E5E5EA]" />
+            </>
+          )}
+          <span className="shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[#86868B]">Consent</span>
+          {([
+            ["insights-consent-library", "1", "Consent library"],
+            ["insights-regional-regimes", "2", "Regional regimes"],
+            ["insights-cmp-interoperability", "3", "CMP interoperability"],
+          ] as const).map(([id, n, label]) => (
+            <button key={id} type="button" onClick={() => scrollToInsightSection(id)} aria-current={activeInsightSection === id ? "true" : undefined} data-testid={`insights-section-nav-${id.replace("insights-", "")}`} className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${activeInsightSection === id ? "bg-[#1D1D1F] text-white" : "text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"}`}><span aria-hidden="true" className="mr-1.5 text-[10px] opacity-60">{n}</span>{label}</button>
+          ))}
+          <span aria-hidden="true" className="mx-1 h-[22px] w-px shrink-0 bg-[#E5E5EA]" />
+          <span className="shrink-0 px-2 text-[10px] font-bold uppercase tracking-[0.09em] text-[#86868B]">Storage</span>
+          <button type="button" onClick={() => scrollToInsightSection("insights-cookie-library")} aria-current={activeInsightSection === "insights-cookie-library" ? "true" : undefined} data-testid="insights-section-nav-cookie-library" className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${activeInsightSection === "insights-cookie-library" ? "bg-[#1D1D1F] text-white" : "text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"}`}><span aria-hidden="true" className="mr-1.5 text-[10px] opacity-60">4</span>Cookies &amp; storage</button>
+        </div>
+      </nav>
+                        <section id="insights-consent-library" className="scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:p-6" data-testid="consent-library" aria-label="Consent library">
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-5 text-[#0071E3]" />
           <h2 className="text-lg font-semibold">Consent library — decode the codes on Google hits</h2>
@@ -1560,7 +1599,7 @@ export default function Insights() {
         </Tabs>
       </section>
 
-      <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="regional-consent-regimes" aria-label="Regional consent regimes">
+      <section id="insights-regional-regimes" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="regional-consent-regimes" aria-label="Regional consent regimes">
         <div className="flex items-center gap-2">
           <Globe className="size-5 text-[#0071E3]" />
           <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
@@ -1616,7 +1655,7 @@ export default function Insights() {
         </p>
       </section>
 
-      <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cmp-interoperability" aria-label="CMP interoperability">
+      <section id="insights-cmp-interoperability" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cmp-interoperability" aria-label="CMP interoperability">
         <div className="flex items-center gap-2">
           <ArrowLeftRight className="size-5 text-[#0071E3]" />
           <h2 className="text-lg font-semibold">CMP interoperability — how a consent banner talks to your tags</h2>
@@ -1791,7 +1830,7 @@ export default function Insights() {
         </article>
       </section>
 
-      <section className="mt-6 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cookie-library">
+      <section id="insights-cookie-library" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cookie-library">
         <div className="flex items-center gap-2">
           <Cookie className="size-5 text-[#0071E3]" />
           <h2 className="text-lg font-semibold">Cookies &amp; browser storage</h2>
