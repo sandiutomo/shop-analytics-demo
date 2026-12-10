@@ -16,7 +16,7 @@ import {
 } from "@icons-pack/react-simple-icons";
 import type { Platform } from "@/lib/types";
 
-const OFFICIAL_LOGOS = import.meta.glob<string>("/src/assets/platform-logos/*.png", {
+const OFFICIAL_LOGOS = import.meta.glob<string>("/src/assets/platform-logos/*.webp", {
   eager: true,
   query: "?url",
   import: "default",
@@ -144,7 +144,7 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
 };
 
 export default function PlatformIcon({ platform, size = 20, light = false }: { platform: Platform; size?: number; light?: boolean }) {
-  const logoPath = `/src/assets/platform-logos/${platform}.png`;
+  const logoPath = `/src/assets/platform-logos/${platform}.webp`;
   const [failedLogo, setFailedLogo] = useState<string | null>(null);
   const logo = OFFICIAL_LOGOS[logoPath];
   if (logo && failedLogo !== logo) {
