@@ -522,58 +522,58 @@ export async function replaySessions(): Promise<ReplaySession[]> {
 
 export const PLATFORM_META: Record<
   Platform,
-  { label: string; short: string; idLabel: string; placeholder: string; description: string; extraLabel?: string; extraPlaceholder?: string }
+  { label: string; short: string; idLabel: string; placeholder: string; description: string; website: string; extraLabel?: string; extraPlaceholder?: string }
 > = {
-  ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "G-XXXXXXX", description: "gtag.js" },
-  gtm: { label: "GA4 via Google Tag Manager", short: "GTM", idLabel: "Container ID", placeholder: "GTM-XXXXXXX", description: "gtm.js" },
-  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js" },
-  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js" },
-  posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", extraLabel: "API host (optional)", extraPlaceholder: "https://us.i.posthog.com" },
-  umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "script.js", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cloud.umami.is/script.js" },
-  fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js" },
-  tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "events.js" },
-  matomo: { label: "Matomo", short: "Matomo", idLabel: "Site ID", placeholder: "1", description: "matomo.js", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
-  simpleanalytics: { label: "Simple Analytics", short: "Simple", idLabel: "Hostname", placeholder: "shop.example.com", description: "latest.js" },
-  plausible: { label: "Plausible", short: "Plausible", idLabel: "Domain", placeholder: "shop.example.com", description: "script.manual.js", extraLabel: "Script URL (optional)", extraPlaceholder: "https://plausible.io/js/script.manual.js" },
-  rybbit: { label: "Rybbit", short: "Rybbit", idLabel: "Site ID", placeholder: "123", description: "script.js", extraLabel: "Script URL (optional)", extraPlaceholder: "https://app.rybbit.io/api/script.js" },
-  adobe: { label: "Adobe Analytics (Web SDK)", short: "Adobe", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
-  adobelaunch: { label: "Adobe Experience Platform Launch", short: "Adobe Launch", idLabel: "Launch embed script URL", placeholder: "https://assets.adobedtm.com/…/launch-EN….min.js", description: "launch.min.js" },
-  fathom: { label: "Fathom Analytics", short: "Fathom", idLabel: "Site ID", placeholder: "ABCDEFGH", description: "script.js", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cdn.usefathom.com/script.js" },
-  piano: { label: "Piano Analytics", short: "Piano", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
-  braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "braze.min.js", extraLabel: "SDK endpoint (optional)", extraPlaceholder: "sdk.iad-01.braze.com" },
-  moengage: { label: "MoEngage", short: "MoEngage", idLabel: "Workspace (App) ID", placeholder: "ABCD1234EFGH", description: "moe_webSdk.min.latest.js", extraLabel: "Data center (optional)", extraPlaceholder: "DC_1" },
-  segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.min.js" },
-  clarity: { label: "Microsoft Clarity", short: "Clarity", idLabel: "Project ID", placeholder: "abcd1234ef", description: "clarity.js" },
-  fullstory: { label: "Fullstory", short: "Fullstory", idLabel: "Org ID", placeholder: "o-1ABC2D-na1", description: "fs.js" },
-  contentsquare: { label: "Contentsquare", short: "Contentsquare", idLabel: "Tag ID", placeholder: "769238b6e1309", description: "uxa/<id>.js" },
-  openai: { label: "OpenAI Ads Pixel", short: "OpenAI", idLabel: "Pixel ID", placeholder: "Xk3PqR8mZt2vLn7fHs5yBa", description: "oaiq.min.js" },
-  snowplow: { label: "Snowplow", short: "Snowplow", idLabel: "Collector endpoint", placeholder: "collector.example.com", description: "sp.min.js", extraLabel: "App ID (optional)", extraPlaceholder: "aura-shop" },
-  tealium: { label: "Tealium iQ", short: "Tealium", idLabel: "account/profile/env", placeholder: "acme/main/dev", description: "utag.js" },
-  treasuredata: { label: "Treasure Data", short: "Treasure", idLabel: "Write-only API key", placeholder: "1234/abcd…", description: "td.min.js", extraLabel: "Database (optional)", extraPlaceholder: "aura_demo" },
-  triplewhale: { label: "Triple Whale (Triple Pixel)", short: "Triple Whale", idLabel: "Shop domain", placeholder: "yourshop.myshopify.com", description: "triplepixel.js", extraLabel: "Pixel loader URL (from Triple Whale)", extraPlaceholder: "https://…/triplepixel.js" },
-  elevar: { label: "Elevar", short: "Elevar", idLabel: "Elevar config ID", placeholder: "a1b2c3…", description: "elevar.js", extraLabel: "Elevar script URL (headless)", extraPlaceholder: "https://shopify-gtm-suite.getelevar.com/…" },
-  piwikpro: { label: "Piwik PRO", short: "Piwik PRO", idLabel: "Site / App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-…", description: "ppms.js", extraLabel: "Account URL", extraPlaceholder: "https://yourname.piwik.pro/" },
-  heap: { label: "Heap", short: "Heap", idLabel: "Environment ID", placeholder: "1234567890", description: "heap_config.js" },
-  insider: { label: "Insider One", short: "Insider", idLabel: "Partner ID", placeholder: "1234567", description: "ins.js", extraLabel: "Partner name", extraPlaceholder: "your-partner-name" },
-  klaviyo: { label: "Klaviyo", short: "Klaviyo", idLabel: "Public API key", placeholder: "AbC123", description: "klaviyo.js" },
-  clevertap: { label: "CleverTap", short: "CleverTap", idLabel: "Account ID", placeholder: "ABC-123", description: "a.js", extraLabel: "Region (optional)", extraPlaceholder: "in1" },
-  goatcounter: { label: "GoatCounter", short: "GoatCounter", idLabel: "Count endpoint", placeholder: "https://shop.goatcounter.com/count", description: "count.js" },
-  openpanel: { label: "OpenPanel", short: "OpenPanel", idLabel: "Client ID", placeholder: "op_demo123", description: "op1.js" },
-  onesignal: { label: "OneSignal", short: "OneSignal", idLabel: "App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", description: "OneSignalSDK.page.js" },
-  d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "webtracking.js" },
-  salesforcedatacloud: { label: "Salesforce Data Cloud", short: "Data Cloud", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "c360a.min.js" },
-  salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "web-collect.js" },
-  abtasty: { label: "AB Tasty", short: "AB Tasty", idLabel: "Tag identifier", placeholder: "1234567", description: "<id>.js", extraLabel: "CTA campaign ID", extraPlaceholder: "246802" },
-  statsig: { label: "Statsig", short: "Statsig", idLabel: "Client SDK key", placeholder: "client-…", description: "js-client.js" },
-  bingads: { label: "Microsoft Advertising (Bing) UET", short: "Bing UET", idLabel: "UET tag ID", placeholder: "12345678", description: "bat.js" },
-  snappixel: { label: "Snap Pixel", short: "Snap Pixel", idLabel: "Pixel ID", placeholder: "12345678-ABCD-1234-EFGH-1234567890AB", description: "scevent.min.js" },
-  spotify: { label: "Spotify Ads Pixel", short: "Spotify", idLabel: "Pixel ID", placeholder: "1234567890", description: "ping.min.js" },
-  googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "gtag.js", extraLabel: "Purchase conversion label", extraPlaceholder: "AbCDefGhIjK" },
-  linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "1234567", description: "insight.min.js", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "9876543" },
-  countly: { label: "Countly", short: "Countly", idLabel: "App Key", placeholder: "0123456789abcdef0123456789abcdef01234567", description: "countly.min.js", extraLabel: "Server URL", extraPlaceholder: "https://your.server.ly" },
-  pug: { label: "Pug", short: "Pug", idLabel: "Project ID", placeholder: "YOUR_PROJECT_ID", description: "pug.min.js", extraLabel: "Public API key", extraPlaceholder: "pub_…" },
-  trafficsource: { label: "TrafficSource", short: "TrafficSource", idLabel: "Site ID", placeholder: "YOUR_SITE_ID", description: "t.js", extraLabel: "Instance URL", extraPlaceholder: "https://your-trafficsource-domain.com" },
-  launchdarkly: { label: "LaunchDarkly", short: "LaunchDarkly", idLabel: "Client-side ID", placeholder: "YOUR_CLIENT_SIDE_ID", description: "ldclient.min.js" },
+  ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "G-XXXXXXX", description: "gtag.js", website: "https://marketingplatform.google.com/about/analytics/" },
+  gtm: { label: "GA4 via Google Tag Manager", short: "GTM", idLabel: "Container ID", placeholder: "GTM-XXXXXXX", description: "gtm.js", website: "https://tagmanager.google.com/" },
+  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js", website: "https://mixpanel.com/" },
+  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js", website: "https://amplitude.com/" },
+  posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", website: "https://posthog.com/", extraLabel: "API host (optional)", extraPlaceholder: "https://us.i.posthog.com" },
+  umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "script.js", website: "https://umami.is/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cloud.umami.is/script.js" },
+  fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js", website: "https://business.facebook.com/" },
+  tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "events.js", website: "https://business.tiktok.com/" },
+  matomo: { label: "Matomo", short: "Matomo", idLabel: "Site ID", placeholder: "1", description: "matomo.js", website: "https://matomo.org/", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
+  simpleanalytics: { label: "Simple Analytics", short: "Simple", idLabel: "Hostname", placeholder: "shop.example.com", description: "latest.js", website: "https://simpleanalytics.com/" },
+  plausible: { label: "Plausible", short: "Plausible", idLabel: "Domain", placeholder: "shop.example.com", description: "script.manual.js", website: "https://plausible.io/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://plausible.io/js/script.manual.js" },
+  rybbit: { label: "Rybbit", short: "Rybbit", idLabel: "Site ID", placeholder: "123", description: "script.js", website: "https://rybbit.io/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://app.rybbit.io/api/script.js" },
+  adobe: { label: "Adobe Analytics (Web SDK)", short: "Adobe", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/analytics.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
+  adobelaunch: { label: "Adobe Experience Platform Launch", short: "Adobe Launch", idLabel: "Launch embed script URL", placeholder: "https://assets.adobedtm.com/…/launch-EN….min.js", description: "launch.min.js", website: "https://www.adobe.com/experience-platform/launch.html" },
+  fathom: { label: "Fathom Analytics", short: "Fathom", idLabel: "Site ID", placeholder: "ABCDEFGH", description: "script.js", website: "https://usefathom.com/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cdn.usefathom.com/script.js" },
+  piano: { label: "Piano Analytics", short: "Piano", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", website: "https://piano.io/", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
+  braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "braze.min.js", website: "https://www.braze.com/", extraLabel: "SDK endpoint (optional)", extraPlaceholder: "sdk.iad-01.braze.com" },
+  moengage: { label: "MoEngage", short: "MoEngage", idLabel: "Workspace (App) ID", placeholder: "ABCD1234EFGH", description: "moe_webSdk.min.latest.js", website: "https://www.moengage.com/", extraLabel: "Data center (optional)", extraPlaceholder: "DC_1" },
+  segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.min.js", website: "https://segment.com/" },
+  clarity: { label: "Microsoft Clarity", short: "Clarity", idLabel: "Project ID", placeholder: "abcd1234ef", description: "clarity.js", website: "https://clarity.microsoft.com/" },
+  fullstory: { label: "Fullstory", short: "Fullstory", idLabel: "Org ID", placeholder: "o-1ABC2D-na1", description: "fs.js", website: "https://www.fullstory.com/" },
+  contentsquare: { label: "Contentsquare", short: "Contentsquare", idLabel: "Tag ID", placeholder: "769238b6e1309", description: "uxa/<id>.js", website: "https://contentsquare.com/" },
+  openai: { label: "OpenAI Ads Pixel", short: "OpenAI", idLabel: "Pixel ID", placeholder: "Xk3PqR8mZt2vLn7fHs5yBa", description: "oaiq.min.js", website: "https://openai.com/" },
+  snowplow: { label: "Snowplow", short: "Snowplow", idLabel: "Collector endpoint", placeholder: "collector.example.com", description: "sp.min.js", website: "https://snowplow.io/", extraLabel: "App ID (optional)", extraPlaceholder: "aura-shop" },
+  tealium: { label: "Tealium iQ", short: "Tealium", idLabel: "account/profile/env", placeholder: "acme/main/dev", description: "utag.js", website: "https://tealium.com/" },
+  treasuredata: { label: "Treasure Data", short: "Treasure", idLabel: "Write-only API key", placeholder: "1234/abcd…", description: "td.min.js", website: "https://www.treasure.com/", extraLabel: "Database (optional)", extraPlaceholder: "aura_demo" },
+  triplewhale: { label: "Triple Whale (Triple Pixel)", short: "Triple Whale", idLabel: "Shop domain", placeholder: "yourshop.myshopify.com", description: "triplepixel.js", website: "https://www.triplewhale.com/", extraLabel: "Pixel loader URL (from Triple Whale)", extraPlaceholder: "https://…/triplepixel.js" },
+  elevar: { label: "Elevar", short: "Elevar", idLabel: "Elevar config ID", placeholder: "a1b2c3…", description: "elevar.js", website: "https://getelevar.com/", extraLabel: "Elevar script URL (headless)", extraPlaceholder: "https://shopify-gtm-suite.getelevar.com/…" },
+  piwikpro: { label: "Piwik PRO", short: "Piwik PRO", idLabel: "Site / App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-…", description: "ppms.js", website: "https://piwik.pro/", extraLabel: "Account URL", extraPlaceholder: "https://yourname.piwik.pro/" },
+  heap: { label: "Heap", short: "Heap", idLabel: "Environment ID", placeholder: "1234567890", description: "heap_config.js", website: "https://heap.io/" },
+  insider: { label: "Insider One", short: "Insider", idLabel: "Partner ID", placeholder: "1234567", description: "ins.js", website: "https://useinsider.com/", extraLabel: "Partner name", extraPlaceholder: "your-partner-name" },
+  klaviyo: { label: "Klaviyo", short: "Klaviyo", idLabel: "Public API key", placeholder: "AbC123", description: "klaviyo.js", website: "https://www.klaviyo.com/" },
+  clevertap: { label: "CleverTap", short: "CleverTap", idLabel: "Account ID", placeholder: "ABC-123", description: "a.js", website: "https://clevertap.com/", extraLabel: "Region (optional)", extraPlaceholder: "in1" },
+  goatcounter: { label: "GoatCounter", short: "GoatCounter", idLabel: "Count endpoint", placeholder: "https://shop.goatcounter.com/count", description: "count.js", website: "https://www.goatcounter.com/" },
+  openpanel: { label: "OpenPanel", short: "OpenPanel", idLabel: "Client ID", placeholder: "op_demo123", description: "op1.js", website: "https://openpanel.dev/" },
+  onesignal: { label: "OneSignal", short: "OneSignal", idLabel: "App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", description: "OneSignalSDK.page.js", website: "https://onesignal.com/" },
+  d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "webtracking.js", website: "https://dynamics.microsoft.com/" },
+  salesforcedatacloud: { label: "Salesforce Data Cloud", short: "Data Cloud", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "c360a.min.js", website: "https://www.salesforce.com/data-cloud/" },
+  salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "web-collect.js", website: "https://www.salesforce.com/marketing-cloud/" },
+  abtasty: { label: "AB Tasty", short: "AB Tasty", idLabel: "Tag identifier", placeholder: "1234567", description: "<id>.js", website: "https://www.abtasty.com/", extraLabel: "CTA campaign ID", extraPlaceholder: "246802" },
+  statsig: { label: "Statsig", short: "Statsig", idLabel: "Client SDK key", placeholder: "client-…", description: "js-client.js", website: "https://www.statsig.com/" },
+  bingads: { label: "Microsoft Advertising (Bing) UET", short: "Bing UET", idLabel: "UET tag ID", placeholder: "12345678", description: "bat.js", website: "https://ads.microsoft.com/" },
+  snappixel: { label: "Snap Pixel", short: "Snap Pixel", idLabel: "Pixel ID", placeholder: "12345678-ABCD-1234-EFGH-1234567890AB", description: "scevent.min.js", website: "https://business.snapchat.com/" },
+  spotify: { label: "Spotify Ads Pixel", short: "Spotify", idLabel: "Pixel ID", placeholder: "1234567890", description: "ping.min.js", website: "https://ads.spotify.com/" },
+  googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "gtag.js", website: "https://ads.google.com/", extraLabel: "Purchase conversion label", extraPlaceholder: "AbCDefGhIjK" },
+  linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "1234567", description: "insight.min.js", website: "https://business.linkedin.com/", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "9876543" },
+  countly: { label: "Countly", short: "Countly", idLabel: "App Key", placeholder: "0123456789abcdef0123456789abcdef01234567", description: "countly.min.js", website: "https://countly.com/", extraLabel: "Server URL", extraPlaceholder: "https://your.server.ly" },
+  pug: { label: "Pug", short: "Pug", idLabel: "Project ID", placeholder: "YOUR_PROJECT_ID", description: "pug.min.js", website: "https://pug.sh/", extraLabel: "Public API key", extraPlaceholder: "pub_…" },
+  trafficsource: { label: "TrafficSource", short: "TrafficSource", idLabel: "Site ID", placeholder: "YOUR_SITE_ID", description: "t.js", website: "https://github.com/mddanishyusuf/traffic-source", extraLabel: "Instance URL", extraPlaceholder: "https://your-trafficsource-domain.com" },
+  launchdarkly: { label: "LaunchDarkly", short: "LaunchDarkly", idLabel: "Client-side ID", placeholder: "YOUR_CLIENT_SIDE_ID", description: "ldclient.min.js", website: "https://launchdarkly.com/" },
 };
 
 export const kvToObject = (kvs: KeyValue[]): Params =>
@@ -791,7 +791,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "adobe":
       return `<script>/* Adobe Web SDK base code */</script>\n<script async src="${ALLOY_SRC}"></script>\n<script>\n  alloy('configure', { datastreamId: '${id}', orgId: '${s.extra || "ABC123@AdobeOrg"}', debugEnabled: ${debugOn(s)} });\n  alloy('sendEvent', { xdm: { eventType: 'web.webpagedetails.pageViews' } });\n</script>`;
     case "adobelaunch":
-      return `<script async src="${id}"></script>\n<script>\n  _satellite.setDebug(${debugOn(s)});\n  _satellite.track('page_view');\n  // Define one Direct Call rule per event name in your Launch property.\n</script>`;
+      return `<script async src="${id}"></script>\n<script>\n  _satellite.setDebug(${debugOn(s)});\n  _satellite.track('page_view');\n  // Define one Direct Call rule per event name in your Launch property.\n</script>\n<!-- Disclaimer: Adobe Launch loads only the library — configure every rule, data element and extension in Launch for this to be fully working. -->`;
     case "fathom":
       return `<script src="${s.extra || FATHOM_SRC}" data-site="${id}" data-auto="false" defer></script>\n<script>\n  fathom.trackPageview();\n  fathom.trackEvent('example_event', { _value: 100 }); // value is in cents\n</script>`;
     case "piano": {
@@ -807,19 +807,19 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script>/* OpenAI Ads pixel loader → bzrcdn.openai.com/sdk/oaiq.min.js */</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the init user object carries SHA-256 hashed identifiers hashed by this demo (OpenAI expects pre-hashed *_sha256 values) — send only with advertising consent.\n  oaiq('init', { pixelId: '${id}'${hasKeys(oaiUser) ? `, user: ${JSON.stringify(oaiUser)}` : ""} });\n  oaiq('measure', 'page_viewed');\n</script>`;
     }
     case "snowplow":
-      return `<script>/* Snowplow sp.js v3 loader */</script>\n<script>\n  snowplow('newTracker', 'sp', '${id}', { appId: '${s.extra || "aura-shop"}', eventMethod: 'post' });${uid ? `\n  snowplow('setUserId', '${uid}');` : ""}\n  snowplow('trackPageView');\n</script>`;
+      return `<script>/* Snowplow sp.js v3 loader */</script>\n<script>\n  snowplow('newTracker', 'sp', '${id}', { appId: '${s.extra || "aura-shop"}', eventMethod: 'post' });${uid ? `\n  snowplow('setUserId', '${uid}');` : ""}\n  snowplow('trackPageView');\n</script>\n<!-- Disclaimer: Snowplow sends events to your collector — confirm collector, enrichment and pipeline configuration for this to be fully working. -->`;
     case "tealium": {
       const [a, pr, env] = id.split("/");
-      return `<script>\n  window.utag_cfg_ovrd = { noview: true };\n  window.utag_data = ${JSON.stringify(user)};\n</script>\n<script async src="https://tags.tiqcdn.com/utag/${a}/${pr || "main"}/${env || "dev"}/utag.js"></script>`;
+      return `<script>\n  window.utag_cfg_ovrd = { noview: true };\n  window.utag_data = ${JSON.stringify(user)};\n</script>\n<script async src="https://tags.tiqcdn.com/utag/${a}/${pr || "main"}/${env || "dev"}/utag.js"></script>\n<!-- Disclaimer: Tealium loads only the tag library — configure every tag, load rule and extension in Tealium iQ for this to be fully working. -->`;
     }
     case "treasuredata":
-      return `<script>/* td-js-sdk loader */</script>\n<script>\n  var td = new Treasure({ database: '${s.extra || "aura_demo"}', writeKey: '${id}', host: 'us01.records.in.treasuredata.com' });${hasKeys(user) ? `\n  td.set('$global', ${JSON.stringify(user)});` : ""}\n  td.trackPageview('pageviews');\n</script>`;
+      return `<script>/* td-js-sdk loader */</script>\n<script>\n  var td = new Treasure({ database: '${s.extra || "aura_demo"}', writeKey: '${id}', host: 'us01.records.in.treasuredata.com' });${hasKeys(user) ? `\n  td.set('$global', ${JSON.stringify(user)});` : ""}\n  td.trackPageview('pageviews');\n</script>\n<!-- Disclaimer: Treasure Data collects records into your configured database — confirm the database and destination for this to be fully working. -->`;
     case "triplewhale":
       return `<script>\n  window.TriplePixelData = { TripleName: '${id}', plat: 'CUSTOM', isHeadless: true };\n  // paste the Triple Pixel loader from your Triple Whale dashboard${s.extra ? `: ${s.extra}` : ""}\n  TriplePixel('pageLoad');\n</script>`;
     case "elevar":
-      return `<script>\n  window.ElevarDataLayer = window.ElevarDataLayer || [];${hasKeys(user) ? `\n  ElevarDataLayer.push({ event: 'dl_user_data', user_properties: ${JSON.stringify(user)} });` : ""}\n</script>${s.extra ? `\n<script type="module" src="${s.extra}"></script>` : "\n<!-- add your Elevar headless script URL -->"}`;
+      return `<script>\n  window.ElevarDataLayer = window.ElevarDataLayer || [];${hasKeys(user) ? `\n  ElevarDataLayer.push({ event: 'dl_user_data', user_properties: ${JSON.stringify(user)} });` : ""}\n</script>${s.extra ? `\n<script type="module" src="${s.extra}"></script>` : "\n<!-- add your Elevar headless script URL -->"}\n<!-- Disclaimer: Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working. -->`;
     case "segment":
-      return `<script>/* Segment analytics.js snippet */</script>\n<script>\n  analytics.load('${id}');${debugOn(s) ? "\n  analytics.debug();" : ""}\n  analytics.page();${uid ? `\n  analytics.identify('${uid}', ${JSON.stringify(user)});` : ""}\n</script>`;
+      return `<script>/* Segment analytics.js snippet */</script>\n<script>\n  analytics.load('${id}');${debugOn(s) ? "\n  analytics.debug();" : ""}\n  analytics.page();${uid ? `\n  analytics.identify('${uid}', ${JSON.stringify(user)});` : ""}\n</script>\n<!-- Disclaimer: Segment collects events into your workspace — configure destinations in Segment for this to be fully working. -->`;
     case "clarity":
       return `<script>/* Clarity tag */ (window,document,"clarity","script","${id}");</script>${uid ? `\n<script>clarity('identify', '${uid}');</script>` : ""}`;
     case "fullstory":

@@ -35,11 +35,25 @@ describe("installCode enhanced-conversions comments", () => {
     }
   });
 
-  it("GTM snippet carries the container disclaimer", () => {
+  it("all tag-management snippets carry a configuration disclaimer", () => {
+    const cases: [Platform, string][] = [
+      ["gtm", "GTM-DEMO123"],
+      ["adobelaunch", "https://assets.adobedtm.com/demo/launch.min.js"],
+      ["tealium", "acme/main/dev"],
+      ["segment", "demo-write-key"],
+      ["treasuredata", "1234/demo"],
+      ["snowplow", "collector.example.com"],
+      ["elevar", "demo-config-id"],
+    ];
+    for (const [platform, id] of cases) {
+      const out = installCode({ platform, analytics_id: id }, user);
+      expect(out, platform).toContain("Disclaimer:");
+      expect(out, platform).toContain("fully working");
+      expect(formatCode(out), platform).not.toContain("////");
+    }
     const out = installCode({ platform: "gtm", analytics_id: "GTM-DEMO123" }, user);
     expect(out).toContain("Disclaimer: GTM loads only the container");
     expect(out).toContain("must be configured in GTM");
-    expect(formatCode(out)).not.toContain("////");
   });
 
   it("new platforms render install snippets with their IDs", () => {

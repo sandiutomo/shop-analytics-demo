@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, LoaderCircle, MousePointerClick, Plus, RotateCcw, Sparkles, TriangleAlert, Video, X } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, Info, LoaderCircle, MousePointerClick, Plus, RotateCcw, Sparkles, TriangleAlert, Video, X } from "lucide-react";
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, clearLastShipping, effectiveMatchData, PRESETS, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
@@ -23,6 +23,18 @@ import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSe
 
 type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; autocapture: Record<string, boolean> }>;
 const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
+// Tag-management / pipeline platforms load a library or collector hook — the
+// actual tags, destinations and rules must be configured in the platform itself.
+const TAG_MANAGEMENT_DISCLAIMER: Partial<Record<Platform, string>> = {
+  gtm: "GTM loads only the container — every tag, trigger and variable must be configured in GTM for this to be fully working. The demo pushes dataLayer events for your container to consume.",
+  adobelaunch: "Adobe Launch loads only the library — every rule, data element and extension must be configured in Launch for this to be fully working. The demo sends Direct Call events for your rules to consume.",
+  tealium: "Tealium loads only the tag library — every tag, load rule and extension must be configured in Tealium iQ for this to be fully working. The demo seeds utag_data and utag.link events for your tags to consume.",
+  segment: "Segment collects events into your workspace — configure destinations in Segment for this to be fully working. The demo sends track and identify calls to your Segment source.",
+  treasuredata: "Treasure Data collects records into your configured database — confirm the database and destination in Treasure Data for this to be fully working.",
+  snowplow: "Snowplow sends events to your collector — confirm collector, enrichment and pipeline configuration in Snowplow for this to be fully working.",
+  elevar: "Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working.",
+};
+const DISCLAIMER_CLASS = "mt-2 flex items-start gap-1.5 rounded-lg bg-[#F5F5F7] px-2.5 py-2 text-[11px] leading-snug text-[#6E6E73]";
 // Platforms whose extra field must be filled before saving (labelled "(required)" in the UI).
 const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider", "pug", "countly", "trafficsource"];
 const autocaptureDefaults = (p: Platform): Record<string, boolean> =>
@@ -353,6 +365,10 @@ export default function Config() {
                       {on && <Check className="size-3.5" strokeWidth={3} />}
                     </span>
                   </label>
+                  <a href={meta.website} target="_blank" rel="noopener noreferrer" data-testid={`config-platform-website-${p}`} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-[#0066CC] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 rounded-sm">
+                    Visit {meta.short}
+                    <ArrowUpRight className="size-3" aria-hidden />
+                  </a>
                   {on && (
                     <div className="mt-4 animate-fade-up space-y-3">
                       <div>
@@ -362,9 +378,24 @@ export default function Config() {
                         <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())) || (p === "piano" && Boolean(draft[p].id) && !/^\d+$/.test(draft[p].id.trim()))} data-testid={`config-analytics-id-input-${p}`} />
                         {["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
                         {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
-                        {p === "gtm" && <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-gtm-disclaimer">Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this to be fully working. The demo pushes dataLayer events for your container to consume.</p>}
-                        {p === "d365" && <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-d365-disclaimer">Customer Insights web tracking records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Dynamics 365 events. Product, cart, checkout, and purchase events are not sent.</p>}
-                        {p === "salesforcemc" && <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-salesforcemc-disclaimer">Web Collect records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Marketing Cloud events. Product, cart, checkout, and purchase events are not sent.</p>}
+                        {TAG_MANAGEMENT_DISCLAIMER[p] && (
+                          <div className={DISCLAIMER_CLASS} data-testid={`config-${p}-disclaimer`}>
+                            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+                            <p>{TAG_MANAGEMENT_DISCLAIMER[p]}</p>
+                          </div>
+                        )}
+                        {p === "d365" && (
+                          <div className={DISCLAIMER_CLASS} data-testid="config-d365-disclaimer">
+                            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+                            <p>Customer Insights web tracking records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Dynamics 365 events. Product, cart, checkout, and purchase events are not sent.</p>
+                          </div>
+                        )}
+                        {p === "salesforcemc" && (
+                          <div className={DISCLAIMER_CLASS} data-testid="config-salesforcemc-disclaimer">
+                            <Info className="mt-px size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+                            <p>Web Collect records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Marketing Cloud events. Product, cart, checkout, and purchase events are not sent.</p>
+                          </div>
+                        )}
                         {p === "statsig" && draft[p].id && !draft[p].id.trim().startsWith("client-") && <p className="mt-1 text-xs text-[#D32F2F]">Use a Statsig client SDK key starting with “client-”.</p>}
                         {p === "bingads" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Microsoft UET tag ID.</p>}
                         {idHint && <p className="mt-1 text-xs text-[#B25E00]" data-testid={`config-id-format-hint-${p}`} role="note">Expected format: <span className="font-mono">{idHint}</span>.</p>}
