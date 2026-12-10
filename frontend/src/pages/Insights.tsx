@@ -1709,19 +1709,48 @@ export default function Insights() {
             so the codes on later Google hits tell the same story.
           </figcaption>
         </figure>
-        <ol className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {[
-            ["1 · Visitor answers", "In a real CMP banner the visitor toggles each purpose — measurement, ads, personalization — and confirms. Until this moment, defaults rule: in opt-in regions nothing optional has run yet."],
-            ["2 · CMP captures the signal", "The CMP stamps the answer with a completion event (useractioncomplete), stores it as proof, and encodes it into a TC string — the portable receipt of exactly what was chosen."],
-            ["3 · CMP broadcasts the value", "The choice is published on the page two ways any script can read: the window.__tcfapi function and the TC string. One source of truth — no tag has to ask the visitor again."],
-            ["4 · Google Consent translates it", "Your site or GTM reads the purposes, maps them (next card), and sends Google Consent Mode an update. Hits then carry the choice in their codes — and non-Google SDKs gate on the same mapped purposes."],
-          ].map(([title, body]) => (
-            <li key={title} className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid={`cmp-step-${title.slice(0, 1)}`}>
-              <h3 className="text-sm font-bold">{title}</h3>
-              <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">{body}</p>
-            </li>
-          ))}
-        </ol>
+        <article className="mt-4 rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-consents-table">
+          <h3 className="text-sm font-bold">Reading the <span className="font-mono">consents</span> object</h3>
+          <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
+            The CMP publishes one true/false per TCF purpose — <span className="font-mono font-semibold text-[#424245]">true</span> means
+            the visitor allowed that purpose, <span className="font-mono font-semibold text-[#424245]">false</span> (or missing) means they
+            did not. These are the six purposes this demo uses:
+          </p>
+          <div className="mt-3 overflow-x-auto rounded-lg bg-white ring-1 ring-[#E5E5EA]">
+            <table className="w-full min-w-[520px] text-left text-xs">
+              <thead>
+                <tr className="border-b border-[#E5E5EA] text-[#6E6E73]">
+                  <th className="px-3 py-2 font-semibold">Purpose</th>
+                  <th className="px-3 py-2 font-semibold">What it covers</th>
+                  <th className="px-3 py-2 font-semibold">Counts toward (this demo)</th>
+                </tr>
+              </thead>
+              <tbody>
+                {[
+                  ["1", "Store or access information on a device", "Saving or reading cookies and local storage on the visitor’s device.", "Advertising*"],
+                  ["2", "Select basic ads", "Choosing which ad to show from the page context — not from a profile of the person.", "Advertising*"],
+                  ["3", "Create profiles for personalized ads", "Building a profile of the visitor’s interests from browsing behaviour.", "Personalization†"],
+                  ["4", "Select personalized ads", "Choosing ads matched to that profile.", "Personalization†"],
+                  ["7", "Measure advertising performance", "Counting ad views and clicks so advertisers can tell whether ads worked.", "Advertising*"],
+                  ["9", "Understand audiences through statistics", "Aggregated audience measurement — how many people came and what content performed.", "Analytics"],
+                ].map(([num, label, covers, toward]) => (
+                  <tr key={num} className="border-b border-[#E5E5EA] last:border-b-0 align-top">
+                    <td className="whitespace-nowrap px-3 py-2">
+                      <span className="font-mono font-bold text-[#1D1D1F]">{num}</span>{" "}
+                      <span className="font-semibold text-[#424245]">{label}</span>
+                    </td>
+                    <td className="px-3 py-2 leading-relaxed text-[#424245]">{covers}</td>
+                    <td className="whitespace-nowrap px-3 py-2 font-medium text-[#424245]">{toward}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
+            * Advertising counts as granted only when 1, 2 and 7 are <strong>all</strong> true. † Personalization only when 3 and 4 are
+            <strong> both</strong> true. Purpose 9 alone decides Analytics.
+          </p>
+        </article>
         <div className="mt-4 grid gap-3 lg:grid-cols-2">
           <article className="rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-purpose-mapping">
             <h3 className="text-sm font-bold">How this demo translates TCF purposes</h3>
