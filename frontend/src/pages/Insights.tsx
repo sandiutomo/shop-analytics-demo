@@ -1781,10 +1781,13 @@ export default function Insights() {
             </li>
           </ol>
           <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
-            When a real CMP is installed on the page, the mock signal is not used. The demo reads the visitor’s
-            completed choice directly from the CMP (via{" "}
-            <span className="font-mono">window.__tcfapi</span>) and applies it to the consent settings automatically.
-            The panel indicates whether the current signal comes from the mock or from a real CMP.
+            This mock simulates a real CMP installation. In a real installation, the CMP script on the page records
+            the visitor’s choice and publishes it through{" "}
+            <span className="font-mono">window.__tcfapi</span>, where any tag can read which purposes were consented
+            to. The demo follows the same contract: when a real CMP is present, it reads that published signal
+            through <span className="font-mono">window.__tcfapi</span> and applies the mapped purposes to the consent
+            settings automatically — no mock toggles and no Apply step. The panel indicates whether the current
+            signal comes from the mock or from a real CMP.
           </p>
         </article>
       </section>
