@@ -28,7 +28,6 @@ type LibraryEntry = {
 
 type RegionalRegime = {
   id: string;
-  mark: string;
   region: string;
   law: string;
   model: "Opt-in" | "Opt-out" | "No banner regime";
@@ -36,122 +35,220 @@ type RegionalRegime = {
   teach: string;
   /** Pre-answer defaults simplified into this demo's purpose model (real laws don't map 1:1). */
   purposes: { analytics: boolean; advertising: boolean; personalization: boolean };
-  /** Flag-inspired colors (inline styles): CSS gradient for the top bar + primary color for the monogram badge / card tint. */
+  /** Flag-inspired colors (inline styles): CSS gradient for the top bar + primary color for the faint card tint. The mini flag itself is drawn by RegionalFlag. */
   flagBar: string;
-  flagBadge: string;
+  flagTint: string;
 };
 
 /** Educational simplification — not legal advice. Aggregated: EU+UK share GDPR-style opt-in; USA = California CCPA/CPRA + other state opt-out laws. EU/US-CA/global purposes mirror lib/consentScenarios defaults. */
 const REGIONAL_REGIMES: RegionalRegime[] = [
   {
     id: "eu-uk",
-    mark: "EU",
     region: "EU & UK",
     law: "GDPR + UK GDPR",
     model: "Opt-in",
-    banner: "Ask first — No button too",
-    teach: "Opt-in first — saying no or withdrawing is just as easy.",
+    banner: "Banner first — nothing runs yet",
+    teach: "Default before you answer: analytics, ads & personalization all OFF.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#003399 0 38%,#FFCC00 38% 50%,#012169 50% 82%,#C8102E 82%)",
-    flagBadge: "#003399",
+    flagTint: "#003399",
   },
   {
     id: "usa",
-    mark: "US",
     region: "United States",
     law: "CCPA/CPRA + state laws",
     model: "Opt-out",
-    banner: "\u201CDo not sell my info\u201D links",
-    teach: "Analytics runs \u00B7 honor GPC \u201Cdo not sell\u201D signals.",
+    banner: "No pop-up — just a footer link",
+    teach: "Default before you answer: analytics already ON, ads & personalization OFF.",
     purposes: { analytics: true, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#3C3B6E 55%,#B22234 55%)",
-    flagBadge: "#3C3B6E",
+    flagTint: "#3C3B6E",
   },
   {
     id: "br",
-    mark: "BR",
     region: "Brazil",
     law: "LGPD (Brazil)",
     model: "Opt-in",
-    banner: "Ask first, usually",
-    teach: "Consent counts — not the only legal basis.",
+    banner: "Banner first, usually",
+    teach: "Default before you answer: optional tracking OFF — consent is the usual basis for it.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#009739 40%,#FEDD00 40% 72%,#012169 72%)",
-    flagBadge: "#009739",
+    flagTint: "#009739",
   },
   {
     id: "id",
-    mark: "ID",
     region: "Indonesia",
     law: "UU PDP · Indonesia privacy law",
     model: "Opt-in",
-    banner: "Ask first · register your app",
-    teach: "Consent-based · report leaks within 3 days.",
+    banner: "Banner first, consent-based law",
+    teach: "Default before you answer: everything optional OFF until you say yes.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(180deg,#E70011 50%,#FFFFFF 50%)",
-    flagBadge: "#E70011",
+    flagTint: "#E70011",
   },
   {
     id: "in",
-    mark: "IN",
     region: "India",
     law: "DPDP Act 2023",
     model: "Opt-in",
-    banner: "Clear notice in your language",
-    teach: "Withdrawable consent · extra care for children's data.",
+    banner: "Clear notice first, in your language",
+    teach: "Default before you answer: everything optional OFF until consent — which can be withdrawn.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#FF9933 38%,#FFFFFF 38% 64%,#138808 64%)",
-    flagBadge: "#138808",
+    flagTint: "#138808",
   },
   {
     id: "cn",
-    mark: "CN",
     region: "China",
     law: "PIPL (China)",
     model: "Opt-in",
-    banner: "Separate yes for sensitive data",
-    teach: "Separate consent for sensitive data & overseas transfers.",
+    banner: "A clear yes before anything runs",
+    teach: "Default before you answer: everything OFF; sensitive data & overseas transfers need a separate yes.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#DE2910 72%,#FFDE00 72%)",
-    flagBadge: "#DE2910",
+    flagTint: "#DE2910",
   },
   {
     id: "th",
-    mark: "TH",
     region: "Thailand",
     law: "PDPA (Thailand)",
     model: "Opt-in",
-    banner: "Ask first — explicit for sensitive",
-    teach: "Explicit consent for sensitive data · 72h breach report.",
+    banner: "Banner first — explicit for sensitive data",
+    teach: "Default before you answer: everything optional OFF; sensitive data needs an explicit yes.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#A51931 20%,#FFFFFF 20% 40%,#2D2A4A 40% 60%,#FFFFFF 60% 80%,#A51931 80%)",
-    flagBadge: "#2D2A4A",
+    flagTint: "#2D2A4A",
   },
   {
     id: "ca",
-    mark: "CA",
     region: "Canada",
     law: "PIPEDA + Quebec Law 25",
     model: "Opt-in",
-    banner: "Meaningful consent, clearly explained",
-    teach: "People must know what, why — and be able to say no.",
+    banner: "Consent explained before collection",
+    teach: "Default before you answer: optional use OFF until meaningful consent — Quebec is stricter.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#D80621 30%,#FFFFFF 30% 70%,#D80621 70%)",
-    flagBadge: "#D80621",
+    flagTint: "#D80621",
   },
   {
     id: "global",
-    mark: "GL",
     region: "Rest of world",
     law: "No banner rule",
     model: "No banner regime",
-    banner: "No pop-up needed",
-    teach: "Everything runs by default.",
+    banner: "No banner at all",
+    teach: "Default before you answer: analytics, ads & personalization already ON.",
     purposes: { analytics: true, advertising: true, personalization: true },
     flagBar: "linear-gradient(90deg,#86868B 60%,#C7C7CC 60%)",
-    flagBadge: "#6E6E73",
+    flagTint: "#6E6E73",
   },
 ];
+
+/** Miniature simplified flags (36x24, decorative — region name sits beside each). */
+function RegionalFlag({ id }: { id: string }) {
+  const star = (cx: number, cy: number, r: number) => {
+    const pts = Array.from({ length: 10 }, (_, i) => {
+      const rad = (Math.PI / 5) * i - Math.PI / 2;
+      const rr = i % 2 === 0 ? r : r * 0.45;
+      return `${(cx + rr * Math.cos(rad)).toFixed(1)},${(cy + rr * Math.sin(rad)).toFixed(1)}`;
+    }).join(" ");
+    return <polygon points={pts} fill="#FFDE00" />;
+  };
+  switch (id) {
+    case "eu-uk":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <rect width="18" height="24" fill="#003399" />
+          <rect x="18" width="18" height="24" fill="#012169" />
+          <rect x="24.5" width="5" height="24" fill="#FFFFFF" />
+          <rect x="18" y="9.5" width="18" height="5" fill="#FFFFFF" />
+          <rect x="26" width="3" height="24" fill="#C8102E" />
+          <rect x="18" y="10.5" width="18" height="3" fill="#C8102E" />
+          {[[9,7.5],[12,9],[13.5,12],[12,15],[9,16.5],[6,15],[4.5,12],[6,9]].map(([cx,cy]) => (
+            <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r="1.1" fill="#FFCC00" />
+          ))}
+        </svg>
+      );
+    case "usa":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <rect width="36" height="24" fill="#B22234" />
+          {[1.85,5.54,9.23,12.92,16.62,20.31].map((y) => (
+            <rect key={y} y={y} width="36" height="1.85" fill="#FFFFFF" />
+          ))}
+          <rect width="16" height="12.92" fill="#3C3B6E" />
+          {[2.5,6.5,10.5].map((x) => [2.5,6.5,10.5].map((y) => (
+            <circle key={`${x}-${y}`} cx={x + 1.5} cy={y} r="1" fill="#FFFFFF" />
+          )))}
+        </svg>
+      );
+    case "br":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <rect width="36" height="24" fill="#009739" />
+          <polygon points="18,2.5 33.5,12 18,21.5 2.5,12" fill="#FEDD00" />
+          <circle cx="18" cy="12" r="5" fill="#012169" />
+          <path d="M13.8 10.2a5 5 0 0 0 8.4 3.4" fill="none" stroke="#FFFFFF" strokeWidth="1.1" />
+        </svg>
+      );
+    case "id":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <rect width="36" height="12" fill="#E70011" />
+          <rect y="12" width="36" height="12" fill="#FFFFFF" />
+        </svg>
+      );
+    case "in":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <rect width="36" height="8" fill="#FF9933" />
+          <rect y="8" width="36" height="8" fill="#FFFFFF" />
+          <rect y="16" width="36" height="8" fill="#138808" />
+          <circle cx="18" cy="12" r="3" fill="none" stroke="#06038D" strokeWidth="1.1" />
+          <circle cx="18" cy="12" r="0.7" fill="#06038D" />
+        </svg>
+      );
+    case "cn":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <rect width="36" height="24" fill="#DE2910" />
+          {star(7, 7, 3.2)}
+          <circle cx="13" cy="4" r="0.9" fill="#FFDE00" />
+          <circle cx="15" cy="7" r="0.9" fill="#FFDE00" />
+          <circle cx="15" cy="11" r="0.9" fill="#FFDE00" />
+          <circle cx="13" cy="14" r="0.9" fill="#FFDE00" />
+        </svg>
+      );
+    case "th":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <rect width="36" height="24" fill="#A51931" />
+          <rect y="4" width="36" height="4" fill="#FFFFFF" />
+          <rect y="8" width="36" height="8" fill="#2D2A4A" />
+          <rect y="16" width="36" height="4" fill="#FFFFFF" />
+        </svg>
+      );
+    case "ca":
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <rect width="36" height="24" fill="#FFFFFF" />
+          <rect width="9" height="24" fill="#D80621" />
+          <rect x="27" width="9" height="24" fill="#D80621" />
+          <polygon points="18,3.5 20,8.5 23.5,6.5 22,11 26.5,11 22.5,14.5 24.5,19 20,16.8 19,21 17,21 16,16.8 11.5,19 13.5,14.5 9.5,11 14,11 12.5,6.5 16,8.5" fill="#D80621" />
+        </svg>
+      );
+    default:
+      return (
+        <svg aria-hidden="true" viewBox="0 0 36 24" className="block h-6 w-9">
+          <circle cx="18" cy="12" r="10" fill="#6FB1FF" />
+          <circle cx="14" cy="9" r="3" fill="#30A46C" />
+          <circle cx="22" cy="15" r="2.4" fill="#30A46C" />
+          <circle cx="21" cy="7.5" r="1.4" fill="#30A46C" />
+          <ellipse cx="18" cy="12" rx="5" ry="10" fill="none" stroke="#2B6CB0" strokeWidth="0.9" />
+          <line x1="8.5" y1="12" x2="27.5" y2="12" stroke="#2B6CB0" strokeWidth="0.9" />
+        </svg>
+      );
+  }
+}
 
 const REGIME_MODEL_STYLES: Record<RegionalRegime["model"], string> = {
   "Opt-in": "bg-[#EAF4FF] text-[#0058B0] ring-[#BFD9F5]",
@@ -1463,21 +1560,22 @@ export default function Insights() {
           <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
         </div>
         <p className="mt-1 max-w-3xl text-sm leading-relaxed text-[#6E6E73]">
-          Imagine the same shopper opening this store while travelling. In Berlin, a banner greets them before
-          anything is allowed to track. In California, the shop simply works — with a small “Do not sell my info”
-          link tucked in the footer. In much of the rest of the world, no banner appears at all. The difference is
-          not the shop; it is the local rule for that very first moment, <b>before the visitor says yes or no</b>.
-          The cards below show that first moment at a glance — green bar means “on”, empty means “off”. A simple
-          tour to get the idea, not legal advice.
+          One shopper, one phone, same little store — three very different hellos. Monday in Berlin: up pops a
+          banner before a single tracker is allowed to fire. Tuesday in California: the shop just loads, analytics
+          already running, with a tiny “Do not sell my info” link tucked away in the footer. Wednesday,
+          somewhere with no banner law: no pop-up, no questions, everything simply runs. The shop didn’t
+          change — the local rule for that split second before anyone says yes or no did. These cards freeze that
+          split second: what is already running (green bar) and what is still waiting (empty bar) before the
+          visitor touches a thing. Think sightseeing, not studying law.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REGIONAL_REGIMES.map((r) => (
-            <article key={r.id} className="overflow-hidden rounded-xl ring-1 ring-[#E5E5EA]" style={{ background: `linear-gradient(180deg, ${r.flagBadge}14 0%, #F5F5F7 58%)` }} data-testid={`regional-regime-${r.id}`}>
+            <article key={r.id} className="overflow-hidden rounded-xl ring-1 ring-[#E5E5EA]" style={{ background: `linear-gradient(180deg, ${r.flagTint}14 0%, #F5F5F7 58%)` }} data-testid={`regional-regime-${r.id}`}>
               <div aria-hidden="true" className="h-1.5 w-full shadow-[inset_0_-1px_0_rgba(0,0,0,0.08)]" style={{ background: r.flagBar }} />
               <div className="p-4 pt-3">
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2.5">
-                    <span aria-hidden="true" className="flex size-9 shrink-0 items-center justify-center rounded-full text-[11px] font-bold text-white ring-1 ring-black/10" style={{ backgroundColor: r.flagBadge }}>{r.mark}</span>
+                    <span aria-hidden="true" className="shrink-0 overflow-hidden rounded-[4px] shadow-sm ring-1 ring-black/10"><RegionalFlag id={r.id} /></span>
                     <div>
                       <h3 className="text-sm font-bold leading-tight">{r.region}</h3>
                       <p className="text-[11px] leading-tight text-[#6E6E73]">{r.law}</p>
