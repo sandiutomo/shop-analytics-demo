@@ -51,4 +51,8 @@ export const PLATFORM_PURPOSES: Record<Platform, ConsentPurpose[]> = {
   snappixel: ["advertising"],
   spotify: ["advertising"],
   googleads: ["advertising", "personalization"],
+  countly: ["analytics"],
+  pug: ["analytics"],
+  trafficsource: ["analytics"],
+  launchdarkly: EXPERIMENT_PURPOSES,
 };

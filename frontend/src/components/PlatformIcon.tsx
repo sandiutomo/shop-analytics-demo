@@ -69,6 +69,10 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   snappixel: "#FFFC00",
   spotify: "#1DB954",
   googleads: "#4285F4",
+  countly: "#F26022",
+  pug: "#A7122D",
+  trafficsource: "#0891B2",
+  launchdarkly: "#405BFF",
 };
 
 const BRAND_ICONS: Partial<Record<Platform, IconType>> = {
@@ -133,6 +137,10 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   snappixel: "S",
   spotify: "SP",
   googleads: "Ads",
+  countly: "CL",
+  pug: "Pug",
+  trafficsource: "TS",
+  launchdarkly: "LD",
 };
 
 export default function PlatformIcon({ platform, size = 20, light = false }: { platform: Platform; size?: number; light?: boolean }) {

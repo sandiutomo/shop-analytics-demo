@@ -13,7 +13,7 @@ Platform = Literal[
     "openai", "snowplow", "tealium", "treasuredata", "triplewhale", "elevar", "piwikpro", "heap",
     "insider", "klaviyo", "clevertap", "goatcounter", "openpanel", "onesignal", "d365",
     "salesforcedatacloud", "salesforcemc", "abtasty", "statsig", "bingads", "snappixel",
-    "spotify", "googleads",
+    "spotify", "googleads", "countly", "pug", "trafficsource", "launchdarkly",
 ]
 
 
@@ -149,6 +149,42 @@ class AnalyticsConfigIn(BaseModel):
         for platform in self.platforms:
             if platform.platform == "bingads" and not re.fullmatch(r"[0-9]+", platform.analytics_id):
                 raise ValueError("Microsoft UET tag ID must be numeric")
+        return self
+
+    @model_validator(mode="after")
+    def validate_pug_public_key(self):
+        for platform in self.platforms:
+            if platform.platform == "pug":
+                if not platform.extra or not platform.extra.strip().startswith("pub_"):
+                    raise ValueError("Pug requires a public API key starting with 'pub_'")
+        return self
+
+    @model_validator(mode="after")
+    def validate_countly_server_url(self):
+        for platform in self.platforms:
+            if platform.platform == "countly":
+                if not platform.extra or not platform.extra.strip():
+                    raise ValueError("Countly server URL is required")
+                try:
+                    url = urlsplit(platform.extra)
+                except ValueError as exc:
+                    raise ValueError("Countly server URL must be an absolute HTTPS URL") from exc
+                if url.scheme != "https" or not url.hostname or url.username or url.password:
+                    raise ValueError("Countly server URL must be an absolute HTTPS URL")
+        return self
+
+    @model_validator(mode="after")
+    def validate_trafficsource_instance_url(self):
+        for platform in self.platforms:
+            if platform.platform == "trafficsource":
+                if not platform.extra or not platform.extra.strip():
+                    raise ValueError("TrafficSource instance URL is required")
+                try:
+                    url = urlsplit(platform.extra)
+                except ValueError as exc:
+                    raise ValueError("TrafficSource instance URL must be an absolute HTTPS URL") from exc
+                if url.scheme != "https" or not url.hostname or url.username or url.password:
+                    raise ValueError("TrafficSource instance URL must be an absolute HTTPS URL")
         return self
 
 

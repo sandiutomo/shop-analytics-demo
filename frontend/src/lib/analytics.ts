@@ -23,12 +23,12 @@ const w = window as unknown as Record<string, any>;
 
 /** Platforms grouped by what they do — drives the Config page sections and the global ordering. */
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
-  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "fathom", "piano", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit", "goatcounter"] },
+  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "fathom", "piano", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit", "goatcounter", "trafficsource"] },
   { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "adobelaunch", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
-  { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "openpanel"] },
+  { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "openpanel", "countly", "pug"] },
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
   { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
-  { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "statsig"] },
+  { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "statsig", "launchdarkly"] },
   { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "fbpixel", "snappixel", "tiktok", "linkedin", "openai", "spotify", "triplewhale"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
@@ -417,6 +417,22 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
       // oaiq.min.js persists its browser reference (sent as obref on every event) in the __obref cookie (v4 UUID, 365 days).
       return { identifiers: [{ name: "browser_id", value: decodeCookieValue(readCookie("__obref")), source: "__obref cookie" }] };
     }
+    case "trafficsource": {
+      // t.js persists the visitor ID as _ts_vid (localStorage + cookie, 1 year).
+      const fromStorage = str(localStorage.getItem("_ts_vid"));
+      const fromCookie = fromStorage ? null : readCookie("_ts_vid");
+      return { identifiers: [{ name: "visitor_id", value: fromStorage ?? fromCookie, source: fromStorage ? "localStorage _ts_vid" : "_ts_vid cookie" }] };
+    }
+    case "launchdarkly": {
+      // The browser context key is the visitor identity LaunchDarkly events carry.
+      let key: string | null = null;
+      try {
+        key = str(w.__launchdarkly?.getContext?.()?.key);
+      } catch {
+        key = null;
+      }
+      return { identifiers: [{ name: "context_key", value: key, source: "SDK getContext().key" }] };
+    }
     case "gtm":
     case "umami":
     case "simpleanalytics":
@@ -424,6 +440,8 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
     case "elevar":
     case "insider":
     case "openpanel":
+    case "countly":
+    case "pug":
     case "salesforcedatacloud":
     case "salesforcemc":
     case "triplewhale":
@@ -444,6 +462,8 @@ const NO_ID_REASON: Partial<Record<Platform, string>> = {
   elevar: "data-layer forwarder — no own ID",
   insider: "no public visitor-ID getter — ID kept in Insider SDK",
   openpanel: "IDs in SDK storage, no getter",
+  countly: "device ID kept in Countly SDK storage, no public getter",
+  pug: "IDs in Pug SDK storage, no getter",
   salesforcedatacloud: "no public getter — ID internal to SalesforceInteractions",
   salesforcemc: "no browser visitor ID surfaced — activity recorded server-side",
   triplewhale: "no browser visitor ID — identity resolved server-side",
@@ -550,6 +570,10 @@ export const PLATFORM_META: Record<
   spotify: { label: "Spotify Ads Pixel", short: "Spotify", idLabel: "Pixel ID", placeholder: "1234567890", description: "ping.min.js" },
   googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "gtag.js", extraLabel: "Purchase conversion label", extraPlaceholder: "AbCDefGhIjK" },
   linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "1234567", description: "insight.min.js", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "9876543" },
+  countly: { label: "Countly", short: "Countly", idLabel: "App Key", placeholder: "0123456789abcdef0123456789abcdef01234567", description: "countly.min.js", extraLabel: "Server URL", extraPlaceholder: "https://your.server.ly" },
+  pug: { label: "Pug", short: "Pug", idLabel: "Project ID", placeholder: "YOUR_PROJECT_ID", description: "pug.min.js", extraLabel: "Public API key", extraPlaceholder: "pub_…" },
+  trafficsource: { label: "TrafficSource", short: "TrafficSource", idLabel: "Site ID", placeholder: "YOUR_SITE_ID", description: "t.js", extraLabel: "Instance URL", extraPlaceholder: "https://your-trafficsource-domain.com" },
+  launchdarkly: { label: "LaunchDarkly", short: "LaunchDarkly", idLabel: "Client-side ID", placeholder: "YOUR_CLIENT_SIDE_ID", description: "ldclient.min.js" },
 };
 
 export const kvToObject = (kvs: KeyValue[]): Params =>
@@ -646,6 +670,10 @@ const BRAZE_SRC = "https://js.appboycdn.com/web-sdk/5.6/braze.min.js";
 const BRAZE_URL = "sdk.iad-01.braze.com";
 const MOE_SRC = "https://cdn.moengage.com/webpush/moe_webSdk.min.latest.js";
 const GOATCOUNTER_SRC = "https://gc.zgo.at/count.js";
+const COUNTLY_SRC = "https://cdn.jsdelivr.net/npm/countly-sdk-web@26.8.1/lib/countly.min.js";
+const PUG_SRC = "https://cdn.pugs.dev/v0.1.9/pug.min.js";
+const PUG_SNIPPET = `!(function(w,d){if(w.pug)return;var q=[];var pug=(w.pug={_q:q,_v:1});var methods=('init track identify reset destroy setAutoCapture setTrackingConsent optInTracking optOutTracking isTrackingEnabled getTrackingConsent isConsentPending rotate ready').split(' ');methods.forEach(function(m){pug[m]=function(){if(q.length<1000)q.push([m,[].slice.call(arguments)])}});var s=d.createElement('script');s.async=true;s.src='${PUG_SRC}';d.head.appendChild(s)})(window,document);`;
+const LD_SRC = "https://cdn.jsdelivr.net/npm/launchdarkly-js-client-sdk@3.9.7/dist/ldclient.min.js";
 const OPENPANEL_SRC = "https://openpanel.dev/op1.js";
 const ONESIGNAL_SRC = "https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.page.js";
 const SEGMENT_SNIPPET = `!function(){var i="analytics",analytics=window[i]=window[i]||[];if(!analytics.initialize)if(analytics.invoked)window.console&&console.error&&console.error("Segment snippet included twice.");else{analytics.invoked=!0;analytics.methods=["trackSubmit","trackClick","trackLink","trackForm","pageview","identify","reset","group","track","ready","alias","debug","page","screen","once","off","on","addSourceMiddleware","addIntegrationMiddleware","setAnonymousId","addDestinationMiddleware","register"];analytics.factory=function(e){return function(){if(window[i].initialized)return window[i][e].apply(window[i],arguments);var n=Array.prototype.slice.call(arguments);n.unshift(e);analytics.push(n);return analytics}};for(var n=0;n<analytics.methods.length;n++){var key=analytics.methods[n];analytics[key]=analytics.factory(key)}analytics.load=function(key,n){var t=document.createElement("script");t.type="text/javascript";t.async=!0;t.setAttribute("data-global-segment-analytics-key",i);t.src="https://cdn.segment.com/analytics.js/v1/"+key+"/analytics.min.js";var r=document.getElementsByTagName("script")[0];r.parentNode.insertBefore(t,r);analytics._loadOptions=n};analytics.SNIPPET_VERSION="5.2.0"}}();`;
@@ -728,7 +756,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
           return "// Enter a valid HTTPS Google Tag Gateway base URL to generate the GTM snippet.";
         }
       }
-      return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}`;
+      return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}\n<!-- Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this setup to be fully working. The demo pushes dataLayer events; your container decides what fires. -->`;
     }
     case "mixpanel":
       return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { debug: ${debugOn(s)}, track_pageview: false, autocapture: ${JSON.stringify(mixpanelAutocaptureValue(s))} });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) ? `\n  mixpanel.people.set(${JSON.stringify(user)});` : ""}\n</script>`;
@@ -856,6 +884,21 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script>${SPOTIFY_SNIPPET}</script>\n<script>\n  spdt("conf", { key: ${JSON.stringify(id)} });\n  spdt("consent", "granted");\n  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).\n</script>`;
     case "linkedin":
       return `<script>\n  _linkedin_partner_id = "${id}";\n  window._linkedin_data_partner_ids = window._linkedin_data_partner_ids || [];\n  window._linkedin_data_partner_ids.push(_linkedin_partner_id);\n</script>\n<script>/* Insight Tag loader → insight.min.js */</script>${s.extra ? `\n<!-- purchase → lintrk('track', { conversion_id: ${s.extra} }) -->` : ""}`;
+    case "countly": {
+      const server = (s.extra || "https://your.server.ly").replace(/\/+$/, "");
+      return `<script src="${COUNTLY_SRC}"></script>\n<script>\n  Countly.init({ app_key: '${id}', url: '${server}' });${uid ? `\n  Countly.user_details({ username: '${uid}'${hasKeys(user) ? `, custom: ${JSON.stringify(user)}` : ""} });` : ""}\n  Countly.track_sessions();\n  Countly.track_pageview();\n</script>`;
+    }
+    case "pug": {
+      return `<script>${PUG_SNIPPET}</script>\n<script>\n  pug.init('${id}', { apiKey: '${s.extra || "pub_…"}', autoCapture: false, trackingConsent: 'granted' });${uid ? `\n  pug.identify('${uid}', ${JSON.stringify(user)});` : ""}\n  pug.track('example_event', { source: 'sandbox-dummy-commerce' });\n</script>`;
+    }
+    case "trafficsource": {
+      const base = (s.extra || "https://your-trafficsource-domain.com").replace(/\/+$/, "");
+      return `<script defer src="${base}/t.js" data-site="${id}"></script>\n<!-- TrafficSource t.js records pageviews automatically; custom events go to ${base}/api/collect in the same payload shape. -->`;
+    }
+    case "launchdarkly": {
+      const ctx = uid ? { key: uid } : { key: "anonymous-visitor", anonymous: true };
+      return `<script src="${LD_SRC}"></script>\n<script>\n  const ldClient = LDClient.initialize('${id}', ${JSON.stringify(ctx)});\n  ldClient.on('ready', function() { ldClient.track('example_event', { source: 'sandbox-dummy-commerce' }); });\n</script>`;
+    }
   }
 }
 
@@ -1369,6 +1412,39 @@ function load(s: PlatformSetting) {
         w._linkedin_data_partner_ids.push(id);
         injectInline(LINKEDIN_LOADER);
         break;
+      case "countly":
+        injectScript(COUNTLY_SRC, {}, () => {
+          w.Countly.init({ app_key: id, url: (s.extra || "https://try.count.ly").replace(/\/+$/, "") });
+          w.Countly.track_sessions?.();
+          markReady("countly");
+        });
+        break;
+      case "pug":
+        injectInline(PUG_SNIPPET);
+        w.pug?.init(id, { apiKey: s.extra, autoCapture: false, trackingConsent: "granted" });
+        markReady("pug");
+        break;
+      case "trafficsource": {
+        const base = (s.extra || "").replace(/\/+$/, "");
+        injectScript(`${base}/t.js`, { "data-site": id }, () => markReady("trafficsource"));
+        break;
+      }
+      case "launchdarkly":
+        injectScript(LD_SRC, {}, () => {
+          try {
+            const client = w.LDClient.initialize(id, uid ? { key: uid } : { key: "anonymous-visitor", anonymous: true });
+            w.__launchdarkly = client;
+            client.on("ready", () => markReady("launchdarkly"));
+            client.on("error", (err: unknown) => {
+              console.warn("analytics init failed for launchdarkly", err);
+              markReady("launchdarkly");
+            });
+          } catch (err) {
+            console.warn("analytics init failed for launchdarkly", err);
+            markReady("launchdarkly");
+          }
+        });
+        break;
     }
   } catch (err) {
     console.warn(`analytics init failed for ${s.platform}`, err);
@@ -1534,7 +1610,41 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "statsig":
     case "bingads":
     case "spotify":
+    case "trafficsource":
       return null;
+    case "countly": {
+      const details: Params = {
+        ...(uid ? { username: uid } : {}),
+        ...(user.email ? { email: user.email } : {}),
+        ...(user.name ? { name: user.name } : {}),
+        custom: user,
+      };
+      return {
+        code: call("Countly.user_details", details),
+        run: () => whenReady("countly", () => w.Countly?.user_details?.(details)),
+        tests: [],
+        note: "Countly uploads the profile with its next batched request.",
+      };
+    }
+    case "pug": {
+      if (!uid) return null;
+      return {
+        code: call("pug.identify", uid, user),
+        run: () => whenReady("pug", () => w.pug?.identify?.(uid, user)),
+        tests: [],
+        note: "Pug identify merges the anonymous profile; it is uploaded with the next batched request.",
+      };
+    }
+    case "launchdarkly": {
+      if (!uid) return null;
+      const ctx = { key: uid, ...user };
+      return {
+        code: call("ldClient.identify", ctx),
+        run: () => whenReady("launchdarkly", () => w.__launchdarkly?.identify?.(ctx)),
+        tests: [],
+        note: "LaunchDarkly context is sent with the next event/stream update.",
+      };
+    }
     case "linkedin":
       return { code: "// LinkedIn Insight Tag has no user-properties API.", run: () => undefined, tests: null };
     case "snappixel": {
@@ -2319,6 +2429,78 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         run: () => undefined,
         tests: null,
       };
+    case "countly": {
+      if (name === "page_view") {
+        return {
+          code: "Countly.track_pageview();",
+          run: () => whenReady("countly", () => w.Countly?.track_pageview?.()),
+          tests: [],
+          note: "Countly page views ride its session/request batch.",
+        };
+      }
+      const { items, rest } = splitItems(params);
+      const segmentation = Object.fromEntries(
+        Object.entries({ ...rest, item_ids: items.map((i) => i.item_id).join(",") })
+          .filter(([, v]) => v !== undefined && typeof v !== "object")
+          .map(([k, v]) => [k, String(v)]),
+      );
+      const evt: Params = { key: name, count: 1, ...(typeof rest.value === "number" ? { value: rest.value } : {}), segmentation };
+      return { code: call("Countly.add_event", evt), run: () => whenReady("countly", () => w.Countly?.add_event?.(evt)), tests: [word(name)] };
+    }
+    case "pug":
+      return {
+        code: call("pug.track", name, params, { immediate: true }),
+        run: () => whenReady("pug", () => w.pug?.track?.(name, params, { immediate: true })),
+        tests: [word(name)],
+      };
+    case "trafficsource": {
+      if (name === "page_view") {
+        return {
+          code: "// TrafficSource t.js records pageviews automatically (initial load + SPA route changes).",
+          run: () => undefined,
+          tests: null,
+          note: "Page views are sent by t.js itself; this demo logs its SPA page_view in the EventDock.",
+        };
+      }
+      const base = (s.extra || "").replace(/\/+$/, "");
+      const payload: Params = {
+        type: "event",
+        event: name,
+        site_id: s.analytics_id,
+        visitor_id: readCookie("_ts_vid") ?? str(localStorage.getItem("_ts_vid")) ?? "unknown",
+        session_id: str(sessionStorage.getItem("_ts_sid")) ?? "unknown",
+        url: location.href,
+        pathname: location.pathname,
+        hostname: location.hostname,
+        referrer: document.referrer || "",
+        screen_width: screen.width,
+        screen_height: screen.height,
+        properties: params,
+      };
+      const body = JSON.stringify(payload);
+      return {
+        code: `navigator.sendBeacon('${base}/api/collect', ${JSON.stringify(body)});`,
+        run: () => {
+          try {
+            navigator.sendBeacon(`${base}/api/collect`, body);
+          } catch {
+            void fetch(`${base}/api/collect`, { method: "POST", body, keepalive: true }).catch(() => undefined);
+          }
+        },
+        tests: [word(name)],
+        note: "t.js has no custom-event API — events are sent to its /api/collect endpoint in the same payload shape (the server records session activity).",
+      };
+    }
+    case "launchdarkly": {
+      const { items, rest } = splitItems(params);
+      const data = { ...rest, item_ids: items.map((i) => i.item_id) };
+      return {
+        code: call("ldClient.track", name, data),
+        run: () => whenReady("launchdarkly", () => w.__launchdarkly?.track?.(name, data)),
+        tests: [word(name)],
+        note: "LaunchDarkly custom events are batched and sent to its events endpoint.",
+      };
+    }
   }
 }
 

@@ -24,7 +24,7 @@ import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSe
 type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; autocapture: Record<string, boolean> }>;
 const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
 // Platforms whose extra field must be filled before saving (labelled "(required)" in the UI).
-const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider"];
+const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider", "pug", "countly", "trafficsource"];
 const autocaptureDefaults = (p: Platform): Record<string, boolean> =>
   Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, option.defaultOn]));
 // Per-platform copy for the customer match-data toggle (`user_data_enabled`):
@@ -164,6 +164,8 @@ export default function Config() {
     (["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && !isSecureScriptUrl(draft[p].id.trim())) ||
     (p === "fathom" && Boolean(draft[p].extra.trim()) && !isSecureScriptUrl(draft[p].extra.trim())) ||
     (p === "piano" && (!/^\d+$/.test(draft[p].id.trim()) || !isSecureScriptUrl(draft[p].extra.trim()))) ||
+    (p === "pug" && !draft[p].extra.trim().startsWith("pub_")) ||
+    ((p === "countly" || p === "trafficsource") && !isSecureScriptUrl(draft[p].extra.trim())) ||
     (p === "googleads" && (!/^AW-\d+$/.test(draft[p].id.trim()) || !draft[p].extra.trim())),
   );
   const invalidGatewayUrl = googleTagGatewayEnabled && enabledGoogleTags && !isSecureGatewayUrl(googleTagGatewayUrl);
@@ -360,6 +362,7 @@ export default function Config() {
                         <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())) || (p === "piano" && Boolean(draft[p].id) && !/^\d+$/.test(draft[p].id.trim()))} data-testid={`config-analytics-id-input-${p}`} />
                         {["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
                         {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
+                        {p === "gtm" && <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-gtm-disclaimer">Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this to be fully working. The demo pushes dataLayer events for your container to consume.</p>}
                         {p === "d365" && <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-d365-disclaimer">Customer Insights web tracking records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Dynamics 365 events. Product, cart, checkout, and purchase events are not sent.</p>}
                         {p === "salesforcemc" && <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-salesforcemc-disclaimer">Web Collect records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Marketing Cloud events. Product, cart, checkout, and purchase events are not sent.</p>}
                         {p === "statsig" && draft[p].id && !draft[p].id.trim().startsWith("client-") && <p className="mt-1 text-xs text-[#D32F2F]">Use a Statsig client SDK key starting with “client-”.</p>}
@@ -369,11 +372,13 @@ export default function Config() {
                       {meta.extraLabel && (
                         <div>
                           <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : ""}</Label>
-                          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim()))} data-testid={`config-extra-input-${p}`} />
+                          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" || p === "trafficsource" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || ((p === "countly" || p === "trafficsource") && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim()))} data-testid={`config-extra-input-${p}`} />
                           {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
                           {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
                           {p === "piano" && !draft[p].extra.trim() && <p className="mt-1 text-xs text-[#D32F2F]">Enter the collection domain from your Piano data collection portal.</p>}
                           {p === "fathom" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS script URL.</p>}
+                          {p === "pug" && draft[p].extra && !draft[p].extra.trim().startsWith("pub_") && <p className="mt-1 text-xs text-[#D32F2F]">Enter a Pug public API key starting with “pub_”.</p>}
+                          {(p === "countly" || p === "trafficsource") && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS URL.</p>}
                         </div>
                       )}
                       {debugSupported(p) && (
@@ -713,7 +718,7 @@ export default function Config() {
               {!enabled.length
                 ? "Select at least one platform to continue."
                 : invalid.length
-                  ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS script URL)` : p === "piano" ? "Piano Analytics (numeric site ID and HTTPS collection domain)" : p === "fathom" ? "Fathom Analytics (HTTPS script URL)" : PLATFORM_META[p].short).join(", ")}.`
+                  ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "pug" ? "Pug (project ID and pub_ public API key)" : p === "countly" ? "Countly (app key and HTTPS server URL)" : p === "trafficsource" ? "TrafficSource (site ID and HTTPS instance URL)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS script URL)` : p === "piano" ? "Piano Analytics (numeric site ID and HTTPS collection domain)" : p === "fathom" ? "Fathom Analytics (HTTPS script URL)" : PLATFORM_META[p].short).join(", ")}.`
                   : "Enter a valid HTTPS Google Tag Gateway base URL."}
             </p>
           )}

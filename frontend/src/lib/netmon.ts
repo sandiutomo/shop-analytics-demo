@@ -79,6 +79,10 @@ const PATTERNS: Record<Platform, RegExp> = {
   snappixel: /sc-static\.net|tr\.snapchat\.com/i,
   spotify: /pixels\.spotify\.com\/v1\/ingest|pixel\.byspotify\.com/i,
   googleads: /googleadservices\.com\/pagead\/conversion|google\.com\/pagead\/(1p-)?conversion/i,
+  countly: /\/i\?(?:[^&]*&)?app_key=|\/i\?app_key=|\/o\?app_key=/i,
+  pug: /api\.pugs\.dev\//i,
+  trafficsource: /\/api\/collect(?:\?|$)/,
+  launchdarkly: /(events|clientstream|stream)\.launchdarkly\.com\//i,
 };
 let googleGatewayPattern: RegExp | null = null;
 
@@ -334,7 +338,7 @@ export function installNetMon() {
 
 /** Wait for a request from `platform` whose URL+body matches every test. */
 // batching SDKs flush on their own schedule
-const SLOW: Partial<Record<Platform, number>> = { moengage: 35000, braze: 20000, mixpanel: 15000, clarity: 30000, fullstory: 30000 };
+const SLOW: Partial<Record<Platform, number>> = { moengage: 35000, braze: 20000, mixpanel: 15000, clarity: 30000, fullstory: 30000, launchdarkly: 20000, countly: 20000 };
 
 export function expectHit(platform: Platform, tests: RegExp[], done: Expectation["done"]) {
   const since = Date.now();

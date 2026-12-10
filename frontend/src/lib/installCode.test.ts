@@ -35,6 +35,31 @@ describe("installCode enhanced-conversions comments", () => {
     }
   });
 
+  it("GTM snippet carries the container disclaimer", () => {
+    const out = installCode({ platform: "gtm", analytics_id: "GTM-DEMO123" }, user);
+    expect(out).toContain("Disclaimer: GTM loads only the container");
+    expect(out).toContain("must be configured in GTM");
+    expect(formatCode(out)).not.toContain("////");
+  });
+
+  it("new platforms render install snippets with their IDs", () => {
+    const cases: [Platform, string, string | undefined, string][] = [
+      ["countly", "demo-app-key", "https://your.server.ly", "Countly.init"],
+      ["pug", "demo-project", "pub_demo", "pug.init"],
+      ["trafficsource", "demo-site", "https://traffic.example.com", "/t.js"],
+      ["launchdarkly", "demo-client-id", undefined, "LDClient.initialize"],
+    ];
+    for (const [platform, id, extra, needle] of cases) {
+      const out = installCode({ platform, analytics_id: id, extra }, user);
+      expect(out, platform).toContain(needle);
+      expect(out, platform).toContain(id);
+      expect(formatCode(out), platform).not.toContain("////");
+    }
+    expect(installCode({ platform: "countly", analytics_id: "k", extra: "https://your.server.ly" }, user)).toContain("app_key: 'k'");
+    expect(installCode({ platform: "pug", analytics_id: "p", extra: "pub_demo" }, user)).toContain("apiKey: 'pub_demo'");
+    expect(installCode({ platform: "trafficsource", analytics_id: "s", extra: "https://traffic.example.com" }, user)).toContain('data-site="s"');
+  });
+
   it("still withholds the actual match identifiers when the toggle is off", () => {
     const fbOff = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: false }, user, false, null, match);
     const fbOn = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: true }, user, false, null, match);

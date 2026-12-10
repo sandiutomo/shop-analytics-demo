@@ -46,7 +46,11 @@ export type Platform =
   | "bingads"
   | "snappixel"
   | "spotify"
-  | "googleads";
+  | "googleads"
+  | "countly"
+  | "pug"
+  | "trafficsource"
+  | "launchdarkly";
 
 // backend/models/config.py → PlatformSetting
 export interface PlatformSetting {
