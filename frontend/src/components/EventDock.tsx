@@ -394,7 +394,18 @@ export default function EventDock() {
   }, [setDockOpen]);
   const [dockWidth, setDockWidth] = useState(520);
   const resizeStart = useRef<{ pointerId: number; x: number; width: number } | null>(null);
-  useEffect(() => setTcfPurposes(consentToTcfPurposes(consent)), [consent]);
+  useEffect(() => {
+    if (!consent) return;
+    setTcfPurposes((current) => {
+      const mapped = consentFromTcfPurposes(current);
+      // Consent just applied from this mock panel maps back lossily (e.g. P1 alone
+      // -> advertising still off). Keep the visitor's fine-grained toggles instead
+      // of snapping them to the coarse reverse mapping, which looked like Apply
+      // had silently undone their choice. Banner/playground changes still sync.
+      if (mapped.analytics === consent.analytics && mapped.advertising === consent.advertising && mapped.personalization === consent.personalization) return current;
+      return consentToTcfPurposes(consent);
+    });
+  }, [consent]);
   const tcfMappedConsent = consentFromTcfPurposes(tcfPurposes);
   const googleSignals = googleConsent(consent ?? scenarioById(consentScenario).defaultConsent);
   const googleTags = platforms.filter(({ platform }) => GOOGLE_TAG_PLATFORMS.has(platform));
@@ -880,10 +891,15 @@ export default function EventDock() {
                   {tcfDecoded && <p className="mt-1.5 text-[10px] text-[#D1D1D6]" data-testid="cmp-tcf-decode-result">{tcfDecoded}</p>}
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <span className="text-[10px] text-[#98989D]">Maps to A:{tcfMappedConsent.analytics ? "✓" : "✕"} Ad:{tcfMappedConsent.advertising ? "✓" : "✕"} P:{tcfMappedConsent.personalization ? "✓" : "✕"}</span>
-                    <button type="button" disabled={!config?.configured || !config.require_consent} onClick={() => setConsent(tcfMappedConsent, "tcf-v2.2-demo")} className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1.5 text-[10px] font-medium text-white hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-40" data-testid="cmp-tcf-apply-button">
+                    <button type="button" disabled={!config?.configured || !config.require_consent} title={!config?.configured || !config.require_consent ? "Save a platform with “Require consent” on in Config first" : undefined} onClick={() => { setConsent(tcfMappedConsent, "tcf-v2.2-demo"); toast.success(`CMP signal applied — Analytics ${tcfMappedConsent.analytics ? "granted" : "denied"} · Advertising ${tcfMappedConsent.advertising ? "granted" : "denied"} · Personalization ${tcfMappedConsent.personalization ? "granted" : "denied"}`); }} className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1.5 text-[10px] font-medium text-white hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-40" data-testid="cmp-tcf-apply-button">
                       Apply mock signal
                     </button>
                   </div>
+                  {(!config?.configured || !config.require_consent) && (
+                    <p className="mt-1.5 text-[10px] text-[#98989D]" data-testid="cmp-apply-disabled-hint">
+                      Disabled until a platform is saved with “Require consent” on in Config — same gate as the purpose toggles above.
+                    </p>
+                  )}
                 </details>
                 <p className="mt-2 text-[10px] text-[#98989D]">Revoking a purpose reloads the page if an SDK requiring it was already loaded.</p>
               </div>
