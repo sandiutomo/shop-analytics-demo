@@ -373,7 +373,7 @@ export default function Config() {
     return (
       <div className="mt-4 animate-fade-up space-y-3">
       <div>
-        <Label htmlFor={`id-${p}`} className="text-xs text-[#6E6E73]">{meta.idLabel} (required)</Label>
+        <Label htmlFor={`id-${p}`} className="text-xs font-medium text-[#D32F2F]">{meta.idLabel} (required)</Label>
         <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())) || (p === "piano" && Boolean(draft[p].id) && !/^\d+$/.test(draft[p].id.trim()))} data-testid={`config-analytics-id-input-${p}`} />
         {["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
         {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
@@ -410,7 +410,7 @@ export default function Config() {
       </div>
       {meta.extraLabel && (
         <div>
-          <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : " (optional)"}</Label>
+          <Label htmlFor={`extra-${p}`} className={REQUIRED_EXTRA.includes(p) ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : " (optional)"}</Label>
           <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim())) || (["mixpanel", "amplitude", "segment"].includes(p) && Boolean(draft[p].extra.trim()) && !parseGroupSpec(draft[p].extra)) || (p === "posthog" && Boolean(draft[p].extra.trim()) && parsePosthogExtra(draft[p].extra).malformed)} data-testid={`config-extra-input-${p}`} />
           {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
           {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
@@ -849,7 +849,7 @@ export default function Config() {
                 First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only.
               </p>
               <div className="mt-3">
-                  <Label htmlFor="google-tag-gateway-url" className="text-xs text-[#6E6E73]">First-party gateway base URL{googleTagGatewayEnabled ? " (required)" : " (optional)"}</Label>
+                  <Label htmlFor="google-tag-gateway-url" className={googleTagGatewayEnabled ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>First-party gateway base URL{googleTagGatewayEnabled ? " (required)" : " (optional)"}</Label>
                   <Input
                     id="google-tag-gateway-url"
                     type="url"
