@@ -65,6 +65,7 @@ export interface PlatformSetting {
   debug_mode?: boolean | null;
   user_data_enabled?: boolean | null;
   autocapture_options?: Record<string, boolean> | null;
+  simulated_mode?: boolean | null;
 }
 
 // backend/models/config.py → KeyValue

@@ -806,6 +806,36 @@ export const xUser = (user: Params) => {
   return out;
 };
 
+/** The five A/B testing platforms that can resolve the demo `hero_cta_v1` assignment. */
+export const EXPERIMENTATION_PLATFORMS: Platform[] = ["abtasty", "adobetarget", "launchdarkly", "optimizely", "statsig"];
+
+/** Fake IDs the Config simulated-preset fills in when Simulated A/B test is turned on.
+ *  Each satisfies that platform's backend validators (Statsig client- prefix, AB Tasty numeric campaign). */
+export const SIMULATED_EXPERIMENT_PRESET: Partial<Record<Platform, { id: string; extra?: string }>> = {
+  statsig: { id: "client-DemoSimulatedKey0000000000" },
+  abtasty: { id: "1234567", extra: "246802" },
+  launchdarkly: { id: "demo-simulated-client-id" },
+  optimizely: { id: "1234567890" },
+  adobetarget: { id: "https://assets.adobedtm.com/demo-simulated/launch/at.js" },
+};
+
+/** Simulated A/B test mode: local assignment, no vendor script. Experimentation platforms only. */
+export function simulatedOn(s: PlatformSetting): boolean {
+  return Boolean(s.simulated_mode) && EXPERIMENTATION_PLATFORMS.includes(s.platform);
+}
+
+/** Deterministic local hero_cta_v1 assignment for simulated mode (FNV-1a over experiment + visitor).
+ *  The same visitor always lands in the same variant, like real sticky bucketing. */
+export function simulateExperimentVariant(visitorId: string, experimentKey = "hero_cta_v1"): "control" | "treatment" {
+  const text = `${experimentKey}:${visitorId}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0) % 2 === 0 ? "control" : "treatment";
+}
+
 /** Human-readable install code for the Config page preview. */
 export function installCode(s: PlatformSetting, user: Params, consentMode = false, gatewayUrl: string | null = null, match: Params = {}): string {
   const base = installCodeBase(s, user, consentMode, gatewayUrl, match);
@@ -828,6 +858,10 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   const id = s.analytics_id || PLATFORM_META[s.platform].placeholder;
   const uid = user.user_id as string | undefined;
   const matchSrc: Params = { ...user, ...match }; // advanced-matching source: match-data group wins over traits
+  if (simulatedOn(s)) {
+    // Simulated A/B test: no vendor script is installed — the demo assigns hero_cta_v1 locally.
+    return `<!-- Simulated A/B test is on for ${PLATFORM_META[s.platform].short}: no ${PLATFORM_META[s.platform].short} script is loaded and no experiment needs to exist in ${PLATFORM_META[s.platform].short}. The demo assigns the hero_cta_v1 variant locally (sticky per visitor) and logs experiment_exposure itself. Turn Simulated A/B test off in Config to install the real ${PLATFORM_META[s.platform].short} tag. -->`;
+  }
   switch (s.platform) {
     case "ga4":
       const gaEc = "\n  // Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config): add user_data to purchase events, only with consent. Plain values shown for readability — the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });";
@@ -1509,6 +1543,7 @@ function load(s: PlatformSetting) {
         injectScript(id, {}, () => markReady("salesforcemc"));
         break;
       case "abtasty": {
+        if (simulatedOn(s)) { markReady("abtasty"); break; }
         const readyHandler = () => {
           if (typeof w.abtasty?.send === "function") markReady("abtasty");
         };
@@ -1517,6 +1552,7 @@ function load(s: PlatformSetting) {
         break;
       }
       case "statsig":
+        if (simulatedOn(s)) { markReady("statsig"); break; }
         void getStatsigClient(s, statsigUserId)
           .then(() => markReady("statsig"))
           .catch((err: unknown) => {
@@ -1584,6 +1620,7 @@ function load(s: PlatformSetting) {
         markReady("pug");
         break;
       case "launchdarkly":
+        if (simulatedOn(s)) { markReady("launchdarkly"); break; }
         injectScript(LD_SRC, {}, () => {
           try {
             const client = w.LDClient.initialize(id, uid ? { key: uid } : { key: "anonymous-visitor", anonymous: true });
@@ -1600,6 +1637,7 @@ function load(s: PlatformSetting) {
         });
         break;
       case "optimizely": {
+        if (simulatedOn(s)) { markReady("optimizely"); break; }
         w.optimizely = w.optimizely || [];
         injectScript(`https://cdn.optimizely.com/js/${encodeURIComponent(id)}.js`, {}, () => {
           w.optimizely.push(["activateExperiment", "hero_cta_v1", uid || "anonymous-visitor"]);
@@ -1608,6 +1646,7 @@ function load(s: PlatformSetting) {
         break;
       }
       case "adobetarget":
+        if (simulatedOn(s)) { markReady("adobetarget"); break; }
         injectScript(id, {}, () => markReady("adobetarget"));
         break;
     }
@@ -2599,7 +2638,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("window.abtasty.send", "event", hit),
         run: () => whenReady("abtasty", () => w.abtasty?.send("event", hit)),
         tests: null,
-        note: "AB Tasty receives this event as an Action Tracking goal; experiment key and variant are included as its label.",
+        note: simulatedOn(s)
+          ? "Simulated A/B test: no AB Tasty script was loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          : "AB Tasty receives this event as an Action Tracking goal; experiment key and variant are included as its label.",
       };
     }
     case "statsig": {
@@ -2613,7 +2654,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("statsig.logEvent", name, value, metadata),
         run: () => whenReady("statsig", () => statsigClient?.logEvent(name, value, metadata)),
         tests: null,
-        note: "Logged to the Statsig client SDK. Configure the hero_cta_v1 experiment with a variant parameter of control or treatment.",
+        note: simulatedOn(s)
+          ? "Simulated A/B test: no Statsig script was loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          : "Logged to the Statsig client SDK. Configure the hero_cta_v1 experiment with a variant parameter of control or treatment.",
       };
     }
     case "bingads": {
@@ -2739,7 +2782,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("ldClient.track", name, data),
         run: () => whenReady("launchdarkly", () => w.__launchdarkly?.track?.(name, data)),
         tests: [word(name)],
-        note: "LaunchDarkly custom events are batched and sent to its events endpoint. As with AB Tasty/Statsig, configure the hero_cta_v1 experiment in LaunchDarkly — this demo does not evaluate the flag or assign variants.",
+        note: simulatedOn(s)
+          ? "Simulated A/B test: no LaunchDarkly script was loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          : "LaunchDarkly custom events are batched and sent to its events endpoint. As with AB Tasty/Statsig, configure the hero_cta_v1 experiment in LaunchDarkly — this demo does not evaluate the flag or assign variants.",
       };
     }
     case "optimizely": {
@@ -2747,7 +2792,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("optimizely.push", ["trackEvent", name]),
         run: () => whenReady("optimizely", () => w.optimizely?.push?.(["trackEvent", name])),
         tests: null,
-        note: "Optimizely receives this as a custom trackEvent (event name only); create the event/goal in your Optimizely project — this demo does not evaluate hero_cta_v1 (project script + track only, like LaunchDarkly).",
+        note: simulatedOn(s)
+          ? "Simulated A/B test: no Optimizely project script was loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          : "Optimizely receives this as a custom trackEvent (event name only); create the event/goal in your Optimizely project — this demo does not evaluate hero_cta_v1 (project script + track only, like LaunchDarkly).",
       };
     }
     case "adobetarget": {
@@ -2756,7 +2803,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("adobe.target.sendEvents", payload),
         run: () => whenReady("adobetarget", () => { try { w.adobe?.target?.sendEvents?.(payload); } catch { /* at.js not ready */ } }),
         tests: null,
-        note: "Adobe Target acts on mbox activities/offers configured in Target; this demo loads at.js and calls sendEvents when adobe.target is available — no offer is evaluated here.",
+        note: simulatedOn(s)
+          ? "Simulated A/B test: at.js was not loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          : "Adobe Target acts on mbox activities/offers configured in Target; this demo loads at.js and calls sendEvents when adobe.target is available — no offer is evaluated here.",
       };
     }
 

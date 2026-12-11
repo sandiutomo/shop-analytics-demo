@@ -26,6 +26,7 @@ class PlatformSetting(BaseModel):
     debug_mode: Optional[bool] = None  # only for platforms with a documented client-side debug flag; None = platform default
     user_data_enabled: Optional[bool] = None  # per-platform customer match data toggle (Google UPD/enhanced conversions on GA4 + Google Ads; advanced matching on Meta/TikTok/OpenAI/Snap); None = off
     autocapture_options: Optional[Dict[str, bool]] = None  # per-autocapture-type toggles (mixpanel/amplitude/posthog/heap); None = platform defaults
+    simulated_mode: Optional[bool] = None  # experimentation platforms only: fake preset ID + locally simulated hero_cta_v1 assignment (no vendor script); None = off (real config)
 
 
 class KeyValue(BaseModel):

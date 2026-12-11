@@ -89,9 +89,12 @@ export function detectPlatformConflicts(
 
   const experiments = EXPERIMENTS.filter((p) => enabled.has(p));
   if (experiments.length >= 2) {
-    const unevaluated = experiments.filter((p) => p === "launchdarkly" || p === "optimizely" || p === "adobetarget");
+    const unevaluated = experiments.filter(
+      (p) => p !== "statsig" && p !== "abtasty" && !settings.find((s) => s.platform === p)?.simulated_mode,
+    );
+    const resolvers = experiments.filter((p) => !unevaluated.includes(p));
     const ldNote = unevaluated.length
-      ? ` ${unevaluated.map(label).join(", ")} ${unevaluated.length === 1 ? "isn't" : "aren't"} evaluated by this demo (SDK init + track only), so only Statsig/AB Tasty resolve hero_cta_v1 here.`
+      ? ` ${unevaluated.map(label).join(", ")} ${unevaluated.length === 1 ? "isn't" : "aren't"} evaluated by this demo (SDK init + track only), so only ${resolvers.map(label).join(", ")} resolve${resolvers.length === 1 ? "s" : ""} hero_cta_v1 here.`
       : "";
     conflicts.push({
       id: "dual-experiment",

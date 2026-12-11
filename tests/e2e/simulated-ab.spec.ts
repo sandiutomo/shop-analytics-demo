@@ -1,0 +1,145 @@
+import { test, expect } from '@playwright/test';
+import {
+  collectPageErrors,
+  deleteTestConfig,
+  putTestConfig,
+  removePreviewOverlay,
+} from '../fixtures/helpers';
+
+// Simulated A/B test mode (per-platform Config toggle):
+// - turning the toggle on fills a fake preset ID and swaps the setup disclaimer
+// - at runtime the hero_cta_v1 assignment is simulated locally (sticky per visitor),
+//   no vendor script is requested, experiment_exposure is logged, and the
+//   Insights A/B-test section counts the assignment.
+// Config is deleted after every test.
+
+test.afterEach(async ({ page }) => {
+  await deleteTestConfig(page);
+});
+
+test('Config: Simulated A/B test toggle fills the fake preset and swaps the disclaimer', async ({ page }) => {
+  const errors = collectPageErrors(page);
+  await page.goto('/');
+  await removePreviewOverlay(page);
+
+  await page.getByTestId('config-platform-search-input').fill('LaunchDarkly');
+  await page.getByTestId('config-platform-checkbox-launchdarkly').check();
+  await expect(page.getByTestId('config-configure-section')).toBeVisible();
+
+  const toggle = page.getByTestId('config-simulated-switch-launchdarkly');
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute('aria-checked', 'false');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+  await expect(page.getByTestId('config-analytics-id-input-launchdarkly')).toHaveValue('demo-simulated-client-id');
+  await expect(page.getByTestId('config-launchdarkly-disclaimer')).toContainText('Simulated A/B test is on');
+
+  // Nothing saved in this spec — draft-only.
+  expect(errors).toEqual([]);
+});
+
+const SIMULATED_CASES = [
+  {
+    platform: 'launchdarkly',
+    analytics_id: 'demo-simulated-client-id',
+    provider: 'LaunchDarkly',
+    forbidden: ['launchdarkly'],
+  },
+  {
+    platform: 'optimizely',
+    analytics_id: '1234567890',
+    provider: 'Optimizely',
+    forbidden: ['cdn.optimizely.com'],
+  },
+  {
+    platform: 'adobetarget',
+    analytics_id: 'https://assets.adobedtm.com/demo-simulated/launch/at.js',
+    provider: 'Adobe Target',
+    forbidden: ['assets.adobedtm.com'],
+  },
+  {
+    platform: 'statsig',
+    analytics_id: 'client-DemoSimulatedKey0000000000',
+    provider: 'Statsig',
+    forbidden: ['statsig'],
+  },
+  {
+    platform: 'abtasty',
+    analytics_id: '1234567',
+    extra: '246802',
+    provider: 'AB Tasty',
+    forbidden: ['try.abtasty.com'],
+  },
+] as const;
+
+for (const c of SIMULATED_CASES) {
+  test(`simulated ${c.provider}: local variant badge + exposure, no vendor script`, async ({ page }) => {
+    test.setTimeout(90_000);
+    const vendorRequests: string[] = [];
+    page.on('request', (req) => {
+      const url = req.url();
+      // External vendor hosts only — localhost serves the app's own assets (logos, Vite deps).
+      let host = '';
+      try { host = new URL(url).hostname; } catch { return; }
+      if (host === 'localhost' || host === '127.0.0.1') return;
+      if (c.forbidden.some((needle) => url.includes(needle))) vendorRequests.push(url);
+    });
+
+    await putTestConfig(
+      page,
+      [{ platform: c.platform, analytics_id: c.analytics_id, extra: c.extra ?? null, simulated_mode: true }],
+      { requireConsent: false },
+    );
+
+    await page.goto('/shop');
+    await removePreviewOverlay(page);
+
+    const badge = page.getByTestId('experiment-variant-badge');
+    await expect(badge).toContainText(new RegExp(`A/B test · ${c.provider} · (control|treatment)`), { timeout: 20_000 });
+    const badgeText = (await badge.innerText()).trim();
+    const variant = badgeText.endsWith('treatment') ? 'treatment' : 'control';
+
+    // CTA copy follows the simulated assignment.
+    await expect(page.getByTestId('promo-banner-shop-button')).toContainText(
+      variant === 'control' ? 'Buy now' : 'Discover the product',
+    );
+
+    // Sticky: reloading the shop keeps the same variant.
+    await page.reload();
+    await expect(page.getByTestId('experiment-variant-badge')).toContainText(variant, { timeout: 20_000 });
+
+    // No vendor script was ever requested for the simulated platform.
+    expect(vendorRequests, `vendor requests for ${c.provider}`).toEqual([]);
+
+    // experiment_exposure landed in this tab's event log with the same variant.
+    await expect
+      .poll(
+        async () =>
+          page.evaluate(() => sessionStorage.getItem('aura.events.v3') ?? ''),
+        { message: 'experiment_exposure should be recorded', timeout: 10_000 },
+      )
+      .toContain('experiment_exposure');
+    const eventsRaw = await page.evaluate(() => sessionStorage.getItem('aura.events.v3') ?? '');
+    expect(eventsRaw).toContain('hero_cta_v1');
+    expect(eventsRaw).toContain(`"experiment_variant":"${variant}"`);
+
+    // Insights A/B-test section is showing and has counted at least one assignment.
+    await page.goto('/insights');
+    await removePreviewOverlay(page);
+    await expect(page.getByTestId('experiment-results')).toBeVisible({ timeout: 15_000 });
+    await expect
+      .poll(
+        async () => {
+          const texts = await Promise.all([
+            page.getByTestId('experiment-variant-control').innerText(),
+            page.getByTestId('experiment-variant-treatment').innerText(),
+          ]);
+          const nums = texts.map((t) => Number(/(\d+) assignment observed/.exec(t.replace(/\s+/g, ' '))?.[1] ?? 0));
+          return nums[0] + nums[1];
+        },
+        { message: 'Insights should count the simulated assignment', timeout: 10_000 },
+      )
+      .toBeGreaterThanOrEqual(1);
+  });
+}

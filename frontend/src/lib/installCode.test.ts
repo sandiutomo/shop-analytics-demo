@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/types";
 
 // analytics.ts reads `window` at module scope; stub it before importing.
 (globalThis as Record<string, unknown>).window ??= globalThis;
-const { installCode, PLATFORM_META, parseGroupSpec, parsePosthogExtra } = await import("@/lib/analytics");
+const { installCode, PLATFORM_META, parseGroupSpec, parsePosthogExtra, simulateExperimentVariant, simulatedOn, SIMULATED_EXPERIMENT_PRESET, EXPERIMENTATION_PLATFORMS } = await import("@/lib/analytics");
 const { formatCode } = await import("@/lib/formatCode");
 
 const user = { user_id: "cust_demo_1042", loyalty_tier: "gold" };
@@ -225,5 +225,47 @@ describe("installCode enhanced-conversions comments", () => {
     expect(xOff).toContain("twq('set', 'autoAdvancedMatching', 'false', 'ow-demo123')");
     expect(xOn).toContain('"email_address":"budi@example.com"');
     expect(xOn).not.toContain("autoAdvancedMatching");
+  });
+});
+
+describe("simulated A/B test mode", () => {
+  it("simulateExperimentVariant is deterministic and sticky per visitor", () => {
+    const a = simulateExperimentVariant("visitor-1");
+    expect(simulateExperimentVariant("visitor-1")).toBe(a);
+    expect(["control", "treatment"]).toContain(a);
+  });
+
+  it("simulateExperimentVariant spreads visitors across both variants", () => {
+    const seen = new Set(Array.from({ length: 100 }, (_, i) => simulateExperimentVariant(`visitor-${i}`)));
+    expect(seen).toEqual(new Set(["control", "treatment"]));
+  });
+
+  it("simulatedOn only applies to experimentation platforms with the flag on", () => {
+    expect(simulatedOn({ platform: "launchdarkly", analytics_id: "x", simulated_mode: true })).toBe(true);
+    expect(simulatedOn({ platform: "launchdarkly", analytics_id: "x" })).toBe(false);
+    expect(simulatedOn({ platform: "statsig", analytics_id: "client-x", simulated_mode: false })).toBe(false);
+    expect(simulatedOn({ platform: "mixpanel", analytics_id: "x", simulated_mode: true })).toBe(false);
+  });
+
+  it("fake presets satisfy the backend validators (statsig client- prefix, abtasty numeric campaign)", () => {
+    expect(SIMULATED_EXPERIMENT_PRESET.statsig?.id.startsWith("client-")).toBe(true);
+    expect(SIMULATED_EXPERIMENT_PRESET.abtasty?.extra).toMatch(/^\d+$/);
+    expect(SIMULATED_EXPERIMENT_PRESET.optimizely?.id).toMatch(/^\d+$/);
+    expect(EXPERIMENTATION_PLATFORMS).toEqual(["abtasty", "adobetarget", "launchdarkly", "optimizely", "statsig"]);
+  });
+
+  it("installCode shows a comment-only snippet in simulated mode (no vendor script)", () => {
+    for (const platform of EXPERIMENTATION_PLATFORMS) {
+      const preset = SIMULATED_EXPERIMENT_PRESET[platform];
+      const out = installCode({ platform, analytics_id: preset?.id ?? "x", extra: preset?.extra ?? null, simulated_mode: true }, user);
+      expect(out, platform).toContain("Simulated A/B test is on");
+      expect(out, platform).not.toContain("<script");
+    }
+  });
+
+  it("installCode keeps the real script when simulated mode is off", () => {
+    const out = installCode({ platform: "statsig", analytics_id: "client-realkey" }, user);
+    expect(out).toContain("<script");
+    expect(out).not.toContain("Simulated A/B test is on");
   });
 });

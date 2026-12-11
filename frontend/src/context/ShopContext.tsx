@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import { apiGet } from "@/lib/api";
-import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL } from "@/lib/analytics";
+import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, simulateExperimentVariant, simulatedOn, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL } from "@/lib/analytics";
 import { onAutoHit, setBlockedPlatforms } from "@/lib/netmon";
 import { isConsentExpired, normalizeScenarioId, scenarioById, type ConsentScenarioId } from "@/lib/consentScenarios";
 import { CURRENCY } from "@/lib/products";
@@ -105,7 +105,7 @@ interface ShopCtx {
   track: (name: string, params: Record<string, unknown>, eventId?: string, userData?: UserDataObject) => void;
   visitorId: string;
   experimentVariant: "control" | "treatment" | null;
-  experimentProvider: "Statsig" | "AB Tasty" | null;
+  experimentProvider: "Statsig" | "AB Tasty" | "Adobe Target" | "LaunchDarkly" | "Optimizely" | null;
   experimentReady: boolean;
   clearEvents: () => void;
   cart: CartLine[];
@@ -142,7 +142,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   });
   const [visitorId] = useState(() => getOrCreateId(localStorage, VISITOR_ID_KEY));
   const [experimentVariant, setExperimentVariant] = useState<"control" | "treatment" | null>(null);
-  const [experimentProvider, setExperimentProvider] = useState<"Statsig" | "AB Tasty" | null>(null);
+  const [experimentProvider, setExperimentProvider] = useState<"Statsig" | "AB Tasty" | "Adobe Target" | "LaunchDarkly" | "Optimizely" | null>(null);
   const [experimentLoading, setExperimentLoading] = useState(false);
   const [events, setEvents] = useState<LoggedEvent[]>(() => settleStale(load(sessionStorage, EVENTS_KEY, [])));
   const [cart, setCart] = useState<CartLine[]>(() => load(sessionStorage, CART_KEY, []));
@@ -156,6 +156,9 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [recording, setRecording] = useState<Platform[]>([]);
   const statsigSetting = config?.platforms.find((setting) => setting.platform === "statsig");
   const abtastySetting = config?.platforms.find((setting) => setting.platform === "abtasty");
+  const adobetargetSetting = config?.platforms.find((setting) => setting.platform === "adobetarget");
+  const launchdarklySetting = config?.platforms.find((setting) => setting.platform === "launchdarkly");
+  const optimizelySetting = config?.platforms.find((setting) => setting.platform === "optimizely");
   const experimentConsentAllowed = !config?.require_consent || purposeDecision(EXPERIMENT_PURPOSES, consent) === true;
   const experimentReady = !experimentLoading;
   const [blocked, setBlocked] = useState<Platform[]>(() => {
@@ -173,7 +176,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!experimentConsentAllowed || (!statsigSetting && !abtastySetting)) {
+    if (!experimentConsentAllowed || (!statsigSetting && !abtastySetting && !adobetargetSetting && !launchdarklySetting && !optimizelySetting)) {
       setExperimentVariant(null);
       setExperimentProvider(null);
       setExperimentLoading(false);
@@ -184,14 +187,28 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     setExperimentProvider(null);
     setExperimentLoading(true);
     void (async () => {
+      // Priority: Statsig > AB Tasty (existing order) > Adobe Target > LaunchDarkly > Optimizely.
+      // Simulated mode (per-platform toggle) resolves locally instead of reading the vendor SDK.
       const resolvers = [
         ...(statsigSetting ? [{
           provider: "Statsig" as const,
-          resolve: () => resolveStatsigVariant(statsigSetting, visitorId),
+          resolve: () => simulatedOn(statsigSetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : resolveStatsigVariant(statsigSetting, visitorId),
         }] : []),
         ...(abtastySetting ? [{
           provider: "AB Tasty" as const,
-          resolve: () => resolveAbtastyVariant(abtastySetting),
+          resolve: () => simulatedOn(abtastySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : resolveAbtastyVariant(abtastySetting),
+        }] : []),
+        ...(adobetargetSetting ? [{
+          provider: "Adobe Target" as const,
+          resolve: () => simulatedOn(adobetargetSetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : null,
+        }] : []),
+        ...(launchdarklySetting ? [{
+          provider: "LaunchDarkly" as const,
+          resolve: () => simulatedOn(launchdarklySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : null,
+        }] : []),
+        ...(optimizelySetting ? [{
+          provider: "Optimizely" as const,
+          resolve: () => simulatedOn(optimizelySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : null,
         }] : []),
       ];
       for (const resolver of resolvers) {
@@ -211,7 +228,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       if (active) setExperimentLoading(false);
     })();
     return () => { active = false; };
-  }, [statsigSetting, abtastySetting, experimentConsentAllowed, visitorId]);
+  }, [statsigSetting, abtastySetting, adobetargetSetting, launchdarklySetting, optimizelySetting, experimentConsentAllowed, visitorId]);
 
   useEffect(() => sessionStorage.setItem(EVENTS_KEY, JSON.stringify(events)), [events]);
   useEffect(() => sessionStorage.setItem(CART_KEY, JSON.stringify(cart)), [cart]);

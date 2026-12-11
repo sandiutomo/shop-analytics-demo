@@ -74,6 +74,15 @@ describe("platform conflicts (warnings only, never blocking)", () => {
     expect(ids([setting("launchdarkly")])).not.toContain("dual-experiment");
   });
 
+  it("treats a simulated LaunchDarkly as resolving (no unevaluated note)", () => {
+    const hit = detectPlatformConflicts([
+      setting("statsig"),
+      setting("launchdarkly", { simulated_mode: true }),
+    ]).find((c) => c.id === "dual-experiment");
+    expect(hit).toBeDefined();
+    expect(hit?.detail).not.toMatch(/isn't evaluated by this demo/i);
+  });
+
   it("stays quiet for a clean single-platform stack", () => {
     expect(detectPlatformConflicts([setting("ga4")])).toEqual([]);
     expect(detectPlatformConflicts([])).toEqual([]);

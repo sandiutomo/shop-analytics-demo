@@ -838,7 +838,7 @@ export default function Insights() {
         <h2 className="font-semibold">How to try it</h2>
         <ol className="mt-2 grid gap-3 text-sm text-[#424245] sm:grid-cols-3">
           <li><strong>1.</strong> Browse the store and expand Event Log to inspect each platform’s delivery status.</li>
-          <li><strong>2.</strong> Configure Statsig or AB Tasty and visit the store to receive an experiment assignment.</li>
+          <li><strong>2.</strong> Configure Statsig or AB Tasty with a real experiment, or turn on Simulated A/B test for any experimentation platform, then visit the store to receive an experiment assignment.</li>
           <li><strong>3.</strong> Place a test order to see the purchase event sent from the browser.</li>
         </ol>
         <p className="mt-3 text-xs text-[#6E6E73]">
@@ -851,7 +851,7 @@ export default function Insights() {
         <p className="mt-1 text-sm text-[#6E6E73]">Check which button copy was assigned and whether this tab logged a purchase with that variant.</p>
         {experiment.control.exposures + experiment.treatment.exposures === 0 && (
           <p className="mt-3 rounded-xl bg-[#EAF4FF] p-3 text-sm text-[#424245]" data-testid="experiment-empty-state">
-            No assignment recorded in this tab yet. Enable Statsig or AB Tasty, configure <code>hero_cta_v1</code> with <code>control</code> and <code>treatment</code>, then visit the store.
+            No assignment recorded in this tab yet. Enable Statsig or AB Tasty with a real <code>hero_cta_v1</code> (<code>control</code>/<code>treatment</code>), or turn on Simulated A/B test in Config for any experimentation platform, then visit the store.
           </p>
         )}
         <div className="mt-4 grid gap-3 sm:grid-cols-2">

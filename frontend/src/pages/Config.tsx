@@ -5,7 +5,7 @@ import { Activity, ArrowRight, ArrowUpRight, Braces, Bug, Check, ChevronDown, Co
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, MATCH_KEY_DEFS, clearLastShipping, effectiveMatchData, ensureRequiredMatchKeys, normalizeMatchKey, PRESETS, type MatchKeyDef, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
-import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject, parseGroupSpec, parsePosthogExtra, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
+import { EXPERIMENTATION_PLATFORMS, PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, SIMULATED_EXPERIMENT_PRESET, installCode, kvToObject, parseGroupSpec, parsePosthogExtra, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
 import { DEBUG_DEFAULT, debugSupported } from "@/lib/platformDebug";
 import { userDataSupported } from "@/lib/userData";
 import { detectPlatformConflicts } from "@/lib/platformConflicts";
@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 
-type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; autocapture: Record<string, boolean> }>;
+type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; autocapture: Record<string, boolean> }>;
 const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
 const GROUP_SHORT_LABEL: Record<string, string> = { web: "Web", tagcdp: "Tag/CDP", product: "Product", replay: "Replay", engagement: "Engagement", experimentation: "Experimentation", ads: "Ads" };
 // Tag-management / pipeline platforms load a library or collector hook — the
@@ -81,7 +81,7 @@ const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   xpixel: "Sends Customer match data (em→email_address, ph→phone_number, fn→first_name, ln→last_name, external_id) in the twq config call for matching; the pixel hashes values in-browser. Sent only with advertising consent.",
 };
 const emptyDraft = (): Draft =>
-  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, autocapture: autocaptureDefaults(p) }])) as Draft;
+  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, simulated: false, autocapture: autocaptureDefaults(p) }])) as Draft;
 
 function isSecureGatewayUrl(value: string) {
   try {
@@ -207,7 +207,7 @@ export default function Config() {
     if (!config?.configured) return;
     const d = emptyDraft();
     for (const s of config.platforms)
-      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100, debug: s.debug_mode ?? DEBUG_DEFAULT[s.platform] ?? false, userData: s.user_data_enabled ?? false, autocapture: { ...autocaptureDefaults(s.platform), ...s.autocapture_options } };
+      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100, debug: s.debug_mode ?? DEBUG_DEFAULT[s.platform] ?? false, userData: s.user_data_enabled ?? false, simulated: s.simulated_mode ?? false, autocapture: { ...autocaptureDefaults(s.platform), ...s.autocapture_options } };
     setDraft(d);
     const loadedCustom = config.custom_params.filter((row) => row.key !== "campaign_name");
     const isUserIdRow = (row: KeyValue) => row.key.trim().toLowerCase() === "user_id";
@@ -278,6 +278,7 @@ export default function Config() {
     debug_mode: debugSupported(p) ? draft[p].debug : null,
     user_data_enabled: userDataSupported(p) ? draft[p].userData : null,
     autocapture_options: autocaptureSupported(p) ? draft[p].autocapture : null,
+    simulated_mode: EXPERIMENTATION_PLATFORMS.includes(p) ? draft[p].simulated : null,
   }));
   const shown = preview && draft[preview].enabled ? preview : enabled[0];
   const focusedPlatform = focusPlatform && draft[focusPlatform].enabled ? focusPlatform : enabled[0] ?? null;
@@ -335,7 +336,7 @@ export default function Config() {
     }
     const d = emptyDraft();
     for (const [p, v] of Object.entries(ps.platforms) as [Platform, NonNullable<Preset["platforms"][Platform]>][])
-      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, autocapture: autocaptureDefaults(p) };
+      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, simulated: false, autocapture: autocaptureDefaults(p) };
     setDraft(d);
     setCustom(ps.custom);
     setUserId(ps.userId || DEMO_USER_ID);
@@ -387,7 +388,7 @@ export default function Config() {
               <FlaskConical className="size-3.5 shrink-0 text-[#B54708]" aria-hidden />
               <span>A/B testing setup</span>
             </div>
-            <p className="pl-5">{EXPERIMENTATION_SETUP[p]}</p>
+            <p className="pl-5">{draft[p].simulated ? <>Simulated A/B test is on. The demo fills a fake preset ID and assigns <SetupCode>hero_cta_v1</SetupCode> locally — no experiment needs to exist in {meta.short}, and no vendor script is loaded. Turn the toggle off to use a real {meta.short} configuration.</> : EXPERIMENTATION_SETUP[p]}</p>
           </div>
         )}
         {TAG_MANAGEMENT_DISCLAIMER[p] && (
@@ -473,6 +474,30 @@ export default function Config() {
             data-testid={`config-userdata-switch-${p}`}
           >
             <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].userData ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+          </button>
+        </div>
+      )}
+      {EXPERIMENTATION_PLATFORMS.includes(p) && (
+        <div className="flex items-start gap-3 rounded-xl border border-[#F2D492] bg-[#FFF7E6] p-3" data-testid={`config-simulated-row-${p}`}>
+          <FlaskConical className="mt-0.5 size-4 shrink-0 text-[#B54708]" />
+          <div className="flex-1">
+            <p className="text-xs font-medium text-[#7A4A00]">Simulated A/B test</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">Fills a fake preset ID and assigns <span className="font-mono">hero_cta_v1</span> locally. No real experiment needed, and no vendor script is loaded.</p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={draft[p].simulated}
+            aria-label={`Simulated A/B test for ${meta.short}`}
+            onClick={() => setDraft((d) => {
+              const on = !d[p].simulated;
+              const preset = SIMULATED_EXPERIMENT_PRESET[p];
+              return { ...d, [p]: { ...d[p], simulated: on, ...(on && preset ? { id: d[p].id.trim() ? d[p].id : preset.id, extra: preset.extra && !d[p].extra.trim() ? preset.extra : d[p].extra } : {}) } };
+            })}
+            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].simulated ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+            data-testid={`config-simulated-switch-${p}`}
+          >
+            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].simulated ? "translate-x-[18px]" : "translate-x-0.5"}`} />
           </button>
         </div>
       )}
