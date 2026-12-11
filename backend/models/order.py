@@ -33,6 +33,9 @@ class OrderCreate(BaseModel):
     shipping: ShippingInfo
     payment_type: str = Field(min_length=1)
     coupon: Optional[str] = None
+    # Set only by the free_express_threshold_v1 treatment when Express shipping
+    # is waived. The router re-validates the threshold server-side.
+    free_express_applied: bool = False
 
     @field_validator("coupon")
     @classmethod
@@ -55,6 +58,7 @@ class Order(BaseModel):
     subtotal: float
     coupon: Optional[str] = None
     discount: float = 0
+    free_express_applied: bool = False
     shipping_cost: float
     tax: float
     total: float

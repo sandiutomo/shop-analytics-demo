@@ -19,6 +19,44 @@ test.afterEach(async ({ page }) => {
   await deleteTestConfig(page);
 });
 
+// FNV-1a bucket mirror (lib/analytics.ts experimentBucket) so tests can pick a
+// visitor ID that lands in a known free_express_threshold_v1 variant at 50%.
+function experimentBucketFor(key: string, visitorId: string): number {
+  const text = `${key}:${visitorId}`;
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    hash ^= text.charCodeAt(i);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return (hash >>> 0) % 100;
+}
+
+function visitorIdForVariant(key: string, treatment: boolean): string {
+  for (let n = 1; n <= 1000; n++) {
+    const id = `e2e-visitor-${n}`;
+    if ((experimentBucketFor(key, id) < 50) === treatment) return id;
+  }
+  throw new Error(`no candidate visitor ID for ${key} treatment=${treatment}`);
+}
+
+async function gotoCartWithVisitor(page: import('@playwright/test').Page, visitorId: string) {
+  await page.goto('/shop');
+  await removePreviewOverlay(page);
+  await page.evaluate((id) => localStorage.setItem('sdc.visitor.id', id), visitorId);
+  await page.goto('/product/1');
+  await removePreviewOverlay(page);
+  await page.getByTestId('product-add-to-cart-button').click();
+  await page.waitForURL('**/cart');
+  await expect(page.getByTestId('cart-line-1')).toBeVisible({ timeout: 20_000 });
+  // Collapse the EventDock so its panel cannot intercept checkout clicks.
+  const collapse = page.getByTestId('event-dock-collapse-button');
+  await collapse.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {});
+  if (await collapse.isVisible()) {
+    await collapse.click();
+    await expect(page.getByTestId('event-dock-toggle-button')).toBeVisible();
+  }
+}
+
 test('Config: Simulated A/B test toggle fills the fake preset and swaps the disclaimer', async ({ page }) => {
   const errors = collectPageErrors(page);
   await page.goto('/');
@@ -220,6 +258,77 @@ test('simulated allocation 90: popover bucket consistent with 90% treatment', as
     new RegExp(`A/B test · LaunchDarkly · ${flipped}`),
     { timeout: 20_000 },
   );
+});
+
+test('simulated free Express threshold: progress at qty 6, fee waived at qty 7', async ({ page }) => {
+  test.setTimeout(120_000);
+  await putTestConfig(
+    page,
+    [{ platform: 'launchdarkly', analytics_id: 'demo-simulated-client-id', extra: null, simulated_mode: true }],
+    { requireConsent: false },
+  );
+
+  const treatmentVisitor = visitorIdForVariant('free_express_threshold_v1', true);
+  await gotoCartWithVisitor(page, treatmentVisitor);
+
+  // Qty 1: Rp159.840 of Rp1.000.000 → Rp840.160 remaining.
+  await expect(page.getByTestId('free-express-progress')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('free-express-remaining')).toContainText('840.160');
+
+  // Qty 6: Rp959.040 → Rp40.960 remaining, Express still Rp150.000.
+  for (let i = 0; i < 5; i++) await page.getByTestId('cart-qty-increase').click();
+  await expect(page.getByTestId('cart-qty-value')).toHaveText('6');
+  await expect(page.getByTestId('free-express-remaining')).toContainText('40.960');
+  await expect(page.getByTestId('checkout-shipping-tier-express')).toContainText('150.000');
+
+  // Qty 7: Rp1.118.880 discounted subtotal → unlocked, Express shows Free.
+  await page.getByTestId('cart-qty-increase').click();
+  await expect(page.getByTestId('cart-qty-value')).toHaveText('7');
+  await expect(page.getByTestId('free-express-unlocked')).toBeVisible();
+  await expect(page.getByTestId('checkout-express-free-badge')).toBeVisible();
+
+  await page.getByTestId('checkout-shipping-tier-express').click();
+  await expect(page.getByTestId('checkout-shipping-cost')).toHaveText('Free');
+
+  await page.getByTestId('checkout-shipping-continue-button').click();
+  await page.getByTestId('checkout-payment-continue-button').click();
+  await page.getByTestId('checkout-place-order-button').click();
+  await page.waitForURL(/\/thank-you\//);
+  await expect(page.getByTestId('thank-you-total')).toContainText('1.241.957');
+
+  const eventsRaw = await page.evaluate(() => sessionStorage.getItem('aura.events.v3') ?? '');
+  expect(eventsRaw).toContain('free_express_threshold_v1');
+  expect(eventsRaw).toContain('"free_express_threshold_v1_variant":"treatment"');
+  expect(eventsRaw).toContain('"free_express_applied":true');
+
+  await page.goto('/insights');
+  await removePreviewOverlay(page);
+  await expect(page.getByTestId('free-express-variant-treatment')).toContainText('1 assignment observed');
+  await expect(page.getByTestId('free-express-variant-treatment')).toContainText('1.241.957');
+});
+
+test('simulated free Express control: no progress, Express fee applies', async ({ page }) => {
+  test.setTimeout(120_000);
+  await putTestConfig(
+    page,
+    [{ platform: 'launchdarkly', analytics_id: 'demo-simulated-client-id', extra: null, simulated_mode: true }],
+    { requireConsent: false },
+  );
+
+  const controlVisitor = visitorIdForVariant('free_express_threshold_v1', false);
+  await gotoCartWithVisitor(page, controlVisitor);
+
+  await expect(page.getByTestId('cart-line-1')).toBeVisible();
+  // Assignment resolves async; wait for the free-express exposure to land, then assert control UI.
+  await expect
+    .poll(
+      async () => page.evaluate(() => sessionStorage.getItem('aura.events.v3') ?? ''),
+      { message: 'free-express exposure should be recorded', timeout: 20_000 },
+    )
+    .toContain('free_express_threshold_v1');
+  await expect(page.getByTestId('free-express-progress')).toHaveCount(0);
+  await page.getByTestId('checkout-shipping-tier-express').click();
+  await expect(page.getByTestId('checkout-shipping-cost')).toContainText('150.000');
 });
 
 test('real (non-simulated) LaunchDarkly: no Swap variant button or border badge', async ({ page }) => {

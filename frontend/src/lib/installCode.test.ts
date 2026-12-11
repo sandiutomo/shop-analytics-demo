@@ -315,6 +315,24 @@ describe("simulated A/B test mode", () => {
     }
   });
 
+  it("experiment keys bucket independently (same visitor can differ per experiment)", () => {
+    const heroFree = ["visitor-1", "visitor-2", "visitor-a", "cust_demo_1042"].map(
+      (id) => simulateExperimentVariant(id, "free_express_threshold_v1"),
+    );
+    expect(heroFree.every((v) => ["control", "treatment"].includes(v))).toBe(true);
+    expect(experimentBucket("visitor-1", "free_express_threshold_v1")).toBe(experimentBucket("visitor-1", "free_express_threshold_v1"));
+    expect(simulateExperimentVariant("visitor-1", "free_express_threshold_v1")).toBe(
+      experimentBucket("visitor-1", "free_express_threshold_v1") < 50 ? "treatment" : "control",
+    );
+  });
+
+  it("Statsig install snippet resolves both demo experiments", () => {
+    const out = installCode({ platform: "statsig", analytics_id: "client-realkey" }, user);
+    expect(out).toContain('"hero_cta_v1"');
+    expect(out).toContain('"free_express_threshold_v1"');
+    expect(out).toContain("getExperiment(key)");
+  });
+
   it("installCode keeps the real script when simulated mode is off", () => {
     const out = installCode({ platform: "statsig", analytics_id: "client-realkey" }, user);
     expect(out).toContain("<script");

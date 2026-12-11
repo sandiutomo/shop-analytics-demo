@@ -52,8 +52,8 @@ const SetupCode = ({ children }: { children: ReactNode }) => <code className="ro
 // A/B testing platforms: the experiment must exist in the platform, with the
 // exact hero_cta_v1 / control / treatment naming the demo resolves.
 const EXPERIMENTATION_SETUP: Partial<Record<Platform, ReactNode>> = {
-  statsig: <>Use a Statsig <SetupCode>client-</SetupCode> SDK key. Create the <SetupCode>hero_cta_v1</SetupCode> experiment with a <SetupCode>variant</SetupCode> parameter set to <SetupCode>control</SetupCode> or <SetupCode>treatment</SetupCode>, both groups in allocation. The demo resolves your variant on /shop and fires <SetupCode>experiment_exposure</SetupCode> (sticky per browser — clear <SetupCode>sdc.visitor.id</SetupCode> to retest).</>,
-  abtasty: <>Name the campaign <SetupCode>hero_cta_v1</SetupCode> with variations exactly <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>, and enter its campaign ID below. The demo resolves your variation on /shop and fires <SetupCode>experiment_exposure</SetupCode>.</>,
+  statsig: <>Use a Statsig <SetupCode>client-</SetupCode> SDK key. Create <SetupCode>hero_cta_v1</SetupCode> (promo CTA copy) and <SetupCode>free_express_threshold_v1</SetupCode> (free Express shipping in cart) experiments, each with a <SetupCode>variant</SetupCode> parameter set to <SetupCode>control</SetupCode> or <SetupCode>treatment</SetupCode>, both groups in allocation. The demo resolves hero on /shop and the shipping threshold on /cart, and fires <SetupCode>experiment_exposure</SetupCode> for each (sticky per browser — clear <SetupCode>sdc.visitor.id</SetupCode> to retest).</>,
+  abtasty: <>Name the campaign <SetupCode>hero_cta_v1</SetupCode> with variations exactly <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>, and enter its campaign ID below. The demo resolves your variation on /shop and fires <SetupCode>experiment_exposure</SetupCode>. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> real AB Tasty resolves hero only (one campaign ID) — the cart threshold needs real Statsig or Simulated A/B test.</>,
   launchdarkly: <>Create the <SetupCode>hero_cta_v1</SetupCode> flag/experiment in LaunchDarkly with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> unlike Statsig/AB Tasty, it only initializes the SDK and sends <SetupCode>track</SetupCode> events — no flag evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
   optimizely: <>Create the <SetupCode>hero_cta_v1</SetupCode> experiment in Optimizely with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> like LaunchDarkly, it only loads the project script and sends <SetupCode>trackEvent</SetupCode> events — no experiment evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
   adobetarget: <>Create the <SetupCode>hero_cta_v1</SetupCode> activity in Adobe Target with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> experiences and enter your <SetupCode>at.js</SetupCode> script URL below. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> it only loads at.js and sends <SetupCode>sendEvents</SetupCode> calls — no offer evaluation or variant assignment.</>,
@@ -389,7 +389,7 @@ export default function Config() {
               <FlaskConical className="size-3.5 shrink-0 text-[#B54708]" aria-hidden />
               <span>A/B testing setup</span>
             </div>
-            <p className="pl-5">{draft[p].simulated ? <>Simulated A/B test is on. The demo fills a fake preset ID and assigns <SetupCode>hero_cta_v1</SetupCode> locally — no experiment needs to exist in {meta.short}, and no vendor script is loaded. Turn the toggle off to use a real {meta.short} configuration.</> : EXPERIMENTATION_SETUP[p]}</p>
+            <p className="pl-5">{draft[p].simulated ? <>Simulated A/B test is on. The demo fills a fake preset ID and assigns <SetupCode>hero_cta_v1</SetupCode> and <SetupCode>free_express_threshold_v1</SetupCode> locally — no experiment needs to exist in {meta.short}, and no vendor script is loaded. Turn the toggle off to use a real {meta.short} configuration.</> : EXPERIMENTATION_SETUP[p]}</p>
           </div>
         )}
         {TAG_MANAGEMENT_DISCLAIMER[p] && (
@@ -483,7 +483,7 @@ export default function Config() {
           <FlaskConical className="mt-0.5 size-4 shrink-0 text-[#B54708]" />
           <div className="flex-1">
             <p className="text-xs font-medium text-[#7A4A00]">Simulated A/B test</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">Fills a fake preset ID and assigns <span className="font-mono">hero_cta_v1</span> locally. No real experiment needed, and no vendor script is loaded.</p>
+            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">Fills a fake preset ID and assigns <span className="font-mono">hero_cta_v1</span> and <span className="font-mono">free_express_threshold_v1</span> locally. No real experiment needed, and no vendor script is loaded.</p>
           </div>
           <button
             type="button"
@@ -532,7 +532,7 @@ export default function Config() {
               <span className="text-xs text-[#86868B]">%</span>
             </span>
           </div>
-          <p className="text-[11px] leading-relaxed text-[#6E6E73]">{100 - draft[p].allocation}% of simulated visitors → control · {draft[p].allocation}% → treatment (<span className="font-mono">hero_cta_v1</span> bucket 0–99 per visitor, sticky).</p>
+          <p className="text-[11px] leading-relaxed text-[#6E6E73]">{100 - draft[p].allocation}% of simulated visitors → control · {draft[p].allocation}% → treatment (each demo experiment buckets 0–99 per visitor, sticky).</p>
         </div>
       )}
       {p in REPLAY_DEFAULT && (

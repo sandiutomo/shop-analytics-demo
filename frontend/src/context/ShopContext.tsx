@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import { apiGet } from "@/lib/api";
-import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, simulateExperimentVariant, simulatedAllocation, simulatedOn, swappedVisitorId, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL } from "@/lib/analytics";
+import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, simulateExperimentVariant, simulatedAllocation, simulatedOn, swappedVisitorId, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL, EXPERIMENT_KEYS, type ExperimentKey, type ExperimentVariant } from "@/lib/analytics";
 import { onAutoHit, setBlockedPlatforms } from "@/lib/netmon";
 import { isConsentExpired, normalizeScenarioId, scenarioById, type ConsentScenarioId } from "@/lib/consentScenarios";
 import { CURRENCY } from "@/lib/products";
@@ -25,7 +25,7 @@ const IDENTIFY_MARK = "aura.identify.mark";
 const BLOCKED_KEY = "aura.adblock.sim";
 const VISITOR_ID_KEY = "sdc.visitor.id";
 const EXPERIMENT_ASSIGNED_KEY = "aura.experiment.assigned.v1"; // simulated assignment time (badge provenance popover)
-const ACTIVE_EXPERIMENT = "hero_cta_v1";
+const HERO_EXPERIMENT: ExperimentKey = EXPERIMENT_KEYS[0];
 const SCENARIO_KEY = "aura.consent.scenario.v1";
 const EXPIRY_KEY = "aura.consent.expiryDays.v1";
 
@@ -46,16 +46,29 @@ function loadSavedConsent(): Consent | null {
   }
 }
 
-/** First-seen assignment time for this simulated visitor (sticky with the visitor ID;
- *  a swapped visitor ID starts a new assignment). Real providers assign server-side → null. */
-function simulatedAssignedAt(visitorId: string): string | null {
-  const key = `${ACTIVE_EXPERIMENT}:${visitorId}`;
+/** First-seen assignment time for this simulated visitor + experiment (sticky with the
+ *  visitor ID; a swapped visitor ID starts a new assignment). Real providers assign
+ *  server-side → null. Storage is a map keyed `<experiment>:<visitorId>`; the legacy
+ *  single `{key, at}` shape (hero only) is migrated on read. */
+function simulatedAssignedAt(experimentKey: ExperimentKey, visitorId: string): string | null {
+  const storageKey = `${experimentKey}:${visitorId}`;
   try {
     const raw = localStorage.getItem(EXPERIMENT_ASSIGNED_KEY);
-    const parsed = raw ? (JSON.parse(raw) as { key?: unknown; at?: unknown }) : null;
-    if (parsed?.key === key && typeof parsed.at === "string") return parsed.at;
+    const parsed: unknown = raw ? JSON.parse(raw) : null;
+    const map: Record<string, string> = {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+      const record = parsed as Record<string, unknown>;
+      if (typeof record.key === "string" && typeof record.at === "string") {
+        map[record.key] = record.at;
+      } else {
+        for (const [k, v] of Object.entries(record)) if (typeof v === "string") map[k] = v;
+      }
+    }
+    const existing = map[storageKey];
+    if (existing) return existing;
     const at = new Date().toISOString();
-    localStorage.setItem(EXPERIMENT_ASSIGNED_KEY, JSON.stringify({ key, at }));
+    map[storageKey] = at;
+    localStorage.setItem(EXPERIMENT_ASSIGNED_KEY, JSON.stringify(map));
     return at;
   } catch {
     return null;
@@ -115,14 +128,28 @@ export function toItem(p: DummyProduct, quantity = 1, index?: number) {
   };
 }
 
+export type ExperimentProvider = "Statsig" | "AB Tasty" | "Adobe Target" | "LaunchDarkly" | "Optimizely";
+
+export interface ExperimentAssignment {
+  key: ExperimentKey;
+  variant: ExperimentVariant;
+  provider: ExperimentProvider;
+  simulated: boolean;
+  allocation: number;
+  assignedAt: string | null;
+}
+
 interface ShopCtx {
   config: AnalyticsConfig | undefined;
   configLoading: boolean;
   events: LoggedEvent[];
   track: (name: string, params: Record<string, unknown>, eventId?: string, userData?: UserDataObject) => void;
   visitorId: string;
-  experimentVariant: "control" | "treatment" | null;
-  experimentProvider: "Statsig" | "AB Tasty" | "Adobe Target" | "LaunchDarkly" | "Optimizely" | null;
+  /** Active assignments by experiment key (hero + free-Express threshold). */
+  experiments: Partial<Record<ExperimentKey, ExperimentAssignment>>;
+  /** Hero aliases — the promo banner reads these; keep in sync with experiments.hero_cta_v1. */
+  experimentVariant: ExperimentVariant | null;
+  experimentProvider: ExperimentProvider | null;
   experimentSimulated: boolean;
   experimentAllocation: number;
   experimentAssignedAt: string | null;
@@ -162,11 +189,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     queryFn: () => apiGet<AnalyticsConfig>("/config"),
   });
   const [visitorId] = useState(() => getOrCreateId(localStorage, VISITOR_ID_KEY));
-  const [experimentVariant, setExperimentVariant] = useState<"control" | "treatment" | null>(null);
-  const [experimentProvider, setExperimentProvider] = useState<"Statsig" | "AB Tasty" | "Adobe Target" | "LaunchDarkly" | "Optimizely" | null>(null);
-  const [experimentSimulated, setExperimentSimulated] = useState(false);
-  const [experimentAllocation, setExperimentAllocation] = useState(50);
-  const [experimentAssignedAt, setExperimentAssignedAt] = useState<string | null>(null);
+  const [experiments, setExperiments] = useState<Partial<Record<ExperimentKey, ExperimentAssignment>>>({});
   const [experimentLoading, setExperimentLoading] = useState(false);
   const [events, setEvents] = useState<LoggedEvent[]>(() => settleStale(load(sessionStorage, EVENTS_KEY, [])));
   const [cart, setCart] = useState<CartLine[]>(() => load(sessionStorage, CART_KEY, []));
@@ -184,6 +207,12 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const launchdarklySetting = config?.platforms.find((setting) => setting.platform === "launchdarkly");
   const optimizelySetting = config?.platforms.find((setting) => setting.platform === "optimizely");
   const experimentConsentAllowed = !config?.require_consent || purposeDecision(EXPERIMENT_PURPOSES, consent) === true;
+  const heroAssignment = experiments[HERO_EXPERIMENT] ?? null;
+  const experimentVariant = heroAssignment?.variant ?? null;
+  const experimentProvider = heroAssignment?.provider ?? null;
+  const experimentSimulated = heroAssignment?.simulated ?? false;
+  const experimentAllocation = heroAssignment?.allocation ?? 50;
+  const experimentAssignedAt = heroAssignment?.assignedAt ?? null;
   const experimentReady = !experimentLoading;
   const [blocked, setBlocked] = useState<Platform[]>(() => {
     const list = load<Platform[]>(localStorage, BLOCKED_KEY, []);
@@ -201,20 +230,12 @@ export function ShopProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!experimentConsentAllowed || (!statsigSetting && !abtastySetting && !adobetargetSetting && !launchdarklySetting && !optimizelySetting)) {
-      setExperimentVariant(null);
-      setExperimentProvider(null);
-      setExperimentSimulated(false);
-      setExperimentAllocation(50);
-      setExperimentAssignedAt(null);
+      setExperiments({});
       setExperimentLoading(false);
       return;
     }
     let active = true;
-    setExperimentVariant(null);
-    setExperimentProvider(null);
-    setExperimentSimulated(false);
-    setExperimentAllocation(50);
-    setExperimentAssignedAt(null);
+    setExperiments({});
     setExperimentLoading(true);
     void (async () => {
       // Priority: Statsig > AB Tasty (existing order) > Adobe Target > LaunchDarkly > Optimizely.
@@ -224,50 +245,57 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           provider: "Statsig" as const,
           simulated: simulatedOn(statsigSetting),
           allocation: simulatedAllocation(statsigSetting),
-          resolve: () => simulatedOn(statsigSetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT, simulatedAllocation(statsigSetting)) : resolveStatsigVariant(statsigSetting, visitorId),
+          resolve: (key: ExperimentKey) => simulatedOn(statsigSetting) ? simulateExperimentVariant(visitorId, key, simulatedAllocation(statsigSetting)) : resolveStatsigVariant(statsigSetting, visitorId, key),
         }] : []),
         ...(abtastySetting ? [{
           provider: "AB Tasty" as const,
           simulated: simulatedOn(abtastySetting),
           allocation: simulatedAllocation(abtastySetting),
-          resolve: () => simulatedOn(abtastySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT, simulatedAllocation(abtastySetting)) : resolveAbtastyVariant(abtastySetting),
+          // Real AB Tasty resolves hero only (one campaign ID in `extra`); simulated resolves every key.
+          resolve: (key: ExperimentKey) => simulatedOn(abtastySetting) ? simulateExperimentVariant(visitorId, key, simulatedAllocation(abtastySetting)) : key === HERO_EXPERIMENT ? resolveAbtastyVariant(abtastySetting, key) : null,
         }] : []),
         ...(adobetargetSetting ? [{
           provider: "Adobe Target" as const,
           simulated: simulatedOn(adobetargetSetting),
           allocation: simulatedAllocation(adobetargetSetting),
-          resolve: () => simulatedOn(adobetargetSetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT, simulatedAllocation(adobetargetSetting)) : null,
+          resolve: (key: ExperimentKey) => simulatedOn(adobetargetSetting) ? simulateExperimentVariant(visitorId, key, simulatedAllocation(adobetargetSetting)) : null,
         }] : []),
         ...(launchdarklySetting ? [{
           provider: "LaunchDarkly" as const,
           simulated: simulatedOn(launchdarklySetting),
           allocation: simulatedAllocation(launchdarklySetting),
-          resolve: () => simulatedOn(launchdarklySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT, simulatedAllocation(launchdarklySetting)) : null,
+          resolve: (key: ExperimentKey) => simulatedOn(launchdarklySetting) ? simulateExperimentVariant(visitorId, key, simulatedAllocation(launchdarklySetting)) : null,
         }] : []),
         ...(optimizelySetting ? [{
           provider: "Optimizely" as const,
           simulated: simulatedOn(optimizelySetting),
           allocation: simulatedAllocation(optimizelySetting),
-          resolve: () => simulatedOn(optimizelySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT, simulatedAllocation(optimizelySetting)) : null,
+          resolve: (key: ExperimentKey) => simulatedOn(optimizelySetting) ? simulateExperimentVariant(visitorId, key, simulatedAllocation(optimizelySetting)) : null,
         }] : []),
       ];
-      for (const resolver of resolvers) {
-        try {
-          const variant = await resolver.resolve();
-          if (variant) {
-            if (active) {
-              setExperimentVariant(variant);
-              setExperimentProvider(resolver.provider);
-              setExperimentSimulated(resolver.simulated);
-              setExperimentAllocation(resolver.allocation);
-              setExperimentAssignedAt(resolver.simulated ? simulatedAssignedAt(visitorId) : null);
+      // Resolve every experiment key independently (same provider priority per key).
+      const resolvedAssignments: Partial<Record<ExperimentKey, ExperimentAssignment>> = {};
+      for (const key of EXPERIMENT_KEYS) {
+        for (const resolver of resolvers) {
+          try {
+            const variant = await resolver.resolve(key);
+            if (variant) {
+              resolvedAssignments[key] = {
+                key,
+                variant,
+                provider: resolver.provider,
+                simulated: resolver.simulated,
+                allocation: resolver.allocation,
+                assignedAt: resolver.simulated ? simulatedAssignedAt(key, visitorId) : null,
+              };
+              break;
             }
-            break;
+          } catch (error: unknown) {
+            console.warn(`Could not resolve ${resolver.provider} ${key} assignment`, error);
           }
-        } catch (error: unknown) {
-          console.warn(`Could not resolve ${resolver.provider} hero CTA assignment`, error);
         }
       }
+      if (active) setExperiments(resolvedAssignments);
       if (active) setExperimentLoading(false);
     })();
     return () => { active = false; };
@@ -456,8 +484,11 @@ export function ShopProvider({ children }: { children: ReactNode }) {
           ...eventParams,
           ...kvToObject(config.custom_params),
           ...attributionEventParams(attribution),
-          ...(eventName === "purchase" && experimentVariant
-            ? { experiment_key: ACTIVE_EXPERIMENT, experiment_variant: experimentVariant }
+          ...(eventName === "purchase" && experiments[HERO_EXPERIMENT]
+            ? { experiment_key: HERO_EXPERIMENT, experiment_variant: experiments[HERO_EXPERIMENT].variant }
+            : {}),
+          ...(eventName === "purchase" && experiments.free_express_threshold_v1
+            ? { free_express_threshold_v1_variant: experiments.free_express_threshold_v1.variant }
             : {}),
         };
         const dispatches = dispatchAll(id, eventName, payload, ud);
@@ -474,14 +505,15 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       }
       fire(name, params, eventId, userData);
     },
-    [config, addEvent, boot, attribution, experimentVariant, pathname],
+    [config, addEvent, boot, attribution, experiments, pathname],
   );
 
   // Simulated mode only (button gated on experimentSimulated): reassign this browser to the
   // opposite hero_cta_v1 variant by storing a visitor ID that hashes there, then reload.
+  // The swapped ID also re-buckets the other experiments; the hero capsule is the only swap UI in v1.
   const swapExperimentVariant = useCallback(() => {
     try {
-      localStorage.setItem(VISITOR_ID_KEY, swappedVisitorId(visitorId, ACTIVE_EXPERIMENT, experimentAllocation));
+      localStorage.setItem(VISITOR_ID_KEY, swappedVisitorId(visitorId, HERO_EXPERIMENT, experimentAllocation));
     } catch {
       // storage unavailable — reload still re-resolves with the existing ID
     }
@@ -495,6 +527,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       events,
       track,
       visitorId,
+      experiments,
       experimentVariant,
       experimentProvider,
       experimentSimulated,
@@ -530,7 +563,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       setConsentExpiryDays,
       expireConsentNow,
     }),
-    [config, configLoading, events, track, visitorId, experimentVariant, experimentProvider, experimentSimulated, experimentAllocation, experimentAssignedAt, swapExperimentVariant, experimentReady, cart, dockOpen, consent, setConsent, attribution, recordAttribution, clearAttribution, consentOpen, blocked, toggleBlocked, recording, autoHits, clearAutoHits, consentScenario, setConsentScenario, consentExpiryDays, setConsentExpiryDays, expireConsentNow],
+    [config, configLoading, events, track, visitorId, experiments, experimentVariant, experimentProvider, experimentSimulated, experimentAllocation, experimentAssignedAt, swapExperimentVariant, experimentReady, cart, dockOpen, consent, setConsent, attribution, recordAttribution, clearAttribution, consentOpen, blocked, toggleBlocked, recording, autoHits, clearAutoHits, consentScenario, setConsentScenario, consentExpiryDays, setConsentExpiryDays, expireConsentNow],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

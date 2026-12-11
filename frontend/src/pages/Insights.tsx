@@ -9,7 +9,8 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import PlatformIcon from "@/components/PlatformIcon";
 import { PLATFORM_META, PLATFORM_ORDER, PLATFORM_PURPOSES } from "@/lib/analytics";
-import { summarizeExperimentEvents } from "@/lib/experimentInsights";
+import { summarizeAllExperimentEvents } from "@/lib/experimentInsights";
+import { idr } from "@/lib/products";
 import {
   DECODER_EXAMPLES,
   GCS_EXAMPLES,
@@ -717,7 +718,9 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
 
 export default function Insights() {
   const { events, clearEvents, config } = useShop();
-  const experiment = summarizeExperimentEvents(events);
+  const experiment = summarizeAllExperimentEvents(events);
+  const heroExperiment = experiment.hero_cta_v1;
+  const freeExpressExperiment = experiment.free_express_threshold_v1;
   /** A/B test section only appears when an experimentation platform is actually on in the saved config. */
   const experimentPlatformOn = (config?.platforms ?? []).some((s) => s.platform === "statsig" || s.platform === "abtasty" || s.platform === "launchdarkly" || s.platform === "optimizely" || s.platform === "adobetarget");
   /** Sticky section-nav scrollspy: highlight the section currently in view. */
@@ -820,7 +823,7 @@ export default function Insights() {
           <p className="flex items-center gap-2 text-sm font-medium text-[#0071E3]"><Activity className="size-4" /> Analytics lab</p>
           <h1 className="mt-2 text-3xl font-semibold sm:text-4xl">See how store events flow.</h1>
           <p className="mt-2 max-w-2xl text-sm text-[#6E6E73]">
-            Inspect browser-to-platform delivery in the Event Log and preview the CTA experiment assignment in this tab.
+            Inspect browser-to-platform delivery in the Event Log and preview experiment assignments in this tab.
           </p>
         </div>
         <Button
@@ -838,7 +841,7 @@ export default function Insights() {
         <h2 className="font-semibold">How to try it</h2>
         <ol className="mt-2 grid gap-3 text-sm text-[#424245] sm:grid-cols-3">
           <li><strong>1.</strong> Browse the store and expand Event Log to inspect each platform’s delivery status.</li>
-          <li><strong>2.</strong> Configure Statsig or AB Tasty with a real experiment, or turn on Simulated A/B test for any experimentation platform, then visit the store to receive an experiment assignment.</li>
+          <li><strong>2.</strong> Configure Statsig with the real <code>hero_cta_v1</code> and <code>free_express_threshold_v1</code> experiments, AB Tasty with real <code>hero_cta_v1</code> only, or turn on Simulated A/B test for any experimentation platform, then visit the store and cart to receive experiment assignments.</li>
           <li><strong>3.</strong> Place a test order to see the purchase event sent from the browser.</li>
         </ol>
         <p className="mt-3 text-xs text-[#6E6E73]">
@@ -847,27 +850,63 @@ export default function Insights() {
       </section>
 
       <section id="insights-experiment-results" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="experiment-results">
-        <h2 className="flex items-center gap-2 text-lg font-semibold"><FlaskConical className="size-5 text-[#0071E3]" /> CTA A/B test</h2>
-        <p className="mt-1 text-sm text-[#6E6E73]">Check which button copy was assigned and whether this tab logged a purchase with that variant.</p>
-        {experiment.control.exposures + experiment.treatment.exposures === 0 && (
+        <h2 className="flex items-center gap-2 text-lg font-semibold"><FlaskConical className="size-5 text-[#0071E3]" /> A/B tests</h2>
+        <p className="mt-1 text-sm text-[#6E6E73]">Preview assignments and purchase outcomes recorded in this tab for each demo experiment.</p>
+        {heroExperiment.control.exposures + heroExperiment.treatment.exposures + freeExpressExperiment.control.exposures + freeExpressExperiment.treatment.exposures === 0 && (
           <p className="mt-3 rounded-xl bg-[#EAF4FF] p-3 text-sm text-[#424245]" data-testid="experiment-empty-state">
-            No assignment recorded in this tab yet. Enable Statsig or AB Tasty with a real <code>hero_cta_v1</code> (<code>control</code>/<code>treatment</code>), or turn on Simulated A/B test in Config for any experimentation platform, then visit the store.
+            No assignment recorded in this tab yet. Enable Statsig with real <code>hero_cta_v1</code> and <code>free_express_threshold_v1</code> (<code>control</code>/<code>treatment</code>), AB Tasty with real <code>hero_cta_v1</code> only, or turn on Simulated A/B test in Config for any experimentation platform, then visit the store and cart.
           </p>
         )}
-        <div className="mt-4 grid gap-3 sm:grid-cols-2">
-          {(["control", "treatment"] as const).map((variant) => {
-            const metrics = experiment[variant];
-            return (
-              <article key={variant} className="rounded-xl bg-[#F5F5F7] p-4" data-testid={`experiment-variant-${variant}`}>
-                <h3 className="font-medium">{variant === "control" ? "Buy now" : "Discover the product"}</h3>
-                <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-                  <p><strong>{metrics.exposures}</strong> assignment observed</p>
-                  <p><strong>{metrics.conversions}</strong> purchase logged</p>
-                  <p><strong>{(metrics.conversion_rate * 100).toFixed(1)}%</strong> preview rate</p>
-                </div>
-              </article>
-            );
-          })}
+        <div className="mt-5 space-y-6">
+          <div data-testid="experiment-hero-cta-card">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h3 className="font-semibold">Hero CTA copy</h3>
+              <code className="rounded bg-[#F5F5F7] px-1.5 py-0.5 font-mono text-[11px] text-[#424245]">hero_cta_v1</code>
+            </div>
+            <p className="mt-1 text-sm text-[#6E6E73]">Promo-banner button copy on the store home page.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {(["control", "treatment"] as const).map((variant) => {
+                const metrics = heroExperiment[variant];
+                return (
+                  <article key={variant} className="rounded-xl bg-[#F5F5F7] p-4" data-testid={`experiment-variant-${variant}`}>
+                    <h4 className="font-medium">{variant === "control" ? "Buy now" : "Discover the product"}</h4>
+                    <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                      <p><strong>{metrics.exposures}</strong> assignment observed</p>
+                      <p><strong>{metrics.conversions}</strong> purchase logged</p>
+                      <p><strong>{(metrics.conversion_rate * 100).toFixed(1)}%</strong> preview rate</p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+
+          <div data-testid="experiment-free-express-card">
+            <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h3 className="font-semibold">Free Express shipping threshold</h3>
+              <code className="rounded bg-[#F5F5F7] px-1.5 py-0.5 font-mono text-[11px] text-[#424245]">free_express_threshold_v1</code>
+            </div>
+            <p className="mt-1 text-sm text-[#6E6E73]">Treatment waives the Express fee in the cart at a discounted subtotal of {idr(1_000_000)} or more; the server re-checks the threshold on order.</p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              {(["control", "treatment"] as const).map((variant) => {
+                const metrics = freeExpressExperiment[variant];
+                return (
+                  <article key={variant} className="rounded-xl bg-[#F5F5F7] p-4" data-testid={`free-express-variant-${variant}`}>
+                    <h4 className="font-medium">{variant === "control" ? "Express fee applies" : "Free Express over threshold"}</h4>
+                    <div className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                      <p><strong>{metrics.exposures}</strong> assignment observed</p>
+                      <p><strong>{metrics.purchases}</strong> purchase{metrics.purchases === 1 ? "" : "s"} logged</p>
+                      <p><strong>{(metrics.conversion_rate * 100).toFixed(1)}%</strong> preview rate</p>
+                      <p><strong>{idr(metrics.avg_order_value)}</strong> avg order value</p>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-[#86868B]">
+              Real AB Tasty resolves <code>hero_cta_v1</code> only in this demo (one campaign ID). Use real Statsig with both experiments, or Simulated A/B test, to preview the cart assignment.
+            </p>
+          </div>
         </div>
       </section>
       </>

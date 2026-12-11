@@ -157,16 +157,20 @@ FastAPI, async throughout. `python` is the app venv interpreter
   is configured for page activity only in this demo.
 - The ad pixel integrations include Microsoft Advertising UET, Snap Pixel, and
   Spotify Ads Pixel, alongside Google Ads and the existing pixels.
-- The featured-store CTA experiment activates only when Statsig or AB Tasty is
-  selected, analytics consent is granted when required, and the provider returns
-  an explicitly supported `control` or `treatment` assignment. Statsig needs a
-  client SDK key and a `hero_cta_v1` experiment with those variant values. AB
-  Tasty needs its numeric campaign ID, campaign name `hero_cta_v1`, and variation
-  names exactly `control` and `treatment`. There is no local assignment fallback.
-- Experiment assignment is sticky per visitor ID. Reset stats clears analytics
-  records, not that ID; Statsig allocation or the provider's persistent assignment
-  can therefore keep the same browser in Control. Check the experiment's group
-  allocation; clear localStorage key `sdc.visitor.id` to test with a new visitor.
+- Two store experiments can be assigned when analytics consent is granted (when
+  required) and the provider returns an explicitly supported `control` or
+  `treatment` assignment: `hero_cta_v1` (promo-banner CTA copy on /shop) and
+  `free_express_threshold_v1` (free Express shipping in the cart at a discounted
+  subtotal of Rp1.000.000 or more). Real Statsig resolves both experiments.
+  Real AB Tasty resolves `hero_cta_v1` only in this demo (one numeric campaign
+  ID; campaign name `hero_cta_v1`, variations exactly `control`/`treatment`).
+  Simulated A/B test mode assigns both experiments locally for any
+  experimentation platform.
+- Experiment assignment is sticky per visitor ID, and each experiment buckets
+  independently. Reset stats clears analytics records, not that ID; Statsig
+  allocation or the provider's persistent assignment can therefore keep the
+  same browser in Control. Check the experiment's group allocation; clear
+  localStorage key `sdc.visitor.id` to test with a new visitor.
 - Demo presets use separate stacks for commerce measurement, Amplitude and
   Mixpanel product analytics with 25% session-replay sampling, lifecycle
   retention, and ad pixel tracking. Avoid enabling overlapping analytics or
@@ -185,8 +189,9 @@ FastAPI, async throughout. `python` is the app venv interpreter
   the platform default (on for the SDKs that were previously hardcoded to debug,
   off for the rest). The install snippet reflects the current switch state.
 - The frontend uses Noto Sans for headings, body copy, and code.
-- The `/insights` Analytics Lab previews CTA experiment activity recorded in the
-  current browser tab and includes a reference library of common analytics
+- The `/insights` Analytics Lab previews experiment activity (hero CTA and
+  free-Express threshold, including average order value per variant) recorded
+  in the current browser tab and includes a reference library of common analytics
   cookies for supported integrations plus the demo's localStorage and
   sessionStorage keys. Fathom is cookieless and contributes no storage entries.
   Route tracking suppresses `page_view` on the Config and Insights pages.

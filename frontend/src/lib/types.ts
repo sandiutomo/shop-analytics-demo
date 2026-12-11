@@ -139,6 +139,8 @@ export interface OrderCreate {
   shipping: ShippingInfo;
   payment_type: string;
   coupon?: string | null;
+  /** free_express_threshold_v1 treatment only: Express fee waived at/over the threshold (server re-validates). */
+  free_express_applied?: boolean;
 }
 
 // backend/models/order.py → Order
@@ -152,6 +154,7 @@ export interface Order {
   subtotal: number;
   coupon: string | null;
   discount: number;
+  free_express_applied?: boolean;
   shipping_cost: number;
   tax: number;
   total: number;

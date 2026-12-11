@@ -806,8 +806,13 @@ export const xUser = (user: Params) => {
   return out;
 };
 
-/** The five A/B testing platforms that can resolve the demo `hero_cta_v1` assignment. */
+/** The five A/B testing platforms that can resolve the demo experiment assignments. */
 export const EXPERIMENTATION_PLATFORMS: Platform[] = ["abtasty", "adobetarget", "launchdarkly", "optimizely", "statsig"];
+
+/** Demo experiment keys, in resolution order. Real Statsig resolves both; real AB Tasty resolves hero only. */
+export const EXPERIMENT_KEYS = ["hero_cta_v1", "free_express_threshold_v1"] as const;
+export type ExperimentKey = (typeof EXPERIMENT_KEYS)[number];
+export type ExperimentVariant = "control" | "treatment";
 
 /** Fake IDs the Config simulated-preset fills in when Simulated A/B test is turned on.
  *  Each satisfies that platform's backend validators (Statsig client- prefix, AB Tasty numeric campaign). */
@@ -825,7 +830,7 @@ export function simulatedOn(s: PlatformSetting): boolean {
 }
 
 /** Deterministic 0–99 bucket for simulated assignment (FNV-1a over experiment + visitor). */
-export function experimentBucket(visitorId: string, experimentKey = "hero_cta_v1"): number {
+export function experimentBucket(visitorId: string, experimentKey: ExperimentKey = "hero_cta_v1"): number {
   const text = `${experimentKey}:${visitorId}`;
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
@@ -842,17 +847,17 @@ export function simulatedAllocation(s: PlatformSetting): number {
   return Math.min(90, Math.max(10, Math.round(pct)));
 }
 
-/** Deterministic local hero_cta_v1 assignment for simulated mode.
+/** Deterministic local assignment for simulated mode.
  *  Bucket < treatmentPercent → treatment, otherwise control. The same visitor always
- *  lands in the same variant, like real sticky bucketing. */
-export function simulateExperimentVariant(visitorId: string, experimentKey = "hero_cta_v1", treatmentPercent = 50): "control" | "treatment" {
+ *  lands in the same variant, like real sticky bucketing. Each experiment key buckets independently. */
+export function simulateExperimentVariant(visitorId: string, experimentKey: ExperimentKey = "hero_cta_v1", treatmentPercent = 50): ExperimentVariant {
   const pct = Math.min(100, Math.max(0, Math.round(treatmentPercent)));
   return experimentBucket(visitorId, experimentKey) < pct ? "treatment" : "control";
 }
 
 /** First `aura-swap-<n>` visitor ID that buckets to the opposite variant — used by the shop
  *  "Swap variant" button so one click always flips control/treatment (simulated mode only). */
-export function swappedVisitorId(visitorId: string, experimentKey = "hero_cta_v1", treatmentPercent = 50): string {
+export function swappedVisitorId(visitorId: string, experimentKey: ExperimentKey = "hero_cta_v1", treatmentPercent = 50): string {
   const current = simulateExperimentVariant(visitorId, experimentKey, treatmentPercent);
   for (let n = 1; n <= 1000; n++) {
     const candidate = `aura-swap-${n}`;
@@ -884,8 +889,8 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   const uid = user.user_id as string | undefined;
   const matchSrc: Params = { ...user, ...match }; // advanced-matching source: match-data group wins over traits
   if (simulatedOn(s)) {
-    // Simulated A/B test: no vendor script is installed — the demo assigns hero_cta_v1 locally.
-    return `<!-- Simulated A/B test is on for ${PLATFORM_META[s.platform].short}: no ${PLATFORM_META[s.platform].short} script is loaded and no experiment needs to exist in ${PLATFORM_META[s.platform].short}. The demo assigns the hero_cta_v1 variant locally (sticky per visitor) and logs experiment_exposure itself. Turn Simulated A/B test off in Config to install the real ${PLATFORM_META[s.platform].short} tag. -->`;
+    // Simulated A/B test: no vendor script is installed — the demo assigns both experiments locally.
+    return `<!-- Simulated A/B test is on for ${PLATFORM_META[s.platform].short}: no ${PLATFORM_META[s.platform].short} script is loaded and no experiment needs to exist in ${PLATFORM_META[s.platform].short}. The demo assigns the hero_cta_v1 and free_express_threshold_v1 variants locally (sticky per visitor) and logs experiment_exposure itself. Turn Simulated A/B test off in Config to install the real ${PLATFORM_META[s.platform].short} tag. -->`;
   }
   switch (s.platform) {
     case "ga4":
@@ -1049,7 +1054,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "abtasty":
       return `<script src="https://try.abtasty.com/${encodeURIComponent(id)}.js"></script>\n<script>\n  const campaignId = ${JSON.stringify(s.extra || "CAMPAIGN_ID")};\n  const campaign = ABTasty.getTestsOnPage(Number(campaignId))?.[campaignId];\n  const variant = String(campaign?.variationName || "").toLowerCase();\n  if (campaign?.name?.toLowerCase() === "hero_cta_v1" && ["control", "treatment"].includes(variant)) {\n    abtasty.send("event", { ec: "Action Tracking", ea: "experiment_exposure", el: "hero_cta_v1:" + variant, ev: 1 });\n  } else {\n    console.warn("No supported hero_cta_v1 AB Tasty variation was assigned.");\n  }\n</script>`;
     case "statsig":
-      return `<script type="module">\n  import StatsigClient from "https://esm.sh/@statsig/js-client@3.33.8";\n  const statsig = new StatsigClient(${JSON.stringify(id)}, { userID: ${JSON.stringify(uid || "anonymous-visitor")} });\n  await statsig.initializeAsync();\n  const experiment = statsig.getExperiment("hero_cta_v1");\n  const configuredVariant = String(experiment.get("variant", "")).toLowerCase();\n  const groupName = String(experiment.groupName || "").toLowerCase();\n  const variant = configuredVariant || groupName;\n  if (variant === "control" || variant === "treatment") {\n    statsig.logEvent("experiment_exposure", undefined, { experiment_key: "hero_cta_v1", experiment_variant: variant });\n  } else {\n    console.warn("No supported hero_cta_v1 Statsig variant was assigned.");\n  }\n</script>`;
+      return `<script type="module">\n  import StatsigClient from "https://esm.sh/@statsig/js-client@3.33.8";\n  const statsig = new StatsigClient(${JSON.stringify(id)}, { userID: ${JSON.stringify(uid || "anonymous-visitor")} });\n  await statsig.initializeAsync();\n  for (const key of ["hero_cta_v1", "free_express_threshold_v1"]) {\n    const experiment = statsig.getExperiment(key);\n    const configuredVariant = String(experiment.get("variant", "")).toLowerCase();\n    const groupName = String(experiment.groupName || "").toLowerCase();\n    const variant = configuredVariant || groupName;\n    if (variant === "control" || variant === "treatment") {\n      statsig.logEvent("experiment_exposure", undefined, { experiment_key: key, experiment_variant: variant });\n    } else {\n      console.warn("No supported " + key + " Statsig variant was assigned.");\n    }\n  }\n</script>`;
     case "bingads":
       return `<script>\n  window.uetq = window.uetq || [];\n  (function(w,d,t,r,u){var f,n,i;w[u]=w[u]||[];f=function(){var o={ti:${JSON.stringify(id)},enableAutoSpaTracking:false};o.q=w[u];w[u]=new UET(o);w[u].push("pageLoad")};n=d.createElement(t);n.src=r;n.async=1;n.onload=n.onreadystatechange=function(){var s=this.readyState;if(!s||s==="loaded"||s==="complete"){f();n.onload=n.onreadystatechange=null}};i=d.getElementsByTagName(t)[0];i.parentNode.insertBefore(n,i)})(window,document,"script","https://bat.bing.com/bat.js","uetq");\n  // UET ecommerce event: uetq.push("event", "purchase", { event_category, event_action, event_label, revenue_value, currency });\n</script>`;
     case "snappixel": {
@@ -1157,9 +1162,10 @@ function getStatsigClient(setting: PlatformSetting, userId: string): Promise<Sta
 export async function resolveStatsigVariant(
   setting: PlatformSetting,
   userId: string,
-): Promise<"control" | "treatment" | null> {
+  experimentKey: ExperimentKey = "hero_cta_v1",
+): Promise<ExperimentVariant | null> {
   const client = await getStatsigClient(setting, userId);
-  const experiment = client.getExperiment("hero_cta_v1");
+  const experiment = client.getExperiment(experimentKey);
   const configuredVariant = String(experiment.get("variant", "")).toLowerCase();
   const groupName = String(experiment.groupName ?? "").toLowerCase();
   const variant = configuredVariant || groupName;
@@ -1205,11 +1211,11 @@ function waitUntilReady(p: Platform, timeoutMs = 7000): Promise<boolean> {
   });
 }
 
-export async function resolveAbtastyVariant(setting: PlatformSetting): Promise<"control" | "treatment" | null> {
+export async function resolveAbtastyVariant(setting: PlatformSetting, experimentKey: ExperimentKey = "hero_cta_v1"): Promise<ExperimentVariant | null> {
   if (!setting.extra || !await waitUntilReady("abtasty")) return null;
   const campaignId = setting.extra.trim();
   const campaign = w.ABTasty?.getTestsOnPage?.(Number(campaignId))?.[campaignId];
-  if (String(campaign?.name ?? "").trim().toLowerCase() !== "hero_cta_v1") return null;
+  if (String(campaign?.name ?? "").trim().toLowerCase() !== experimentKey) return null;
   const variant = String(campaign?.variationName ?? "").trim().toLowerCase();
   return variant === "control" || variant === "treatment" ? variant : null;
 }
@@ -2664,7 +2670,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         run: () => whenReady("abtasty", () => w.abtasty?.send("event", hit)),
         tests: null,
         note: simulatedOn(s)
-          ? "Simulated A/B test: no AB Tasty script was loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          ? "Simulated A/B test: no AB Tasty script was loaded; the demo experiments are assigned locally by the demo and events are recorded by the demo dispatch."
           : "AB Tasty receives this event as an Action Tracking goal; experiment key and variant are included as its label.",
       };
     }
@@ -2680,8 +2686,8 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         run: () => whenReady("statsig", () => statsigClient?.logEvent(name, value, metadata)),
         tests: null,
         note: simulatedOn(s)
-          ? "Simulated A/B test: no Statsig script was loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
-          : "Logged to the Statsig client SDK. Configure the hero_cta_v1 experiment with a variant parameter of control or treatment.",
+          ? "Simulated A/B test: no Statsig script was loaded; the demo experiments are assigned locally by the demo and events are recorded by the demo dispatch."
+          : "Logged to the Statsig client SDK. Configure the hero_cta_v1 and free_express_threshold_v1 experiments with a variant parameter of control or treatment.",
       };
     }
     case "bingads": {
@@ -2808,7 +2814,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         run: () => whenReady("launchdarkly", () => w.__launchdarkly?.track?.(name, data)),
         tests: [word(name)],
         note: simulatedOn(s)
-          ? "Simulated A/B test: no LaunchDarkly script was loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          ? "Simulated A/B test: no LaunchDarkly script was loaded; the demo experiments are assigned locally by the demo and events are recorded by the demo dispatch."
           : "LaunchDarkly custom events are batched and sent to its events endpoint. As with AB Tasty/Statsig, configure the hero_cta_v1 experiment in LaunchDarkly — this demo does not evaluate the flag or assign variants.",
       };
     }
@@ -2818,7 +2824,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         run: () => whenReady("optimizely", () => w.optimizely?.push?.(["trackEvent", name])),
         tests: null,
         note: simulatedOn(s)
-          ? "Simulated A/B test: no Optimizely project script was loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          ? "Simulated A/B test: no Optimizely project script was loaded; the demo experiments are assigned locally by the demo and events are recorded by the demo dispatch."
           : "Optimizely receives this as a custom trackEvent (event name only); create the event/goal in your Optimizely project — this demo does not evaluate hero_cta_v1 (project script + track only, like LaunchDarkly).",
       };
     }
@@ -2829,7 +2835,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         run: () => whenReady("adobetarget", () => { try { w.adobe?.target?.sendEvents?.(payload); } catch { /* at.js not ready */ } }),
         tests: null,
         note: simulatedOn(s)
-          ? "Simulated A/B test: at.js was not loaded; hero_cta_v1 is assigned locally by the demo and events are recorded by the demo dispatch."
+          ? "Simulated A/B test: at.js was not loaded; the demo experiments are assigned locally by the demo and events are recorded by the demo dispatch."
           : "Adobe Target acts on mbox activities/offers configured in Target; this demo loads at.js and calls sendEvents when adobe.target is available — no offer is evaluated here.",
       };
     }

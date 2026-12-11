@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useMutation } from "@tanstack/react-query";
-import { Check, CreditCard, Landmark, Minus, Plus, Smartphone } from "lucide-react";
+import { Check, CreditCard, Landmark, Minus, Plus, Smartphone, Truck } from "lucide-react";
 import { toast } from "sonner";
 import { apiPost } from "@/lib/api";
 import { effectiveMatchData, loadLastShipping, saveLastShipping, shippingDefaultsFromMatchData } from "@/lib/presets";
@@ -25,6 +25,9 @@ const PAYMENTS = [
   { id: "bank_transfer", label: "Bank Transfer", icon: Landmark },
 ] as const;
 type PaymentId = (typeof PAYMENTS)[number]["id"];
+
+/** free_express_threshold_v1 treatment: Express is free at/over this discounted subtotal (IDR). */
+export const FREE_EXPRESS_THRESHOLD_IDR = 1_000_000;
 
 function Section({ n, title, done, active, children }: { n: number; title: string; done: boolean; active: boolean; children: ReactNode }) {
   return (
@@ -50,7 +53,7 @@ function Field({ id, label, value, onChange, testid, type = "text", placeholder,
 }
 
 export default function Cart() {
-  const { cart, setCartLine, clearCart, track, config } = useShop();
+  const { cart, setCartLine, clearCart, track, config, experiments, experimentReady } = useShop();
   const navigate = useNavigate();
   const subtotal = cartValue(cart);
   const items = cart.map((l) => toItem(l.product, l.quantity));
@@ -84,9 +87,16 @@ export default function Cart() {
   const [couponCode, setCouponCode] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState<string | null>(null);
 
-  const shipCost = TIERS.find((t) => t.id === shipping.shipping_tier)!.cost;
   const discount = appliedCoupon === "SANDBOX10" ? Math.round(subtotal * 0.1) : 0;
   const discountedSubtotal = subtotal - discount;
+  const freeExpressAssignment = experiments.free_express_threshold_v1 ?? null;
+  const freeExpressTreatment = freeExpressAssignment?.variant === "treatment";
+  const freeExpressEligible = freeExpressTreatment && discountedSubtotal >= FREE_EXPRESS_THRESHOLD_IDR;
+  const expressWaived = freeExpressEligible && shipping.shipping_tier === "Express";
+  const baseShipCost = TIERS.find((t) => t.id === shipping.shipping_tier)!.cost;
+  const shipCost = expressWaived ? 0 : baseShipCost;
+  const freeExpressProgress = Math.min(100, (discountedSubtotal / FREE_EXPRESS_THRESHOLD_IDR) * 100);
+  const freeExpressRemaining = Math.max(0, FREE_EXPRESS_THRESHOLD_IDR - discountedSubtotal);
   const tax = Math.round(discountedSubtotal * 0.11);
   const total = discountedSubtotal + shipCost + tax;
 
@@ -109,6 +119,19 @@ export default function Cart() {
 
   useTrackOnce("begin_checkout", checkoutParams);
 
+  const freeExpressExposure = useMemo(
+    () =>
+      cart.length && freeExpressAssignment
+        ? {
+            experiment_key: "free_express_threshold_v1" as const,
+            experiment_variant: freeExpressAssignment.variant,
+            experiment_name: "Free Express shipping threshold",
+          }
+        : null,
+    [cart.length, freeExpressAssignment],
+  );
+  useTrackOnce("experiment_exposure", experimentReady ? freeExpressExposure : null);
+
   const setS = (k: keyof ShippingInfo) => (v: string) => {
     shippingTouched.current = true;
     setShipping((s) => ({ ...s, [k]: v }));
@@ -121,7 +144,15 @@ export default function Cart() {
     if (!/^\S+@\S+\.\S+$/.test(shipping.email)) return toast.error("Please enter a valid email");
     // Refresh the persistent GTM EC variable with the confirmed shipping.
     stashEcUserDataForGtm(shipping);
-    track("add_shipping_info", { currency: CURRENCY, value: subtotal, shipping_tier: shipping.shipping_tier, items });
+    track("add_shipping_info", {
+      currency: CURRENCY,
+      value: subtotal,
+      shipping_tier: shipping.shipping_tier,
+      shipping_cost: shipCost,
+      free_express_applied: expressWaived,
+      ...(freeExpressTreatment ? { free_express_threshold_v1_variant: "treatment" } : {}),
+      items,
+    });
     setShippingDone(true);
   };
 
@@ -249,7 +280,14 @@ export default function Cart() {
                     <span className="block text-sm font-medium">{t.label}</span>
                     <span className="block text-xs text-[#6E6E73]">{t.eta}</span>
                   </span>
-                  <span className="text-sm">{t.cost ? idr(t.cost) : "Free"}</span>
+                  <span className="text-right text-sm">
+                    {t.id === "Express" && freeExpressEligible ? (
+                      <>
+                        <span className="mr-2 text-[#86868B] line-through">{idr(t.cost)}</span>
+                        <span className="font-semibold text-[#1E7E34]" data-testid="checkout-express-free-badge">Free</span>
+                      </>
+                    ) : t.cost ? idr(t.cost) : "Free"}
+                  </span>
                 </label>
               ))}
             </div>
@@ -301,6 +339,43 @@ export default function Cart() {
                 <div className="flex justify-between"><dt className="text-[#6E6E73]">Discounted subtotal</dt><dd>{idr(discountedSubtotal)}</dd></div>
               </>
             )}
+            {freeExpressTreatment && (
+              <div className="rounded-xl bg-[#EAF4FF] p-3" data-testid="free-express-progress">
+                <div className="flex items-center justify-between gap-3 text-xs">
+                  <span className="flex items-center gap-1.5 font-medium text-[#1D1D1F]">
+                    <Truck className="size-4 shrink-0 text-[#0071E3]" />
+                    {freeExpressEligible ? (
+                      <span data-testid="free-express-unlocked">FREE Express unlocked</span>
+                    ) : (
+                      <span>
+                        Add <span className="font-semibold" data-testid="free-express-remaining">{idr(freeExpressRemaining)}</span> for FREE Express shipping
+                      </span>
+                    )}
+                  </span>
+                  <span className="shrink-0 font-mono text-[#6E6E73]">
+                    {idr(discountedSubtotal)} / {idr(FREE_EXPRESS_THRESHOLD_IDR)}
+                  </span>
+                </div>
+                <div
+                  className="mt-2 h-2 overflow-hidden rounded-full bg-white"
+                  role="progressbar"
+                  aria-label="Progress toward free Express shipping"
+                  aria-valuemin={0}
+                  aria-valuemax={FREE_EXPRESS_THRESHOLD_IDR}
+                  aria-valuenow={Math.min(discountedSubtotal, FREE_EXPRESS_THRESHOLD_IDR)}
+                  data-testid="free-express-progress-bar"
+                >
+                  <div className="h-full rounded-full bg-[#0071E3] transition-[width] duration-300" style={{ width: `${freeExpressProgress}%` }} />
+                </div>
+                <p className="mt-2 text-[11px] leading-relaxed text-[#6E6E73]" data-testid="free-express-threshold-note">
+                  {freeExpressEligible
+                    ? shipping.shipping_tier === "Express"
+                      ? "Express is Rp0 on this order. The server checks the discounted-subtotal threshold before waiving the fee."
+                      : "Threshold reached — choose Express and the Rp150.000 fee is waived."
+                    : `Free Express applies at ${idr(FREE_EXPRESS_THRESHOLD_IDR)} discounted subtotal (after coupon, before tax).`}
+                </p>
+              </div>
+            )}
             <div className="flex justify-between"><dt className="text-[#6E6E73]">Shipping ({shipping.shipping_tier})</dt><dd data-testid="checkout-shipping-cost">{shipCost ? idr(shipCost) : "Free"}</dd></div>
             <div className="flex justify-between"><dt className="text-[#6E6E73]">PPN (11%)</dt><dd data-testid="checkout-tax">{idr(tax)}</dd></div>
             <div className="flex justify-between border-t border-[#E5E5EA] pt-3 text-base font-semibold"><dt>Total</dt><dd data-testid="checkout-total">{idr(total)}</dd></div>
@@ -322,6 +397,7 @@ export default function Cart() {
                   shipping,
                   payment_type: PAYMENTS.find((p) => p.id === payment)!.label,
                   coupon: appliedCoupon,
+                  free_express_applied: expressWaived,
                 },
               })
             }
