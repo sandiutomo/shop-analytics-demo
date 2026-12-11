@@ -27,7 +27,7 @@ export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platfo
   { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "adobecja", "matomo", "piwikpro", "plausible", "piano", "fathom", "umami", "rybbit", "simpleanalytics", "goatcounter"] },
   { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "pug", "openpanel", "countly"] },
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
-  { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "adobejourneyoptimizer", "salesforcedatacloud", "salesforcemc"] },
+  { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["adobejourneyoptimizer", "braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
   { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "adobetarget", "launchdarkly", "optimizely", "statsig"] },
   { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "openai", "fbpixel", "tiktok", "xpixel", "linkedin", "snappixel", "spotify"] },
 ];
