@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import { apiGet } from "@/lib/api";
-import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, simulateExperimentVariant, simulatedOn, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL } from "@/lib/analytics";
+import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, simulateExperimentVariant, simulatedOn, swappedVisitorId, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL } from "@/lib/analytics";
 import { onAutoHit, setBlockedPlatforms } from "@/lib/netmon";
 import { isConsentExpired, normalizeScenarioId, scenarioById, type ConsentScenarioId } from "@/lib/consentScenarios";
 import { CURRENCY } from "@/lib/products";
@@ -106,6 +106,8 @@ interface ShopCtx {
   visitorId: string;
   experimentVariant: "control" | "treatment" | null;
   experimentProvider: "Statsig" | "AB Tasty" | "Adobe Target" | "LaunchDarkly" | "Optimizely" | null;
+  experimentSimulated: boolean;
+  swapExperimentVariant: () => void;
   experimentReady: boolean;
   clearEvents: () => void;
   cart: CartLine[];
@@ -143,6 +145,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   const [visitorId] = useState(() => getOrCreateId(localStorage, VISITOR_ID_KEY));
   const [experimentVariant, setExperimentVariant] = useState<"control" | "treatment" | null>(null);
   const [experimentProvider, setExperimentProvider] = useState<"Statsig" | "AB Tasty" | "Adobe Target" | "LaunchDarkly" | "Optimizely" | null>(null);
+  const [experimentSimulated, setExperimentSimulated] = useState(false);
   const [experimentLoading, setExperimentLoading] = useState(false);
   const [events, setEvents] = useState<LoggedEvent[]>(() => settleStale(load(sessionStorage, EVENTS_KEY, [])));
   const [cart, setCart] = useState<CartLine[]>(() => load(sessionStorage, CART_KEY, []));
@@ -179,12 +182,14 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     if (!experimentConsentAllowed || (!statsigSetting && !abtastySetting && !adobetargetSetting && !launchdarklySetting && !optimizelySetting)) {
       setExperimentVariant(null);
       setExperimentProvider(null);
+      setExperimentSimulated(false);
       setExperimentLoading(false);
       return;
     }
     let active = true;
     setExperimentVariant(null);
     setExperimentProvider(null);
+    setExperimentSimulated(false);
     setExperimentLoading(true);
     void (async () => {
       // Priority: Statsig > AB Tasty (existing order) > Adobe Target > LaunchDarkly > Optimizely.
@@ -192,22 +197,27 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       const resolvers = [
         ...(statsigSetting ? [{
           provider: "Statsig" as const,
+          simulated: simulatedOn(statsigSetting),
           resolve: () => simulatedOn(statsigSetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : resolveStatsigVariant(statsigSetting, visitorId),
         }] : []),
         ...(abtastySetting ? [{
           provider: "AB Tasty" as const,
+          simulated: simulatedOn(abtastySetting),
           resolve: () => simulatedOn(abtastySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : resolveAbtastyVariant(abtastySetting),
         }] : []),
         ...(adobetargetSetting ? [{
           provider: "Adobe Target" as const,
+          simulated: simulatedOn(adobetargetSetting),
           resolve: () => simulatedOn(adobetargetSetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : null,
         }] : []),
         ...(launchdarklySetting ? [{
           provider: "LaunchDarkly" as const,
+          simulated: simulatedOn(launchdarklySetting),
           resolve: () => simulatedOn(launchdarklySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : null,
         }] : []),
         ...(optimizelySetting ? [{
           provider: "Optimizely" as const,
+          simulated: simulatedOn(optimizelySetting),
           resolve: () => simulatedOn(optimizelySetting) ? simulateExperimentVariant(visitorId, ACTIVE_EXPERIMENT) : null,
         }] : []),
       ];
@@ -218,6 +228,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
             if (active) {
               setExperimentVariant(variant);
               setExperimentProvider(resolver.provider);
+              setExperimentSimulated(resolver.simulated);
             }
             break;
           }
@@ -434,6 +445,17 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     [config, addEvent, boot, attribution, experimentVariant, pathname],
   );
 
+  // Simulated mode only (button gated on experimentSimulated): reassign this browser to the
+  // opposite hero_cta_v1 variant by storing a visitor ID that hashes there, then reload.
+  const swapExperimentVariant = useCallback(() => {
+    try {
+      localStorage.setItem(VISITOR_ID_KEY, swappedVisitorId(visitorId, ACTIVE_EXPERIMENT));
+    } catch {
+      // storage unavailable — reload still re-resolves with the existing ID
+    }
+    window.location.reload();
+  }, [visitorId]);
+
   const value = useMemo<ShopCtx>(
     () => ({
       config,
@@ -443,6 +465,8 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       visitorId,
       experimentVariant,
       experimentProvider,
+      experimentSimulated,
+      swapExperimentVariant,
       experimentReady,
       clearEvents: () => setEvents([]),
       cart,
@@ -472,7 +496,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       setConsentExpiryDays,
       expireConsentNow,
     }),
-    [config, configLoading, events, track, visitorId, experimentVariant, experimentProvider, experimentReady, cart, dockOpen, consent, setConsent, attribution, recordAttribution, clearAttribution, consentOpen, blocked, toggleBlocked, recording, autoHits, clearAutoHits, consentScenario, setConsentScenario, consentExpiryDays, setConsentExpiryDays, expireConsentNow],
+    [config, configLoading, events, track, visitorId, experimentVariant, experimentProvider, experimentSimulated, swapExperimentVariant, experimentReady, cart, dockOpen, consent, setConsent, attribution, recordAttribution, clearAttribution, consentOpen, blocked, toggleBlocked, recording, autoHits, clearAutoHits, consentScenario, setConsentScenario, consentExpiryDays, setConsentExpiryDays, expireConsentNow],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

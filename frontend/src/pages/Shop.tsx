@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowRight, Search, Star } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Search, Star } from "lucide-react";
 import { toItem, useShop } from "@/context/ShopContext";
 import { idr, useTrackOnce } from "@/hooks/useTrackOnce";
 import { FEATURED_ID, fetchProducts } from "@/lib/products";
@@ -11,7 +11,7 @@ const matchesSearch = (product: { title: string; brand?: string; category: strin
   `${product.title} ${product.brand ?? ""} ${product.category}`.toLowerCase().includes(term.toLowerCase());
 
 export default function Shop() {
-  const { config, track, experimentVariant, experimentProvider, experimentReady } = useShop();
+  const { config, track, experimentVariant, experimentProvider, experimentSimulated, swapExperimentVariant, experimentReady } = useShop();
   const { data: products, isLoading, isError } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
   const featured = products?.find((p) => p.id === FEATURED_ID);
   const [search, setSearch] = useState("");
@@ -55,7 +55,7 @@ export default function Shop() {
       )}
 
       {/* Promo banner */}
-      <section className="bg-black text-[#F5F5F7]" data-testid="promo-banner">
+      <section className="relative bg-black text-[#F5F5F7]" data-testid="promo-banner">
         <div className="mx-auto grid max-w-7xl items-center gap-8 px-4 py-10 sm:gap-10 sm:px-6 sm:py-14 md:grid-cols-2 lg:px-8 lg:py-20">
           <div className="animate-fade-up">
             <span className="rounded-full bg-[#2997FF]/15 px-3 py-1 text-xs font-medium text-[#2997FF]">
@@ -71,10 +71,6 @@ export default function Shop() {
               instrumented purchase funnel.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-5">
-              <span className="rounded-full border border-white/15 px-3 py-1 text-[11px] text-[#A1A1A6]" data-testid="experiment-variant-badge">
-                {experimentVariant ? `A/B test · ${experimentProvider} · ${experimentVariant}` : "A/B test inactive"}
-              </span>
-              {experimentVariant && <span className="text-xs text-[#86868B]">Assignment is sticky per visitor; Reset stats does not change it.</span>}
               <Link
                 to={`/product/${FEATURED_ID}`}
                 onClick={(event) => {
@@ -102,6 +98,27 @@ export default function Shop() {
             />
           </div>
         </div>
+        {experimentVariant && (
+          <div className="absolute inset-x-0 bottom-0 z-10 flex translate-y-1/2 justify-center px-4" data-testid="experiment-banner-border">
+            <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-[28px] bg-[#1D1D1F] px-3 py-1.5 shadow-lg ring-1 ring-white/10">
+              <span className="rounded-full border border-white/15 px-3 py-1 text-[11px] text-[#A1A1A6]" data-testid="experiment-variant-badge">
+                {`A/B test · ${experimentProvider} · ${experimentVariant}`}
+              </span>
+              {experimentSimulated && (
+                <button
+                  type="button"
+                  onClick={swapExperimentVariant}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-white/15 px-3 py-1 text-[11px] font-medium text-[#A1A1A6] transition hover:border-white/40 hover:text-white active:scale-95"
+                  data-testid="experiment-swap-variant-button"
+                >
+                  <ArrowLeftRight className="size-3.5" /> Swap variant
+                </button>
+              )}
+              <span className="hidden text-[11px] text-[#A1A1A6] md:inline">Assignment is sticky per visitor{experimentSimulated ? "; Swap variant reassigns this browser" : "; Reset stats does not change it"}.</span>
+              <span className="text-[11px] text-[#A1A1A6] md:hidden">Sticky per visitor.</span>
+            </div>
+          </div>
+        )}
       </section>
 
       {/* Product list */}

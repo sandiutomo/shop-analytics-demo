@@ -836,6 +836,17 @@ export function simulateExperimentVariant(visitorId: string, experimentKey = "he
   return (hash >>> 0) % 2 === 0 ? "control" : "treatment";
 }
 
+/** First `aura-swap-<n>` visitor ID that hashes to the opposite variant — used by the shop
+ *  "Swap variant" button so one click always flips control/treatment (simulated mode only). */
+export function swappedVisitorId(visitorId: string, experimentKey = "hero_cta_v1"): string {
+  const current = simulateExperimentVariant(visitorId, experimentKey);
+  for (let n = 1; n <= 100; n++) {
+    const candidate = `aura-swap-${n}`;
+    if (candidate !== visitorId && simulateExperimentVariant(candidate, experimentKey) !== current) return candidate;
+  }
+  return visitorId;
+}
+
 /** Human-readable install code for the Config page preview. */
 export function installCode(s: PlatformSetting, user: Params, consentMode = false, gatewayUrl: string | null = null, match: Params = {}): string {
   const base = installCodeBase(s, user, consentMode, gatewayUrl, match);

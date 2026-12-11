@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/types";
 
 // analytics.ts reads `window` at module scope; stub it before importing.
 (globalThis as Record<string, unknown>).window ??= globalThis;
-const { installCode, PLATFORM_META, parseGroupSpec, parsePosthogExtra, simulateExperimentVariant, simulatedOn, SIMULATED_EXPERIMENT_PRESET, EXPERIMENTATION_PLATFORMS } = await import("@/lib/analytics");
+const { installCode, PLATFORM_META, parseGroupSpec, parsePosthogExtra, simulateExperimentVariant, simulatedOn, swappedVisitorId, SIMULATED_EXPERIMENT_PRESET, EXPERIMENTATION_PLATFORMS } = await import("@/lib/analytics");
 const { formatCode } = await import("@/lib/formatCode");
 
 const user = { user_id: "cust_demo_1042", loyalty_tier: "gold" };
@@ -233,6 +233,15 @@ describe("simulated A/B test mode", () => {
     const a = simulateExperimentVariant("visitor-1");
     expect(simulateExperimentVariant("visitor-1")).toBe(a);
     expect(["control", "treatment"]).toContain(a);
+  });
+
+  it("swappedVisitorId always lands on the opposite variant (Swap variant button)", () => {
+    for (const id of ["visitor-1", "visitor-a", "visitor-b", "aura-swap-1", "aura-swap-2", "cust_demo_1042"]) {
+      const swapped = swappedVisitorId(id);
+      expect(swapped, id).not.toBe(id);
+      expect(simulateExperimentVariant(swapped), id).not.toBe(simulateExperimentVariant(id));
+      expect(swappedVisitorId(id), id).toBe(swapped); // deterministic
+    }
   });
 
   it("simulateExperimentVariant spreads visitors across both variants", () => {

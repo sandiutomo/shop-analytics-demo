@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import {
+  abortVendorScripts,
   collectPageErrors,
   deleteTestConfig,
   putTestConfig,
@@ -9,8 +10,9 @@ import {
 // Simulated A/B test mode (per-platform Config toggle):
 // - turning the toggle on fills a fake preset ID and swaps the setup disclaimer
 // - at runtime the hero_cta_v1 assignment is simulated locally (sticky per visitor),
-//   no vendor script is requested, experiment_exposure is logged, and the
-//   Insights A/B-test section counts the assignment.
+//   no vendor script is requested, experiment_exposure is logged, the shop
+//   "Swap variant" button flips badge + CTA to the opposite variant, and the
+//   Insights A/B-test section counts the assignments.
 // Config is deleted after every test.
 
 test.afterEach(async ({ page }) => {
@@ -109,6 +111,19 @@ for (const c of SIMULATED_CASES) {
     await page.reload();
     await expect(page.getByTestId('experiment-variant-badge')).toContainText(variant, { timeout: 20_000 });
 
+    // Swap variant button (simulated only): flips badge + CTA to the opposite variant.
+    const flipped = variant === 'control' ? 'treatment' : 'control';
+    const swapButton = page.getByTestId('experiment-swap-variant-button');
+    await expect(swapButton).toBeVisible({ timeout: 20_000 });
+    await swapButton.click();
+    await expect(page.getByTestId('experiment-variant-badge')).toContainText(
+      new RegExp(`A/B test · ${c.provider} · ${flipped}`),
+      { timeout: 20_000 },
+    );
+    await expect(page.getByTestId('promo-banner-shop-button')).toContainText(
+      flipped === 'control' ? 'Buy now' : 'Discover the product',
+    );
+
     // No vendor script was ever requested for the simulated platform.
     expect(vendorRequests, `vendor requests for ${c.provider}`).toEqual([]);
 
@@ -123,6 +138,7 @@ for (const c of SIMULATED_CASES) {
     const eventsRaw = await page.evaluate(() => sessionStorage.getItem('aura.events.v3') ?? '');
     expect(eventsRaw).toContain('hero_cta_v1');
     expect(eventsRaw).toContain(`"experiment_variant":"${variant}"`);
+    expect(eventsRaw).toContain(`"experiment_variant":"${flipped}"`);
 
     // Insights A/B-test section is showing and has counted at least one assignment.
     await page.goto('/insights');
@@ -143,3 +159,20 @@ for (const c of SIMULATED_CASES) {
       .toBeGreaterThanOrEqual(1);
   });
 }
+
+test('real (non-simulated) LaunchDarkly: no Swap variant button or border badge', async ({ page }) => {
+  test.setTimeout(90_000);
+  await abortVendorScripts(page, ['cdn.jsdelivr.net']);
+  await putTestConfig(
+    page,
+    [{ platform: 'launchdarkly', analytics_id: 'demo-simulated-client-id', extra: null, simulated_mode: false }],
+    { requireConsent: false },
+  );
+
+  await page.goto('/shop');
+  await removePreviewOverlay(page);
+
+  await expect(page.getByTestId('experiment-variant-badge')).toHaveCount(0);
+  await expect(page.getByTestId('experiment-banner-border')).toHaveCount(0);
+  await expect(page.getByTestId('experiment-swap-variant-button')).toHaveCount(0);
+});
