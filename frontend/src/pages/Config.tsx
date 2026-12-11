@@ -39,6 +39,14 @@ const TAG_MANAGEMENT_DISCLAIMER: Partial<Record<Platform, string>> = {
   elevar: "Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working.",
 };
 const DISCLAIMER_CLASS = "mt-2 flex items-start gap-1.5 rounded-lg bg-[#FFF7E6] px-2.5 py-2 text-[11px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]";
+// Group Analytics only fully works when the platform-side requirement is done — shown as a disclaimer
+// once a group (key:id) is entered for one of these platforms.
+const GROUP_ANALYTICS_REQUIREMENT: Partial<Record<Platform, (key: string) => string>> = {
+  mixpanel: (key) => `Group Analytics needs the Group Analytics add-on enabled for this project and the “${key}” group key defined in Mixpanel Project Settings. Without that, events carry the group property but no group breakdowns appear in Mixpanel.`,
+  amplitude: (_key) => `Group-level reporting needs the Accounts add-on enabled for this project (paid add-on on Plus, Growth and Enterprise; up to 5 group types — manage them in Amplitude Data). Without it, the group assignments are sent but cannot be used for account-level reporting.`,
+  posthog: (key) => `Group analytics is a paid add-on in PostHog. Enable it for this project and define the “${key}” group type in PostHog project settings (up to 5 group types per project) for group breakdowns to appear.`,
+  segment: () => `Segment itself needs no group setup — the Group call lands in your workspace. Each destination you forward to must support Group calls for the group traits to reach it.`,
+};
 const SetupCode = ({ children }: { children: ReactNode }) => <code className="rounded bg-white px-1 py-px font-mono text-[10px] text-[#1D1D1F]">{children}</code>;
 // A/B testing platforms: the experiment must exist in the platform, with the
 // exact hero_cta_v1 / control / treatment naming the demo resolves.
@@ -361,6 +369,7 @@ export default function Config() {
   const renderPlatformFields = (p: Platform) => {
     const meta = PLATFORM_META[p];
     const idHint = idFormatHint(p, draft[p].id);
+    const groupSpec = p === "posthog" ? parsePosthogExtra(draft[p].extra).group : ["mixpanel", "amplitude", "segment"].includes(p) ? parseGroupSpec(draft[p].extra) : null;
     return (
       <div className="mt-4 animate-fade-up space-y-3">
       <div>
@@ -401,7 +410,7 @@ export default function Config() {
       </div>
       {meta.extraLabel && (
         <div>
-          <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : ""}</Label>
+          <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : " (optional)"}</Label>
           <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim())) || (["mixpanel", "amplitude", "segment"].includes(p) && Boolean(draft[p].extra.trim()) && !parseGroupSpec(draft[p].extra)) || (p === "posthog" && Boolean(draft[p].extra.trim()) && parsePosthogExtra(draft[p].extra).malformed)} data-testid={`config-extra-input-${p}`} />
           {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
           {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
@@ -409,13 +418,19 @@ export default function Config() {
           {p === "fathom" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS script URL.</p>}
           {p === "pug" && draft[p].extra && !draft[p].extra.trim().startsWith("pub_") && <p className="mt-1 text-xs text-[#D32F2F]">Enter a Pug public API key starting with “pub_”.</p>}
           {p === "countly" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS URL.</p>}
-          {p === "mixpanel" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Group Analytics attribution as <span className="font-mono">group-key:group-id</span>. Needs the Group Analytics add-on enabled and the group key defined in Mixpanel Project Settings.</p>}
+          {p === "mixpanel" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Group Analytics attribution as <span className="font-mono">group-key:group-id</span>.</p>}
           {p === "mixpanel" && draft[p].extra.trim() && !parseGroupSpec(draft[p].extra) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the group as key:id, e.g. company:aura_demo_company.</p>}
           {p === "amplitude" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Groups attribution as <span className="font-mono">group-key:group-id</span> (amplitude.setGroup + groupIdentify).</p>}
           {p === "segment" && <p className="mt-1 text-xs text-[#6E6E73]">Optional: associates the user with a group via the analytics.group call, entered as <span className="font-mono">group-key:group-id</span> — Segment groups by ID, so the ID part is used.</p>}
           {["amplitude", "segment"].includes(p) && draft[p].extra.trim() && !parseGroupSpec(draft[p].extra) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the group as key:id, e.g. company:aura_demo_company.</p>}
-          {p === "posthog" && <p className="mt-1 text-xs text-[#6E6E73]">API host alone, a group as <span className="font-mono">company:aura_demo_company</span>, or both joined by <span className="font-mono">|</span>. Group analytics is a paid add-on (up to 5 group types per project).</p>}
+          {p === "posthog" && <p className="mt-1 text-xs text-[#6E6E73]">API host alone, a group as <span className="font-mono">company:aura_demo_company</span>, or both joined by <span className="font-mono">|</span>.</p>}
           {p === "posthog" && draft[p].extra.trim() && parsePosthogExtra(draft[p].extra).malformed && <p className="mt-1 text-xs text-[#D32F2F]">Enter an API host URL and/or a group as key:id, joined by |.</p>}
+          {groupSpec && GROUP_ANALYTICS_REQUIREMENT[p] && (
+            <div className={DISCLAIMER_CLASS} data-testid={`config-${p}-group-disclaimer`}>
+              <Info className="mt-px size-3.5 shrink-0 text-[#B54708]" aria-hidden />
+              <p>{GROUP_ANALYTICS_REQUIREMENT[p]?.(groupSpec.key)}</p>
+            </div>
+          )}
         </div>
       )}
       {debugSupported(p) && (
@@ -834,7 +849,7 @@ export default function Config() {
                 First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only.
               </p>
               <div className="mt-3">
-                  <Label htmlFor="google-tag-gateway-url" className="text-xs text-[#6E6E73]">First-party gateway base URL</Label>
+                  <Label htmlFor="google-tag-gateway-url" className="text-xs text-[#6E6E73]">First-party gateway base URL{googleTagGatewayEnabled ? " (required)" : " (optional)"}</Label>
                   <Input
                     id="google-tag-gateway-url"
                     type="url"
