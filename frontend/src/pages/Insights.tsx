@@ -1822,41 +1822,41 @@ export default function Insights() {
           </p>
         </article>
         <article className="mt-4 rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-try-in-demo">
-          <h3 className="text-sm font-bold">Try it in this demo — send the CMP an answer yourself</h3>
+          <h3 className="text-sm font-bold">Try it in this demo: publish a CMP answer yourself</h3>
           <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[#6E6E73]">
-            No real CMP ships with this demo, so the Event Dock carries a mock one. Pretend you are the CMP for a
-            minute: set the purposes, publish the signal, then watch the page translate it — no banner clicks needed.
+            No real CMP is installed in this demo. The Event Dock includes a simplified mock CMP instead. Use it to
+            set purpose choices, publish them as a signal, and see how the page translates that signal into consent
+            settings. No banner interaction is needed.
           </p>
           <ol className="mt-3 grid gap-3 sm:grid-cols-3">
             <li className="rounded-lg bg-white p-3 ring-1 ring-[#E5E5EA]">
-              <h4 className="text-xs font-bold">1 · Open the mock CMP</h4>
+              <h4 className="text-xs font-bold">1 · Open the mock CMP panel</h4>
               <p className="mt-1 text-xs leading-relaxed text-[#424245]">
-                Event Dock → consent panel → <strong>CMP interoperability · TCF v2.2</strong>. That panel is the
-                CMP stand-in.
+                In the Event Dock consent panel, open <strong>CMP interoperability · TCF v2.2</strong>. That panel
+                is the mock CMP.
               </p>
             </li>
             <li className="rounded-lg bg-white p-3 ring-1 ring-[#E5E5EA]">
-              <h4 className="text-xs font-bold">2 · Toggle purposes, watch the signal</h4>
+              <h4 className="text-xs font-bold">2 · Set the six purposes, watch the signal update</h4>
               <p className="mt-1 text-xs leading-relaxed text-[#424245]">
-                Flip purposes 1, 2, 3, 4, 7 and 9 (table above) and watch the live TC string change as the CMP
-                “broadcasts” — teaching-grade only: demo CMP 999, core segment, not certified.
+                Change purposes 1, 2, 3, 4, 7 and 9 from the table above. The published signal updates immediately.
+                It uses a simplified demo format, not a real CMP signal.
               </p>
             </li>
             <li className="rounded-lg bg-white p-3 ring-1 ring-[#E5E5EA]">
               <h4 className="text-xs font-bold">3 · Apply, then check consent</h4>
               <p className="mt-1 text-xs leading-relaxed text-[#424245]">
-                Hit <strong>Apply CMP signal</strong> and the mapped choice lands in the same consent state as the
-                banner — purpose toggles, Consent Mode signals and which tags fire all follow it.
+                Select <strong>Apply CMP signal</strong>. The purposes you set become the page consent settings,
+                just as if the visitor had answered the banner. Purpose toggles, Consent Mode signals, and tag
+                loading all update from that choice.
               </p>
             </li>
           </ol>
           <p className="mt-2 text-[11px] leading-relaxed text-[#86868B]">
-            This mock simulates a real CMP installation. In a real installation, the CMP script on the page records
-            the visitor’s choice and publishes it through{" "}
-            <span className="font-mono">window.__tcfapi</span>, where any tag can read which purposes were consented
-            to. The demo follows the same contract: when a real CMP is present, it reads that published signal
-            through <span className="font-mono">window.__tcfapi</span> and applies the mapped purposes to the consent
-            settings automatically.
+            How this maps to a real installation: a CMP script on the page records the visitor’s choice and publishes
+            the allowed purposes through <span className="font-mono">window.__tcfapi</span>, where any tag can read
+            them. The demo uses the same contract: when a real CMP is present, it reads the published purposes and
+            applies the mapped consent settings automatically.
           </p>
         </article>
       </section>
