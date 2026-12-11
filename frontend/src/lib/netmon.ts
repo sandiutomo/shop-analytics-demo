@@ -35,7 +35,7 @@ const GA_COLLECT = /(google-analytics\.com|analytics\.google\.com)\/(g\/)?collec
 const PATTERNS: Record<Platform, RegExp> = {
   ga4: GA_COLLECT,
   gtm: GA_COLLECT,
-  mixpanel: /mixpanel\.com\/(track|engage|import)/,
+  mixpanel: /mixpanel\.com\/(track|engage|import|groups)/,
   amplitude: /amplitude\.com\/(2\/httpapi|batch)/,
   posthog: /posthog\.com\/(e|i\/v0\/e|batch|capture)(\/|\?|$)/,
   umami: /\/api\/send(\?|$)/,

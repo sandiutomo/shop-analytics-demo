@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/types";
 
 // analytics.ts reads `window` at module scope; stub it before importing.
 (globalThis as Record<string, unknown>).window ??= globalThis;
-const { installCode, PLATFORM_META } = await import("@/lib/analytics");
+const { installCode, PLATFORM_META, parseMixpanelGroup } = await import("@/lib/analytics");
 const { formatCode } = await import("@/lib/formatCode");
 
 const user = { user_id: "cust_demo_1042", loyalty_tier: "gold" };
@@ -107,6 +107,26 @@ describe("installCode enhanced-conversions comments", () => {
     const ajo = installCode({ platform: "adobejourneyoptimizer", analytics_id: "11111111-2222-3333-4444-555555555555" }, user);
     expect(ajo).toContain("Adobe Journey Optimizer triggers journeys from Experience Platform dataset events");
     expect(ajo).toContain("Configure the journey and its trigger in AJO");
+  });
+
+  it("Mixpanel Group Analytics: snippet lines only when extra parses as key:id", () => {
+    expect(PLATFORM_META.mixpanel.extraLabel).toContain("Group Analytics");
+    const on = installCode({ platform: "mixpanel", analytics_id: "demo-token", extra: "company:aura_demo_company" }, user);
+    expect(on).toContain("mixpanel.set_group('company', 'aura_demo_company')");
+    expect(on).toContain("mixpanel.get_group('company', 'aura_demo_company').set(");
+    expect(on).toContain('"name":"Aura Demo Company"');
+    expect(on).toContain('"company":"aura_demo_company"');
+    expect(on).toContain("Group Analytics add-on");
+    expect(formatCode(on)).not.toContain("////");
+    for (const extra of [undefined, "", "company", ":aura", "company:", "company:  "]) {
+      const out = installCode({ platform: "mixpanel", analytics_id: "demo-token", extra }, user);
+      expect(out, String(extra)).not.toContain("set_group");
+      expect(out, String(extra)).not.toContain("get_group");
+    }
+    expect(parseMixpanelGroup(" company : aura_demo_company ")).toEqual({ key: "company", id: "aura_demo_company" });
+    expect(parseMixpanelGroup("company:a:b")).toEqual({ key: "company", id: "a:b" });
+    expect(parseMixpanelGroup("my key:aura")).toBeNull();
+    expect(parseMixpanelGroup(null)).toBeNull();
   });
 
   it("official-site links point at the current vendor URLs", () => {

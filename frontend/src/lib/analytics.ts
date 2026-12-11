@@ -12,6 +12,7 @@ import { buildUserData, normalizePhoneE164, parseEcEm, userDataAllowed, type Use
 import { buildOpenAIUser, buildSnapUser } from "@/lib/advancedMatching";
 import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
 import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
+import { DEMO_MIXPANEL_GROUP_PROPERTIES } from "@/lib/presets";
 
 export { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 
@@ -537,7 +538,7 @@ export const PLATFORM_META: Record<
 > = {
   ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "G-XXXXXXX", description: "gtag.js", website: "https://marketingplatform.google.com/about/analytics/" },
   gtm: { label: "GA4 via Google Tag Manager", short: "GTM", idLabel: "Container ID", placeholder: "GTM-XXXXXXX", description: "gtm.js", website: "https://tagmanager.google.com/" },
-  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js", website: "https://mixpanel.com/" },
+  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js", website: "https://mixpanel.com/", extraLabel: "Group Analytics — group key : group ID (optional)", extraPlaceholder: "company:aura_demo_company" },
   amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js", website: "https://amplitude.com/" },
   posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", website: "https://posthog.com/", extraLabel: "API host (optional)", extraPlaceholder: "https://us.i.posthog.com" },
   umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "script.js", website: "https://umami.is/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cloud.umami.is/script.js" },
@@ -658,7 +659,7 @@ export async function validateGoogleTagGateway(gatewayBase: string, fetcher?: ty
 }
 
 // ---------- official loader snippets (also shown on the Config page) ----------
-const MIXPANEL_SNIPPET = `(function(f,b){if(!b.__SV){var e,g,i,h;window.mixpanel=b;b._i=[];b.init=function(e,f,c){function g(a,d){var b=d.split(".");2==b.length&&(a=a[b[0]],d=b[1]);a[d]=function(){a.push([d].concat(Array.prototype.slice.call(arguments,0)))}}var a=b;"undefined"!==typeof c?a=b[c]=[]:c="mixpanel";a.people=a.people||[];a.toString=function(a){var d="mixpanel";"mixpanel"!==c&&(d+="."+c);a||(d+=" (stub)");return d};a.people.toString=function(){return a.toString(1)+".people (stub)"};i="disable time_event track track_pageview track_links track_forms track_with_groups add_group set_group remove_group register register_once alias unregister identify name_tag set_config reset opt_in_tracking opt_out_tracking has_opted_in_tracking has_opted_out_tracking clear_opt_in_out_tracking start_batch_senders people.set people.set_once people.unset people.increment people.append people.union people.track_charge people.clear_charges people.delete_user people.remove".split(" ");for(h=0;h<i.length;h++)g(a,i[h]);b._i.push([e,f,c])};b.__SV=1.2;e=f.createElement("script");e.type="text/javascript";e.async=!0;e.src="https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js";g=f.getElementsByTagName("script")[0];g.parentNode.insertBefore(e,g)}})(document,window.mixpanel||[]);`;
+const MIXPANEL_SNIPPET = `(function(f,b){if(!b.__SV){var e,g,i,h;window.mixpanel=b;b._i=[];b.init=function(e,f,c){function g(a,d){var b=d.split(".");2==b.length&&(a=a[b[0]],d=b[1]);a[d]=function(){a.push([d].concat(Array.prototype.slice.call(arguments,0)))}}var a=b;"undefined"!==typeof c?a=b[c]=[]:c="mixpanel";a.people=a.people||[];a.toString=function(a){var d="mixpanel";"mixpanel"!==c&&(d+="."+c);a||(d+=" (stub)");return d};a.people.toString=function(){return a.toString(1)+".people (stub)"};i="disable time_event track track_pageview track_links track_forms track_with_groups add_group set_group remove_group register register_once alias unregister identify name_tag set_config reset opt_in_tracking opt_out_tracking has_opted_in_tracking has_opted_out_tracking clear_opt_in_out_tracking start_batch_senders people.set people.set_once people.unset people.increment people.append people.union people.track_charge people.clear_charges people.delete_user people.remove".split(" ");for(h=0;h<i.length;h++)g(a,i[h]);var j="set set_once union unset remove delete".split(" ");a.get_group=function(){var d={},e=["get_group"].concat(Array.prototype.slice.call(arguments,0));function b(c){d[c]=function(){a.push([e,[c].concat(Array.prototype.slice.call(arguments,0))])}}for(var c=0;c<j.length;c++)b(j[c]);return d};b._i.push([e,f,c])};b.__SV=1.2;e=f.createElement("script");e.type="text/javascript";e.async=!0;e.src="https://cdn.mxpnl.com/libs/mixpanel-2-latest.min.js";g=f.getElementsByTagName("script")[0];g.parentNode.insertBefore(e,g)}})(document,window.mixpanel||[]);`;
 
 const POSTHOG_SNIPPET = `!function(t,e){var o,n,p,r;e.__SV||(window.posthog=e,e._i=[],e.init=function(i,s,a){function g(t,e){var o=e.split(".");2==o.length&&(t=t[o[0]],e=o[1]),t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}}(p=t.createElement("script")).type="text/javascript",p.crossOrigin="anonymous",p.async=!0,p.src=s.api_host.replace(".i.posthog.com","-assets.i.posthog.com")+"/static/array.js",(r=t.getElementsByTagName("script")[0]).parentNode.insertBefore(p,r);var u=e;for(void 0!==a?u=e[a]=[]:a="posthog",u.people=u.people||[],u.toString=function(t){var e="posthog";return"posthog"!==a&&(e+="."+a),t||(e+=" (stub)"),e},u.people.toString=function(){return u.toString(1)+".people (stub)"},o="init capture register register_once register_for_session unregister unregister_for_session getFeatureFlag getFeatureFlagPayload isFeatureEnabled reloadFeatureFlags on onFeatureFlags onSessionId identify setPersonProperties group resetGroups reset get_distinct_id getGroups get_session_id alias set_config startSessionRecording stopSessionRecording opt_in_capturing opt_out_capturing has_opted_in_capturing has_opted_out_capturing debug".split(" "),n=0;n<o.length;n++)g(u,o[n]);e._i.push([i,s,a])},e.__SV=1)}(document,window.posthog||[]);`;
 
@@ -710,6 +711,22 @@ const call = (fn: string, ...args: unknown[]) =>
   `${fn}(${args.map((a) => (typeof a === "string" ? q(a) : j(a))).join(", ")});`;
 const pascal = (s: string) => s.split("_").map((p) => p[0].toUpperCase() + p.slice(1)).join("");
 const hasKeys = (o: Params) => Object.keys(o).length > 0;
+
+/** Mixpanel Group Analytics config: the platform `extra` field as "group-key:group-id" (split on the first colon). */
+export interface MixpanelGroup {
+  key: string;
+  id: string;
+}
+export function parseMixpanelGroup(extra?: string | null): MixpanelGroup | null {
+  if (!extra) return null;
+  const sep = extra.indexOf(":");
+  if (sep < 0) return null;
+  const key = extra.slice(0, sep).trim();
+  const id = extra.slice(sep + 1).trim();
+  return key && id && !/\s/.test(key) ? { key, id } : null;
+}
+/** Built-in demo group profile properties sent with get_group().set(). */
+export const mixpanelGroupProps = (): Params => kvToObject(DEMO_MIXPANEL_GROUP_PROPERTIES);
 
 // ---------- user-profile mapping for ad pixels (only documented keys are accepted) ----------
 const FB_KEYS: Record<string, string> = { user_id: "external_id", external_id: "external_id", email: "em", em: "em", phone: "ph", ph: "ph", first_name: "fn", fn: "fn", last_name: "ln", ln: "ln", city: "ct", ct: "ct", state: "st", st: "st", zip: "zp", postal_code: "zp", zp: "zp", country: "country", gender: "ge", ge: "ge", birthday: "db", birthdate: "db", db: "db" };
@@ -798,8 +815,14 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       const gtmEc = "\n<!-- Enhanced conversions (user-provided data; no Config toggle — consent-gated): from checkout entry the demo pushes a persistent { user_data } dataLayer variable (refreshed on the purchase event, which also carries user_data). In your container, create a Data Layer Variable named user_data and map it as the User-Provided Data of your GA4 / Google Ads tags — the Google tag normalizes + SHA-256 hashes it in-browser. Send only with analytics + advertising consent. -->";
       return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}${gtmEc}\n<!-- Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this setup to be fully working. The demo pushes dataLayer events; your container decides what fires. -->`;
     }
-    case "mixpanel":
-      return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { debug: ${debugOn(s)}, track_pageview: false, autocapture: ${JSON.stringify(mixpanelAutocaptureValue(s))} });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) ? `\n  mixpanel.people.set(${JSON.stringify(user)});` : ""}\n</script>`;
+    case "mixpanel": {
+      const grp = parseMixpanelGroup(s.extra);
+      const peopleUser = grp ? { ...user, [grp.key]: grp.id } : user;
+      const grpLines = grp
+        ? `\n  // Group Analytics (needs the Group Analytics add-on enabled and the group key defined in Mixpanel Project Settings): set_group attributes every following event to this group, get_group().set() sets the group profile, and people.set above links the user to the group.\n  mixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\n  mixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(mixpanelGroupProps())});`
+        : "";
+      return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { debug: ${debugOn(s)}, track_pageview: false, autocapture: ${JSON.stringify(mixpanelAutocaptureValue(s))} });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) || grp ? `\n  mixpanel.people.set(${JSON.stringify(peopleUser)});` : ""}${grpLines}\n</script>`;
+    }
     case "amplitude": {
       // No deviceId override here: the plugin inherits the SDK config deviceId at
       // setup, which is exactly the matching behavior Amplitude requires.
@@ -1177,10 +1200,14 @@ function load(s: PlatformSetting) {
           : `https://www.googletagmanager.com/gtm.js?id=${encodeURIComponent(id)}`);
         break;
       }
-      case "mixpanel":
+      case "mixpanel": {
         injectInline(MIXPANEL_SNIPPET);
         w.mixpanel.init(id, { ...(debugOn(s) ? { debug: true } : {}), track_pageview: false, autocapture: mixpanelAutocaptureValue(s), persistence: "localStorage", api_payload_format: "json", batch_flush_interval_ms: 1000, record_sessions_percent: replayOn(s) ? replaySample(s) : 0 });
+        // Group Analytics: set_group right after init so every tracked event carries the group property (queued by the stub until the SDK loads).
+        const grp = parseMixpanelGroup(s.extra);
+        if (grp) w.mixpanel.set_group(grp.key, grp.id);
         break;
+      }
       case "amplitude": {
         // One pinned deviceId for both the analytics SDK and the Session Replay plugin —
         // mismatched IDs make Amplitude drop the replay↔event link ("device IDs do not
@@ -1554,15 +1581,23 @@ function identifyFor(s: PlatformSetting): Built | null {
       const obj = { event: "user_properties", user_properties: user };
       return { code: call("dataLayer.push", obj), run: () => w.dataLayer.push(obj), tests: null, note: "dataLayer only — map it to a GA4 user-property in your container." };
     }
-    case "mixpanel":
+    case "mixpanel": {
+      const grp = parseMixpanelGroup(s.extra);
+      const peopleUser = grp ? { ...user, [grp.key]: grp.id } : user;
+      const grpProps = grp ? mixpanelGroupProps() : null;
       return {
-        code: `${uid ? `mixpanel.identify('${uid}');\n` : ""}${call("mixpanel.people.set", user)}`,
+        code: `${uid ? `mixpanel.identify('${uid}');\n` : ""}${call("mixpanel.people.set", peopleUser)}${grp && grpProps ? `\nmixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\nmixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(grpProps)});` : ""}`,
         run: () => {
           if (uid) w.mixpanel.identify(uid);
-          w.mixpanel.people.set(user);
+          w.mixpanel.people.set(peopleUser);
+          if (grp && grpProps) {
+            w.mixpanel.set_group(grp.key, grp.id);
+            w.mixpanel.get_group(grp.key, grp.id).set(grpProps);
+          }
         },
         tests: [word("$set")],
       };
+    }
     case "amplitude":
       return {
         code: `${uid ? `amplitude.setUserId('${uid}');\n` : ""}const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\namplitude.identify(identify);`,
