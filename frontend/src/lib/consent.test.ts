@@ -55,6 +55,8 @@ describe("purpose-based consent", () => {
     expect(PLATFORM_PURPOSES.statsig).toEqual(EXPERIMENT_PURPOSES);
     expect(PLATFORM_PURPOSES.optimizely).toEqual(EXPERIMENT_PURPOSES);
     expect(PLATFORM_PURPOSES.adobetarget).toEqual(EXPERIMENT_PURPOSES);
+    expect(PLATFORM_PURPOSES.adobecja).toEqual(["analytics"]);
+    expect(PLATFORM_PURPOSES.adobejourneyoptimizer).toEqual(["personalization"]);
   });
 
   it("requires advertising consent for advertising pixels and delivery platforms", () => {

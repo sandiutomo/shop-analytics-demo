@@ -47,6 +47,8 @@ const PATTERNS: Record<Platform, RegExp> = {
   plausible: /\/api\/event(\?|$)/,
   rybbit: /\/api\/(track|identify)(\?|$)/,
   adobe: /adobedc\.net\/ee\/|demdex\.net\/ee\//,
+  adobecja: /adobedc\.net\/ee\/|demdex\.net\/ee\//,
+  adobejourneyoptimizer: /adobedc\.net\/ee\/|demdex\.net\/ee\//,
   adobelaunch: /assets\.adobedtm\.com\//i,
   fathom: /cdn\.usefathom\.com\/|usefathom\.com\/(?:collect|api\/)/i,
   piano: /\.pa-cd\.com\/|log\.xiti\.com\/hit|atinternet\.com\/.*(?:hit|event)/i,

@@ -72,6 +72,8 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   pug: "#A7122D",
   launchdarkly: "#405BFF",
   adobetarget: "#FA0F00",
+  adobecja: "#FA0F00",
+  adobejourneyoptimizer: "#FA0F00",
   xpixel: "#000000",
   optimizely: "#003399",
 };
@@ -106,7 +108,7 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   plausible: "PL",
   rybbit: "RY",
   adobe: "A",
-  adobelaunch: "AL",
+  adobelaunch: "AT",
   fathom: "F",
   piano: "PA",
   braze: "BR",
@@ -141,6 +143,8 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   pug: "Pug",
   launchdarkly: "LD",
   adobetarget: "AT",
+  adobecja: "CJ",
+  adobejourneyoptimizer: "JO",
   xpixel: "X",
   optimizely: "Opt",
 };

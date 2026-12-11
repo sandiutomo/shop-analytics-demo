@@ -121,6 +121,13 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "Fathom script URL"):
             AnalyticsConfigIn(platforms=[{"platform": "fathom", "analytics_id": "ABCDEFGH", "extra": "http://cdn.example.com/script.js"}])
 
+    def test_adobe_cja_and_journey_optimizer_are_accepted(self):
+        config = AnalyticsConfigIn(platforms=[
+            {"platform": "adobecja", "analytics_id": "11111111-2222-3333-4444-555555555555", "extra": "ABC123@AdobeOrg"},
+            {"platform": "adobejourneyoptimizer", "analytics_id": "11111111-2222-3333-4444-555555555555", "extra": "ABC123@AdobeOrg"},
+        ])
+        self.assertEqual([platform.platform for platform in config.platforms], ["adobecja", "adobejourneyoptimizer"])
+
     def test_countly_pug_launchdarkly_optimizely_adobetarget_xpixel_are_accepted(self):
         names = ["countly", "pug", "launchdarkly", "optimizely", "adobetarget", "xpixel"]
         config = AnalyticsConfigIn(platforms=[

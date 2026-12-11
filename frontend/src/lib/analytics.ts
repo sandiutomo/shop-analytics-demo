@@ -24,10 +24,10 @@ const w = window as unknown as Record<string, any>;
 /** Platforms grouped by what they do — drives the Config page sections and the global ordering. */
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
   { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "adobelaunch", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
-  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "matomo", "piwikpro", "plausible", "piano", "fathom", "umami", "rybbit", "simpleanalytics", "goatcounter"] },
+  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "adobecja", "matomo", "piwikpro", "plausible", "piano", "fathom", "umami", "rybbit", "simpleanalytics", "goatcounter"] },
   { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "pug", "openpanel", "countly"] },
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
-  { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
+  { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "adobejourneyoptimizer", "salesforcedatacloud", "salesforcemc"] },
   { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "adobetarget", "launchdarkly", "optimizely", "statsig"] },
   { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "openai", "fbpixel", "tiktok", "xpixel", "linkedin", "snappixel", "spotify"] },
 ];
@@ -72,6 +72,9 @@ export interface PlatformIdentity {
 
 /** Last Adobe Alloy configure() rejection, surfaced in the identity panel instead of a silent blank. */
 let adobeConfigureError: string | null = null;
+/** Adobe Analytics / CJA / Journey Optimizer share one Alloy instance per page — inject + configure once per Datastream/org pair. */
+let alloyInjected = false;
+let alloyConfiguredKey: string | null = null;
 
 function readCookie(name: string): string | null {
   const prefix = `${name}=`;
@@ -185,8 +188,10 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
       const fromCookie = readHeapVisitorIdCookie(document.cookie, analyticsId);
       return { identifiers: [{ name: "heap_user_id", value: fromCookie?.value ?? null, source: fromCookie ? `${fromCookie.name} userId` : "_hp5_meta/_hp2_id cookie" }] };
     }
-    case "adobe": {
-      const orgId = settings.find((s) => s.platform === "adobe")?.extra || "ABC123@AdobeOrg";
+    case "adobe":
+    case "adobecja":
+    case "adobejourneyoptimizer": {
+      const orgId = settings.find((s) => s.platform === platform)?.extra || settings.find((s) => s.platform === "adobe")?.extra || "ABC123@AdobeOrg";
       let identityError: string | null = null;
       const identity = typeof w.alloy === "function"
         ? await within(Promise.resolve().then(() => w.alloy("getIdentity")).catch((error: unknown) => {
@@ -543,7 +548,9 @@ export const PLATFORM_META: Record<
   plausible: { label: "Plausible", short: "Plausible", idLabel: "Domain", placeholder: "shop.example.com", description: "script.manual.js", website: "https://plausible.io/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://plausible.io/js/script.manual.js" },
   rybbit: { label: "Rybbit", short: "Rybbit", idLabel: "Site ID", placeholder: "123", description: "script.js", website: "https://rybbit.io/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://app.rybbit.io/api/script.js" },
   adobe: { label: "Adobe Analytics", short: "Adobe Analytics", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/analytics.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
-  adobelaunch: { label: "Adobe Experience Platform Launch", short: "Adobe Launch", idLabel: "Launch embed script URL", placeholder: "https://assets.adobedtm.com/…/launch-EN….min.js", description: "launch.min.js", website: "https://www.adobe.com/experience-platform/launch.html" },
+  adobelaunch: { label: "Adobe Experience Platform Tags", short: "Adobe Tags", idLabel: "Tags embed script URL", placeholder: "https://assets.adobedtm.com/…/launch-EN….min.js", description: "launch.min.js", website: "https://www.adobe.com/experience-platform/launch.html" },
+  adobecja: { label: "Adobe Customer Journey Analytics", short: "Customer Journey Analytics", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/customer-journey-analytics.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
+  adobejourneyoptimizer: { label: "Adobe Journey Optimizer", short: "Journey Optimizer", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/journey-optimizer.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
   fathom: { label: "Fathom Analytics", short: "Fathom", idLabel: "Site ID", placeholder: "ABCDEFGH", description: "script.js", website: "https://usefathom.com/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cdn.usefathom.com/script.js" },
   piano: { label: "Piano Analytics", short: "Piano Analytics", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", website: "https://piano.io/", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
   braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "braze.min.js", website: "https://www.braze.com/", extraLabel: "SDK endpoint (optional)", extraPlaceholder: "sdk.iad-01.braze.com" },
@@ -822,9 +829,18 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "rybbit":
       return `<script src="${s.extra || RYBBIT_SRC}" data-site-id="${id}" defer></script>${uid ? `\n<script>rybbit.identify('${uid}', ${JSON.stringify(user)});</script>` : ""}`;
     case "adobe":
-      return `<script>/* Adobe Web SDK base code */</script>\n<script async src="${ALLOY_SRC}"></script>\n<script>\n  alloy('configure', { datastreamId: '${id}', orgId: '${s.extra || "ABC123@AdobeOrg"}', debugEnabled: ${debugOn(s)} });\n  alloy('sendEvent', { xdm: { eventType: 'web.webpagedetails.pageViews' } });\n</script>`;
+    case "adobecja":
+    case "adobejourneyoptimizer": {
+      const pipelineNote =
+        s.platform === "adobecja"
+          ? "\n  // Customer Journey Analytics has no tag of its own: this Alloy event goes to your Datastream → Experience Platform dataset → Connection → Data View. Configure that pipeline in CJA/AEP for this to be fully working."
+          : s.platform === "adobejourneyoptimizer"
+            ? "\n  // Adobe Journey Optimizer triggers journeys from Experience Platform dataset events and profile qualification: this Alloy event lands in your dataset via the Datastream. Configure the journey and its trigger in AJO for this to be fully working."
+            : "";
+      return `<script>/* Adobe Web SDK base code */</script>\n<script async src="${ALLOY_SRC}"></script>\n<script>${pipelineNote}\n  alloy('configure', { datastreamId: '${id}', orgId: '${s.extra || "ABC123@AdobeOrg"}', debugEnabled: ${debugOn(s)} });\n  alloy('sendEvent', { xdm: { eventType: 'web.webpagedetails.pageViews' } });\n</script>`;
+    }
     case "adobelaunch":
-      return `<script async src="${id}"></script>\n<script>\n  _satellite.setDebug(${debugOn(s)});\n  _satellite.track('page_view');\n  // Define one Direct Call rule per event name in your Launch property.\n</script>\n<!-- Disclaimer: Adobe Launch loads only the library — configure every rule, data element and extension in Launch for this to be fully working. -->`;
+      return `<script async src="${id}"></script>\n<script>\n  _satellite.setDebug(${debugOn(s)});\n  _satellite.track('page_view');\n  // Define one Direct Call rule per event name in your Tags property.\n</script>\n<!-- Disclaimer: Adobe Experience Platform Tags loads only the library — configure every rule, data element and extension in Tags for this to be fully working. -->`;
     case "fathom":
       return `<script src="${s.extra || FATHOM_SRC}" data-site="${id}" data-auto="false" defer></script>\n<script>\n  fathom.trackPageview();\n  fathom.trackEvent('example_event', { _value: 100 }); // value is in cents\n</script>`;
     case "piano": {
@@ -1237,18 +1253,29 @@ function load(s: PlatformSetting) {
         injectScript(s.extra || RYBBIT_SRC, { "data-site-id": id }, () => markReady("rybbit"));
         break;
       case "adobe":
-        injectInline(ALLOY_STUB);
-        injectScript(ALLOY_SRC);
-        adobeConfigureError = null;
-        w.alloy("configure", { datastreamId: id, orgId: s.extra || "ABC123@AdobeOrg", debugEnabled: debugOn(s), clickCollectionEnabled: false })
-          .then(() => { adobeConfigureError = null; })
-          .catch((error: unknown) => {
-            adobeConfigureError = error instanceof Error ? error.message : String(error);
-          });
+      case "adobecja":
+      case "adobejourneyoptimizer": {
+        if (!alloyInjected) {
+          injectInline(ALLOY_STUB);
+          injectScript(ALLOY_SRC);
+          alloyInjected = true;
+        }
+        const alloyOrgId = s.extra || "ABC123@AdobeOrg";
+        const alloyKey = `${id}|${alloyOrgId}|${debugOn(s)}`;
+        if (alloyConfiguredKey !== alloyKey) {
+          alloyConfiguredKey = alloyKey;
+          adobeConfigureError = null;
+          w.alloy("configure", { datastreamId: id, orgId: alloyOrgId, debugEnabled: debugOn(s), clickCollectionEnabled: false })
+            .then(() => { adobeConfigureError = null; })
+            .catch((error: unknown) => {
+              adobeConfigureError = error instanceof Error ? error.message : String(error);
+            });
+        }
         w.alloy("sendEvent", { xdm: { eventType: "web.webpagedetails.pageViews" } }).catch((error: unknown) => {
           adobeConfigureError ??= error instanceof Error ? error.message : String(error);
         });
         break;
+      }
       case "adobelaunch":
         injectScript(id, {}, () => {
           if (debugOn(s)) w._satellite?.setDebug?.(true);
@@ -1831,16 +1858,18 @@ function identifyFor(s: PlatformSetting): Built | null {
         run: () => uid && whenReady("rybbit", () => typeof w.rybbit?.identify === "function" && w.rybbit.identify(uid, user)),
         tests: uid ? [] : null,
       };
-    case "adobe": {
+    case "adobe":
+    case "adobecja":
+    case "adobejourneyoptimizer": {
       const ident = uid ? { identityMap: { CRMID: [{ id: uid, authenticatedState: "authenticated", primary: true }] } } : {};
       return {
-        code: `// Adobe: identity travels in xdm.identityMap; profile attributes in data\n${call("alloy", "sendEvent", { xdm: { eventType: "aura.userProfile", ...ident }, data: { profile: user } })}`,
+        code: `// Adobe Web SDK: identity travels in xdm.identityMap; profile attributes in data\n${call("alloy", "sendEvent", { xdm: { eventType: "aura.userProfile", ...ident }, data: { profile: user } })}`,
         run: () => w.alloy?.("sendEvent", { xdm: { eventType: "aura.userProfile", ...ident }, data: { profile: user } }).catch(() => undefined),
         tests: [word("aura.userProfile")],
       };
     }
     case "adobelaunch":
-      return { code: "// Adobe Launch forwards data-layer variables to tags; it has no user-profile API.", run: () => undefined, tests: null };
+      return { code: "// Adobe Experience Platform Tags forwards data-layer variables to tags; it has no user-profile API.", run: () => undefined, tests: null };
     case "fathom":
       return { code: "// Fathom is cookieless and has no user-profile or identify API.", run: () => undefined, tests: null };
     case "piano": {
@@ -2164,7 +2193,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
     }
     case "rybbit":
       return { code: call("rybbit.event", name, params), run: () => whenReady("rybbit", () => w.rybbit?.event(name, params)), tests: [word(name)] };
-    case "adobe": {
+    case "adobe":
+    case "adobecja":
+    case "adobejourneyoptimizer": {
       const { items, rest } = splitItems(params);
       const XDM: Record<string, string> = { view_item: "productViews", add_to_cart: "productListAdds", begin_checkout: "checkouts", purchase: "purchases", view_item_list: "productListViews" };
       const key = XDM[name];
@@ -2175,14 +2206,20 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         ...(key ? { commerce: { [key]: { value: 1 }, ...(name === "purchase" ? { order: { purchaseID: rest.transaction_id, priceTotal: rest.value, currencyCode: rest.currency } } : {}) } } : {}),
       };
       const payload = { xdm, data: { ...rest, eventName: name } };
-      return { code: call("alloy", "sendEvent", payload), run: () => w.alloy?.("sendEvent", payload).catch(() => undefined), tests: [word(eventType)] };
+      const pipelineNote =
+        s.platform === "adobecja"
+          ? "Customer Journey Analytics has no tag of its own — this XDM event lands in your Experience Platform dataset via the Datastream and appears in a CJA Data View once that dataset is connected."
+          : s.platform === "adobejourneyoptimizer"
+            ? "Journey Optimizer journeys trigger from Experience Platform dataset events / profile qualification — this event lands in your dataset via the Datastream; configure the journey and its trigger in AJO."
+            : undefined;
+      return { code: call("alloy", "sendEvent", payload), run: () => w.alloy?.("sendEvent", payload).catch(() => undefined), tests: [word(eventType)], ...(pipelineNote ? { note: pipelineNote } : {}) };
     }
     case "adobelaunch":
       return {
         code: call("_satellite.track", name),
         run: () => whenReady("adobelaunch", () => w._satellite?.track?.(name)),
         tests: null,
-        note: "Launch is a tag manager: create a Direct Call rule for each event name to decide which tags fire.",
+        note: "Tags is a tag manager: create a Direct Call rule for each event name to decide which tags fire.",
       };
     case "fathom": {
       const { rest } = splitItems(params);

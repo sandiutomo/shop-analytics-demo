@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 
 Platform = Literal[
     "ga4", "gtm", "mixpanel", "amplitude", "posthog", "umami", "fbpixel", "linkedin", "tiktok",
-    "matomo", "simpleanalytics", "plausible", "rybbit", "adobe", "adobelaunch", "adobetarget", "fathom", "piano",
+    "matomo", "simpleanalytics", "plausible", "rybbit", "adobe", "adobelaunch", "adobetarget", "adobecja", "adobejourneyoptimizer", "fathom", "piano",
     "braze", "moengage",
     "segment", "clarity", "fullstory", "contentsquare",
     "openai", "snowplow", "tealium", "treasuredata", "elevar", "piwikpro", "heap",
@@ -84,9 +84,9 @@ class AnalyticsConfigIn(BaseModel):
                 try:
                     url = urlsplit(platform.analytics_id)
                 except ValueError as exc:
-                    raise ValueError("Adobe Launch embed script URL must be an absolute HTTPS URL") from exc
+                    raise ValueError("Adobe Experience Platform Tags embed script URL must be an absolute HTTPS URL") from exc
                 if url.scheme != "https" or not url.hostname or url.username or url.password:
-                    raise ValueError("Adobe Launch embed script URL must be an absolute HTTPS URL")
+                    raise ValueError("Adobe Experience Platform Tags embed script URL must be an absolute HTTPS URL")
         return self
 
     @model_validator(mode="after")

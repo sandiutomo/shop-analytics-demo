@@ -21,6 +21,8 @@ export const PLATFORM_PURPOSES: Record<Platform, ConsentPurpose[]> = {
   adobe: ["analytics"],
   adobelaunch: ["analytics"],
   adobetarget: EXPERIMENT_PURPOSES,
+  adobecja: ["analytics"],
+  adobejourneyoptimizer: ["personalization"],
   fathom: ["analytics"],
   piano: ["analytics"],
   braze: ["personalization"],

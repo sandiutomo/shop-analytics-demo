@@ -30,6 +30,8 @@ export const PLATFORM_ID_FORMATS: Partial<Record<Platform, IdFormatHint>> = {
   matomo: { pattern: /^\d+$/, example: "1" },
   rybbit: { pattern: /^\d+$/, example: "123" },
   adobe: UUID,
+  adobecja: UUID,
+  adobejourneyoptimizer: UUID,
   fathom: { pattern: /^[A-Z0-9]{4,}$/i, example: "ABCDEFGH" },
   braze: UUID,
   segment: { pattern: /^[A-Za-z0-9]{16,}$/, example: "aBcD1234eFgH5678IjKlMnOp" },

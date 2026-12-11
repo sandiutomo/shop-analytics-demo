@@ -95,6 +95,20 @@ describe("installCode enhanced-conversions comments", () => {
     expect(out).toContain("must be configured in GTM");
   });
 
+  it("Adobe family: Tags rename + CJA/Journey Optimizer pipeline notes", () => {
+    expect(PLATFORM_META.adobelaunch.label).toBe("Adobe Experience Platform Tags");
+    expect(PLATFORM_META.adobelaunch.short).toBe("Adobe Tags");
+    const tags = installCode({ platform: "adobelaunch", analytics_id: "https://assets.adobedtm.com/demo/launch.min.js" }, user);
+    expect(tags).toContain("Disclaimer: Adobe Experience Platform Tags loads only the library");
+    expect(tags).toContain("in your Tags property");
+    const cja = installCode({ platform: "adobecja", analytics_id: "11111111-2222-3333-4444-555555555555" }, user);
+    expect(cja).toContain("Customer Journey Analytics has no tag of its own");
+    expect(cja).toContain("Connection → Data View");
+    const ajo = installCode({ platform: "adobejourneyoptimizer", analytics_id: "11111111-2222-3333-4444-555555555555" }, user);
+    expect(ajo).toContain("Adobe Journey Optimizer triggers journeys from Experience Platform dataset events");
+    expect(ajo).toContain("Configure the journey and its trigger in AJO");
+  });
+
   it("official-site links point at the current vendor URLs", () => {
     expect(PLATFORM_META.treasuredata.website).toBe("https://www.treasure.ai/");
     expect(PLATFORM_META.openai.website).toBe("https://ads.openai.com/");
@@ -115,6 +129,8 @@ describe("installCode enhanced-conversions comments", () => {
       ["xpixel", "ow-demo123", undefined, "twq('config', 'ow-demo123'"],
       ["optimizely", "1234567890", undefined, "cdn.optimizely.com"],
       ["adobetarget", "https://assets.adobedtm.com/demo/at.js", undefined, "at.js"],
+      ["adobecja", "11111111-2222-3333-4444-555555555555", undefined, "alloy('configure'"],
+      ["adobejourneyoptimizer", "11111111-2222-3333-4444-555555555555", undefined, "alloy('configure'"],
       ["launchdarkly", "demo-client-id", undefined, "LDClient.initialize"],
     ];
     for (const [platform, id, extra, needle] of cases) {

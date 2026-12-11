@@ -468,8 +468,10 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "ppms_<site-id>_heatmap", platform: "Piwik PRO", usage: "LocalStorage for heatmap and session recording sampling decisions." },
   { type: "sessionStorage", name: "ppms_<site-id>_session", platform: "Piwik PRO", usage: "Session storage for Piwik PRO Tag Manager session state." },
 
-  // Adobe Launch is a tag manager and sets no visitor cookie of its own; any
-  // storage comes from the tags/rules configured in the Launch property.
+  // Adobe Experience Platform Tags is a tag manager and sets no visitor cookie of its own; any
+  // storage comes from the tags/rules configured in the Tags property. Customer Journey
+  // Analytics and Journey Optimizer likewise set no cookie of their own — their Alloy
+  // ECID/AMCV cookies are the Experience Cloud ID rows listed under Adobe Analytics above.
 
   // Fathom Analytics (cookieless - opt-out preference only)
   { type: "localStorage", name: "blockFathomTracking", platform: "Fathom Analytics", usage: "User-opt-out flag; when set to 'true', Fathom stops tracking this browser." },

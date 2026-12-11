@@ -17,6 +17,8 @@ export type Platform =
   | "adobe"
   | "adobelaunch"
   | "adobetarget"
+  | "adobecja"
+  | "adobejourneyoptimizer"
   | "fathom"
   | "piano"
   | "braze"
