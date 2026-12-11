@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/types";
 
 // analytics.ts reads `window` at module scope; stub it before importing.
 (globalThis as Record<string, unknown>).window ??= globalThis;
-const { installCode, PLATFORM_META, parseMixpanelGroup } = await import("@/lib/analytics");
+const { installCode, PLATFORM_META, parseGroupSpec, parsePosthogExtra } = await import("@/lib/analytics");
 const { formatCode } = await import("@/lib/formatCode");
 
 const user = { user_id: "cust_demo_1042", loyalty_tier: "gold" };
@@ -123,10 +123,58 @@ describe("installCode enhanced-conversions comments", () => {
       expect(out, String(extra)).not.toContain("set_group");
       expect(out, String(extra)).not.toContain("get_group");
     }
-    expect(parseMixpanelGroup(" company : aura_demo_company ")).toEqual({ key: "company", id: "aura_demo_company" });
-    expect(parseMixpanelGroup("company:a:b")).toEqual({ key: "company", id: "a:b" });
-    expect(parseMixpanelGroup("my key:aura")).toBeNull();
-    expect(parseMixpanelGroup(null)).toBeNull();
+    expect(parseGroupSpec(" company : aura_demo_company ")).toEqual({ key: "company", id: "aura_demo_company" });
+    expect(parseGroupSpec("company:a:b")).toEqual({ key: "company", id: "a:b" });
+    expect(parseGroupSpec("my key:aura")).toBeNull();
+    expect(parseGroupSpec(null)).toBeNull();
+  });
+
+  it("Amplitude Groups + PostHog group analytics + Segment Group call: snippet lines gated on extra", () => {
+    expect(PLATFORM_META.amplitude.extraLabel).toContain("Group Analytics");
+    expect(PLATFORM_META.segment.extraLabel).toContain("Group Analytics");
+    expect(PLATFORM_META.posthog.extraLabel).toContain("API host");
+
+    const amp = installCode({ platform: "amplitude", analytics_id: "demo-key", extra: "company:aura_demo_company" }, user);
+    expect(amp).toContain("amplitude.setGroup('company', 'aura_demo_company')");
+    expect(amp).toContain("amplitude.groupIdentify('company', 'aura_demo_company', groupIdentify)");
+    expect(amp).toContain("groupIdentify.set('name', \"Aura Demo Company\")");
+    expect(formatCode(amp)).not.toContain("////");
+    for (const extra of [undefined, "", "company"]) {
+      const out = installCode({ platform: "amplitude", analytics_id: "demo-key", extra }, user);
+      expect(out, String(extra)).not.toContain("setGroup");
+      expect(out, String(extra)).not.toContain("groupIdentify");
+    }
+
+    const seg = installCode({ platform: "segment", analytics_id: "demo-write-key", extra: "company:aura_demo_company" }, user);
+    expect(seg).toContain("analytics.group('aura_demo_company'");
+    expect(seg).toContain('"name":"Aura Demo Company"');
+    expect(formatCode(seg)).not.toContain("////");
+    const segOff = installCode({ platform: "segment", analytics_id: "demo-write-key" }, user);
+    expect(segOff).not.toContain("analytics.group");
+
+    // PostHog extra parser: host-only (existing saved configs), group-only, combined, malformed
+    expect(parsePosthogExtra(null)).toEqual({ host: null, group: null, malformed: false });
+    expect(parsePosthogExtra("")).toEqual({ host: null, group: null, malformed: false });
+    expect(parsePosthogExtra("https://eu.i.posthog.com")).toEqual({ host: "https://eu.i.posthog.com", group: null, malformed: false });
+    expect(parsePosthogExtra("company:aura_demo_company")).toEqual({ host: null, group: { key: "company", id: "aura_demo_company" }, malformed: false });
+    expect(parsePosthogExtra("https://eu.i.posthog.com|company:aura_demo_company")).toEqual({ host: "https://eu.i.posthog.com", group: { key: "company", id: "aura_demo_company" }, malformed: false });
+    expect(parsePosthogExtra("|company:aura_demo_company").group).toEqual({ key: "company", id: "aura_demo_company" });
+    for (const bad of ["badgroup", "https://eu.i.posthog.com|badgroup", "https://eu.i.posthog.com|", "a|b|c", "company:aura|x"]) {
+      expect(parsePosthogExtra(bad).malformed, bad).toBe(true);
+    }
+
+    const phHost = installCode({ platform: "posthog", analytics_id: "phc_demo", extra: "https://eu.i.posthog.com" }, user);
+    expect(phHost).toContain("api_host: 'https://eu.i.posthog.com'");
+    expect(phHost).not.toContain("posthog.group");
+    const phGroup = installCode({ platform: "posthog", analytics_id: "phc_demo", extra: "company:aura_demo_company" }, user);
+    expect(phGroup).toContain("api_host: 'https://us.i.posthog.com'");
+    expect(phGroup).toContain("posthog.group('company', 'aura_demo_company'");
+    expect(phGroup).toContain('"name":"Aura Demo Company"');
+    expect(phGroup).toContain("paid add-on");
+    expect(formatCode(phGroup)).not.toContain("////");
+    const phBoth = installCode({ platform: "posthog", analytics_id: "phc_demo", extra: "https://eu.i.posthog.com|company:aura_demo_company" }, user);
+    expect(phBoth).toContain("api_host: 'https://eu.i.posthog.com'");
+    expect(phBoth).toContain("posthog.group('company', 'aura_demo_company'");
   });
 
   it("official-site links point at the current vendor URLs", () => {

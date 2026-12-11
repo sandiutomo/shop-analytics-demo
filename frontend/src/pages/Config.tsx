@@ -5,7 +5,7 @@ import { Activity, ArrowRight, ArrowUpRight, Braces, Bug, Check, ChevronDown, Co
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, MATCH_KEY_DEFS, clearLastShipping, effectiveMatchData, ensureRequiredMatchKeys, normalizeMatchKey, PRESETS, type MatchKeyDef, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
-import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject, parseMixpanelGroup, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
+import { PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, installCode, kvToObject, parseGroupSpec, parsePosthogExtra, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
 import { DEBUG_DEFAULT, debugSupported } from "@/lib/platformDebug";
 import { userDataSupported } from "@/lib/userData";
 import { detectPlatformConflicts } from "@/lib/platformConflicts";
@@ -254,7 +254,8 @@ export default function Config() {
     (p === "piano" && (!/^\d+$/.test(draft[p].id.trim()) || !isSecureScriptUrl(draft[p].extra.trim()))) ||
     (p === "pug" && !draft[p].extra.trim().startsWith("pub_")) ||
     (p === "countly" && !isSecureScriptUrl(draft[p].extra.trim())) ||
-    (p === "mixpanel" && Boolean(draft[p].extra.trim()) && !parseMixpanelGroup(draft[p].extra)) ||
+    (["mixpanel", "amplitude", "segment"].includes(p) && Boolean(draft[p].extra.trim()) && !parseGroupSpec(draft[p].extra)) ||
+    (p === "posthog" && Boolean(draft[p].extra.trim()) && parsePosthogExtra(draft[p].extra).malformed) ||
     (p === "googleads" && (!/^AW-\d+$/.test(draft[p].id.trim()) || !draft[p].extra.trim())),
   );
   const invalidGatewayUrl = googleTagGatewayEnabled && enabledGoogleTags && !isSecureGatewayUrl(googleTagGatewayUrl);
@@ -401,7 +402,7 @@ export default function Config() {
       {meta.extraLabel && (
         <div>
           <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : ""}</Label>
-          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim())) || (p === "mixpanel" && Boolean(draft[p].extra.trim()) && !parseMixpanelGroup(draft[p].extra))} data-testid={`config-extra-input-${p}`} />
+          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim())) || (["mixpanel", "amplitude", "segment"].includes(p) && Boolean(draft[p].extra.trim()) && !parseGroupSpec(draft[p].extra)) || (p === "posthog" && Boolean(draft[p].extra.trim()) && parsePosthogExtra(draft[p].extra).malformed)} data-testid={`config-extra-input-${p}`} />
           {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
           {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
           {p === "piano" && !draft[p].extra.trim() && <p className="mt-1 text-xs text-[#D32F2F]">Enter the collection domain from your Piano data collection portal.</p>}
@@ -409,7 +410,12 @@ export default function Config() {
           {p === "pug" && draft[p].extra && !draft[p].extra.trim().startsWith("pub_") && <p className="mt-1 text-xs text-[#D32F2F]">Enter a Pug public API key starting with “pub_”.</p>}
           {p === "countly" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS URL.</p>}
           {p === "mixpanel" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Group Analytics attribution as <span className="font-mono">group-key:group-id</span>. Needs the Group Analytics add-on enabled and the group key defined in Mixpanel Project Settings.</p>}
-          {p === "mixpanel" && draft[p].extra.trim() && !parseMixpanelGroup(draft[p].extra) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the group as key:id, e.g. company:aura_demo_company.</p>}
+          {p === "mixpanel" && draft[p].extra.trim() && !parseGroupSpec(draft[p].extra) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the group as key:id, e.g. company:aura_demo_company.</p>}
+          {p === "amplitude" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Groups attribution as <span className="font-mono">group-key:group-id</span> (amplitude.setGroup + groupIdentify).</p>}
+          {p === "segment" && <p className="mt-1 text-xs text-[#6E6E73]">Optional: associates the user with a group via the analytics.group call, entered as <span className="font-mono">group-key:group-id</span> — Segment groups by ID, so the ID part is used.</p>}
+          {["amplitude", "segment"].includes(p) && draft[p].extra.trim() && !parseGroupSpec(draft[p].extra) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the group as key:id, e.g. company:aura_demo_company.</p>}
+          {p === "posthog" && <p className="mt-1 text-xs text-[#6E6E73]">API host alone, a group as <span className="font-mono">company:aura_demo_company</span>, or both joined by <span className="font-mono">|</span>. Group analytics is a paid add-on (up to 5 group types per project).</p>}
+          {p === "posthog" && draft[p].extra.trim() && parsePosthogExtra(draft[p].extra).malformed && <p className="mt-1 text-xs text-[#D32F2F]">Enter an API host URL and/or a group as key:id, joined by |.</p>}
         </div>
       )}
       {debugSupported(p) && (

@@ -35,8 +35,8 @@ export const DEMO_USER_PROPERTIES: KeyValue[] = [
   { key: "preferred_category", value: "beauty" },
 ];
 
-/** Built-in Mixpanel group profile sent via get_group().set() when Group Analytics is configured (extra = "key:id"). */
-export const DEMO_MIXPANEL_GROUP_PROPERTIES: KeyValue[] = [
+/** Built-in demo group profile sent via each platform's group-properties call when Group Analytics is configured (extra = "key:id"). */
+export const DEMO_GROUP_PROPERTIES: KeyValue[] = [
   { key: "name", value: "Aura Demo Company" },
   { key: "industry", value: "Retail" },
   { key: "plan", value: "Gold" },
@@ -289,7 +289,7 @@ export const PRESETS: Preset[] = [
     name: "Product analytics",
     blurb: "Amplitude and Mixpanel events with session replay sampled at 25%.",
     platforms: {
-      amplitude: { id: "demo_amplitude_api_key", replay: true, sample: 25 },
+      amplitude: { id: "demo_amplitude_api_key", extra: "company:aura_demo_company", replay: true, sample: 25 },
       mixpanel: { id: "demo_mixpanel_token", extra: "company:aura_demo_company", replay: true, sample: 25 },
     },
     custom: DEMO_CUSTOM_PARAMETERS,

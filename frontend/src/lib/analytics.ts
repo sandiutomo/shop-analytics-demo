@@ -12,7 +12,7 @@ import { buildUserData, normalizePhoneE164, parseEcEm, userDataAllowed, type Use
 import { buildOpenAIUser, buildSnapUser } from "@/lib/advancedMatching";
 import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
 import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
-import { DEMO_MIXPANEL_GROUP_PROPERTIES } from "@/lib/presets";
+import { DEMO_GROUP_PROPERTIES } from "@/lib/presets";
 
 export { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 
@@ -539,8 +539,8 @@ export const PLATFORM_META: Record<
   ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "G-XXXXXXX", description: "gtag.js", website: "https://marketingplatform.google.com/about/analytics/" },
   gtm: { label: "GA4 via Google Tag Manager", short: "GTM", idLabel: "Container ID", placeholder: "GTM-XXXXXXX", description: "gtm.js", website: "https://tagmanager.google.com/" },
   mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js", website: "https://mixpanel.com/", extraLabel: "Group Analytics — group key : group ID (optional)", extraPlaceholder: "company:aura_demo_company" },
-  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js", website: "https://amplitude.com/" },
-  posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", website: "https://posthog.com/", extraLabel: "API host (optional)", extraPlaceholder: "https://us.i.posthog.com" },
+  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js", website: "https://amplitude.com/", extraLabel: "Group Analytics — group key : group ID (optional)", extraPlaceholder: "company:aura_demo_company" },
+  posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", website: "https://posthog.com/", extraLabel: "API host and/or Group Analytics (optional)", extraPlaceholder: "https://us.i.posthog.com|company:aura_demo_company" },
   umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "script.js", website: "https://umami.is/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cloud.umami.is/script.js" },
   fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js", website: "https://business.facebook.com/" },
   tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "events.js", website: "https://business.tiktok.com/" },
@@ -556,7 +556,7 @@ export const PLATFORM_META: Record<
   piano: { label: "Piano Analytics", short: "Piano Analytics", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", website: "https://piano.io/", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
   braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "braze.min.js", website: "https://www.braze.com/", extraLabel: "SDK endpoint (optional)", extraPlaceholder: "sdk.iad-01.braze.com" },
   moengage: { label: "MoEngage", short: "MoEngage", idLabel: "Workspace (App) ID", placeholder: "ABCD1234EFGH", description: "moe_webSdk.min.latest.js", website: "https://www.moengage.com/", extraLabel: "Data center (optional)", extraPlaceholder: "DC_1" },
-  segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.min.js", website: "https://segment.com/" },
+  segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.min.js", website: "https://segment.com/", extraLabel: "Group Analytics — group key : group ID (optional)", extraPlaceholder: "company:aura_demo_company" },
   clarity: { label: "Microsoft Clarity", short: "Clarity", idLabel: "Project ID", placeholder: "abcd1234ef", description: "clarity.js", website: "https://clarity.microsoft.com/" },
   fullstory: { label: "Fullstory", short: "Fullstory", idLabel: "Org ID", placeholder: "o-1ABC2D-na1", description: "fs.js", website: "https://www.fullstory.com/" },
   contentsquare: { label: "Contentsquare", short: "Contentsquare", idLabel: "Tag ID", placeholder: "769238b6e1309", description: "uxa/<id>.js", website: "https://contentsquare.com/" },
@@ -712,12 +712,12 @@ const call = (fn: string, ...args: unknown[]) =>
 const pascal = (s: string) => s.split("_").map((p) => p[0].toUpperCase() + p.slice(1)).join("");
 const hasKeys = (o: Params) => Object.keys(o).length > 0;
 
-/** Mixpanel Group Analytics config: the platform `extra` field as "group-key:group-id" (split on the first colon). */
-export interface MixpanelGroup {
+/** Group Analytics config: the platform `extra` field as "group-key:group-id" (split on the first colon). */
+export interface GroupSpec {
   key: string;
   id: string;
 }
-export function parseMixpanelGroup(extra?: string | null): MixpanelGroup | null {
+export function parseGroupSpec(extra?: string | null): GroupSpec | null {
   if (!extra) return null;
   const sep = extra.indexOf(":");
   if (sep < 0) return null;
@@ -725,8 +725,41 @@ export function parseMixpanelGroup(extra?: string | null): MixpanelGroup | null 
   const id = extra.slice(sep + 1).trim();
   return key && id && !/\s/.test(key) ? { key, id } : null;
 }
-/** Built-in demo group profile properties sent with get_group().set(). */
-export const mixpanelGroupProps = (): Params => kvToObject(DEMO_MIXPANEL_GROUP_PROPERTIES);
+/** Built-in demo group profile properties sent with each platform's group-properties call. */
+export const demoGroupProps = (): Params => kvToObject(DEMO_GROUP_PROPERTIES);
+
+/**
+ * PostHog's `extra` predates Group Analytics and already holds the optional API host, so both share the
+ * field: `host`, `group-key:group-id`, or `host|group-key:group-id`. Host-only values keep working unchanged.
+ */
+export interface PosthogExtra {
+  host: string | null;
+  group: GroupSpec | null;
+  malformed: boolean;
+}
+export function parsePosthogExtra(extra?: string | null): PosthogExtra {
+  const none: PosthogExtra = { host: null, group: null, malformed: false };
+  if (!extra?.trim()) return none;
+  const parts = extra.split("|");
+  if (parts.length > 2) return { ...none, malformed: true };
+  const head = parts[0].trim();
+  const tail = parts.length === 2 ? parts[1].trim() : "";
+  let host: string | null = null;
+  let group: GroupSpec | null = null;
+  if (head) {
+    if (/^https?:\/\//i.test(head)) host = head;
+    else if (parts.length === 1) {
+      group = parseGroupSpec(head);
+      if (!group) return { ...none, malformed: true };
+    } else return { ...none, malformed: true };
+  }
+  if (parts.length === 2) {
+    if (!tail) return { ...none, malformed: true };
+    group = parseGroupSpec(tail);
+    if (!group) return { ...none, malformed: true };
+  }
+  return { host, group, malformed: false };
+}
 
 // ---------- user-profile mapping for ad pixels (only documented keys are accepted) ----------
 const FB_KEYS: Record<string, string> = { user_id: "external_id", external_id: "external_id", email: "em", em: "em", phone: "ph", ph: "ph", first_name: "fn", fn: "fn", last_name: "ln", ln: "ln", city: "ct", ct: "ct", state: "st", st: "st", zip: "zp", postal_code: "zp", zp: "zp", country: "country", gender: "ge", ge: "ge", birthday: "db", birthdate: "db", db: "db" };
@@ -816,10 +849,10 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}${gtmEc}\n<!-- Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this setup to be fully working. The demo pushes dataLayer events; your container decides what fires. -->`;
     }
     case "mixpanel": {
-      const grp = parseMixpanelGroup(s.extra);
+      const grp = parseGroupSpec(s.extra);
       const peopleUser = grp ? { ...user, [grp.key]: grp.id } : user;
       const grpLines = grp
-        ? `\n  // Group Analytics (needs the Group Analytics add-on enabled and the group key defined in Mixpanel Project Settings): set_group attributes every following event to this group, get_group().set() sets the group profile, and people.set above links the user to the group.\n  mixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\n  mixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(mixpanelGroupProps())});`
+        ? `\n  // Group Analytics (needs the Group Analytics add-on enabled and the group key defined in Mixpanel Project Settings): set_group attributes every following event to this group, get_group().set() sets the group profile, and people.set above links the user to the group.\n  mixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\n  mixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(demoGroupProps())});`
         : "";
       return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { debug: ${debugOn(s)}, track_pageview: false, autocapture: ${JSON.stringify(mixpanelAutocaptureValue(s))} });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) || grp ? `\n  mixpanel.people.set(${JSON.stringify(peopleUser)});` : ""}${grpLines}\n</script>`;
     }
@@ -829,10 +862,19 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       const replayAdd = replayOn(s)
         ? `\n  amplitude.add(window.sessionReplay.plugin({ sampleRate: ${replaySample(s) / 100} }));`
         : "";
-      return `${replayOn(s) ? `<script src="${AMPLITUDE_REPLAY_SRC}"></script>\n` : ""}<script src="${AMPLITUDE_SRC}"></script>\n<script>\n  amplitude.init('${id}', { autocapture: ${JSON.stringify(amplitudeAutocaptureValue(s))}${debugOn(s) ? ", logLevel: 3" : ""} });${replayAdd}${uid ? `\n  amplitude.setUserId('${uid}');` : ""}${hasKeys(user) ? `\n  const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `  identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\n  amplitude.identify(identify);` : ""}\n</script>`;
+      const grp = parseGroupSpec(s.extra);
+      const grpLines = grp
+        ? `\n  // Groups: setGroup attributes following events to this group; groupIdentify sets its group properties.\n  amplitude.setGroup(${q(grp.key)}, ${q(grp.id)});\n  const groupIdentify = new amplitude.Identify();\n${Object.entries(demoGroupProps()).map(([k, v]) => `  groupIdentify.set(${q(k)}, ${JSON.stringify(v)});`).join("\n")}\n  amplitude.groupIdentify(${q(grp.key)}, ${q(grp.id)}, groupIdentify);`
+        : "";
+      return `${replayOn(s) ? `<script src="${AMPLITUDE_REPLAY_SRC}"></script>\n` : ""}<script src="${AMPLITUDE_SRC}"></script>\n<script>\n  amplitude.init('${id}', { autocapture: ${JSON.stringify(amplitudeAutocaptureValue(s))}${debugOn(s) ? ", logLevel: 3" : ""} });${replayAdd}${uid ? `\n  amplitude.setUserId('${uid}');` : ""}${hasKeys(user) ? `\n  const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `  identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\n  amplitude.identify(identify);` : ""}${grpLines}\n</script>`;
     }
-    case "posthog":
-      return `<script>/* PostHog JS snippet */</script>\n<script>\n  posthog.init('${id}', { api_host: '${s.extra || POSTHOG_HOST}', autocapture: ${autocaptureEnabled(s, "autocapture")}, rageclick: ${autocaptureEnabled(s, "rageclick")}, capture_dead_clicks: ${autocaptureEnabled(s, "capture_dead_clicks")}${debugOn(s) ? ", debug: true" : ""} });${hasKeys(user) ? (uid ? `\n  posthog.identify('${uid}', ${JSON.stringify(user)});` : `\n  posthog.setPersonProperties(${JSON.stringify(user)});`) : ""}\n</script>`;
+    case "posthog": {
+      const ph = parsePosthogExtra(s.extra);
+      const grpLines = ph.group
+        ? `\n  // Group analytics (paid add-on; up to 5 group types per project — define the "${ph.group.key}" group type in PostHog project settings): group() attributes this session's events to the group and sets its properties.\n  posthog.group(${q(ph.group.key)}, ${q(ph.group.id)}, ${JSON.stringify(demoGroupProps())});`
+        : "";
+      return `<script>/* PostHog JS snippet */</script>\n<script>\n  posthog.init('${id}', { api_host: '${ph.host || POSTHOG_HOST}', autocapture: ${autocaptureEnabled(s, "autocapture")}, rageclick: ${autocaptureEnabled(s, "rageclick")}, capture_dead_clicks: ${autocaptureEnabled(s, "capture_dead_clicks")}${debugOn(s) ? ", debug: true" : ""} });${hasKeys(user) ? (uid ? `\n  posthog.identify('${uid}', ${JSON.stringify(user)});` : `\n  posthog.setPersonProperties(${JSON.stringify(user)});`) : ""}${grpLines}\n</script>`;
+    }
     case "umami":
       return `<script defer src="${s.extra || UMAMI_SRC}"\n  data-website-id="${id}"></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
     case "fbpixel": {
@@ -888,8 +930,13 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script>/* td-js-sdk loader */</script>\n<script>\n  var td = new Treasure({ database: '${s.extra || "aura_demo"}', writeKey: '${id}', host: 'us01.records.in.treasuredata.com' });${hasKeys(user) ? `\n  td.set('$global', ${JSON.stringify(user)});` : ""}\n  td.trackPageview('pageviews');\n</script>\n<!-- Disclaimer: Treasure Data collects records into your configured database — confirm the database and destination for this to be fully working. -->`;
     case "elevar":
       return `<script>\n  window.ElevarDataLayer = window.ElevarDataLayer || [];${hasKeys(user) ? `\n  ElevarDataLayer.push({ event: 'dl_user_data', user_properties: ${JSON.stringify(user)} });` : ""}\n</script>${s.extra ? `\n<script type="module" src="${s.extra}"></script>` : "\n<!-- add your Elevar headless script URL -->"}\n<!-- Disclaimer: Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working. -->`;
-    case "segment":
-      return `<script>/* Segment analytics.js snippet */</script>\n<script>\n  analytics.load('${id}');${debugOn(s) ? "\n  analytics.debug();" : ""}\n  analytics.page();${uid ? `\n  analytics.identify('${uid}', ${JSON.stringify(user)});` : ""}\n</script>\n<!-- Disclaimer: Segment collects events into your workspace — configure destinations in Segment for this to be fully working. -->`;
+    case "segment": {
+      const grp = parseGroupSpec(s.extra);
+      const grpLines = grp
+        ? `\n  // Group call (Segment groups by ID — the configured group ID is used): associates the user with this group and sets its traits.\n  analytics.group(${q(grp.id)}, ${JSON.stringify(demoGroupProps())});`
+        : "";
+      return `<script>/* Segment analytics.js snippet */</script>\n<script>\n  analytics.load('${id}');${debugOn(s) ? "\n  analytics.debug();" : ""}\n  analytics.page();${uid ? `\n  analytics.identify('${uid}', ${JSON.stringify(user)});` : ""}${grpLines}\n</script>\n<!-- Disclaimer: Segment collects events into your workspace — configure destinations in Segment for this to be fully working. -->`;
+    }
     case "clarity":
       return `<script>/* Clarity tag */ (window,document,"clarity","script","${id}");</script>${uid ? `\n<script>clarity('identify', '${uid}');</script>` : ""}`;
     case "fullstory":
@@ -1204,7 +1251,7 @@ function load(s: PlatformSetting) {
         injectInline(MIXPANEL_SNIPPET);
         w.mixpanel.init(id, { ...(debugOn(s) ? { debug: true } : {}), track_pageview: false, autocapture: mixpanelAutocaptureValue(s), persistence: "localStorage", api_payload_format: "json", batch_flush_interval_ms: 1000, record_sessions_percent: replayOn(s) ? replaySample(s) : 0 });
         // Group Analytics: set_group right after init so every tracked event carries the group property (queued by the stub until the SDK loads).
-        const grp = parseMixpanelGroup(s.extra);
+        const grp = parseGroupSpec(s.extra);
         if (grp) w.mixpanel.set_group(grp.key, grp.id);
         break;
       }
@@ -1215,6 +1262,7 @@ function load(s: PlatformSetting) {
         // init (SDK 2.11.1 ignores init `plugins: []` — verified in the bundle; add()
         // queues until config exists, then setup receives that same config).
         const amplitudeDeviceId = replayOn(s) ? resolveAmplitudeDeviceId(id) : null;
+        const ampGrp = parseGroupSpec(s.extra);
         injectScript(AMPLITUDE_SRC, {}, () => {
           const start = () => {
             try {
@@ -1227,6 +1275,8 @@ function load(s: PlatformSetting) {
                 flushIntervalMillis: 1000,
                 ...(amplitudeDeviceId ? { deviceId: amplitudeDeviceId } : {}),
               });
+              // Groups: setGroup right after init so following events carry the group assignment.
+              if (ampGrp) w.amplitude.setGroup(ampGrp.key, ampGrp.id);
             } catch (err) {
               console.warn("analytics init failed for amplitude (session replay)", err);
             }
@@ -1237,10 +1287,14 @@ function load(s: PlatformSetting) {
         });
         break;
       }
-      case "posthog":
+      case "posthog": {
         injectInline(POSTHOG_SNIPPET);
-        w.posthog.init(id, { api_host: s.extra || POSTHOG_HOST, person_profiles: "identified_only", autocapture: autocaptureEnabled(s, "autocapture"), rageclick: autocaptureEnabled(s, "rageclick"), capture_dead_clicks: autocaptureEnabled(s, "capture_dead_clicks"), request_batching: false, disable_compression: true, disable_session_recording: !sampled(s), ...(debugOn(s) ? { debug: true } : {}) });
+        const ph = parsePosthogExtra(s.extra);
+        w.posthog.init(id, { api_host: ph.host || POSTHOG_HOST, person_profiles: "identified_only", autocapture: autocaptureEnabled(s, "autocapture"), rageclick: autocaptureEnabled(s, "rageclick"), capture_dead_clicks: autocaptureEnabled(s, "capture_dead_clicks"), request_batching: false, disable_compression: true, disable_session_recording: !sampled(s), ...(debugOn(s) ? { debug: true } : {}) });
+        // Group analytics: group() right after init so this session's events attribute to the group (queued by the stub until array.js loads).
+        if (ph.group) w.posthog.group(ph.group.key, ph.group.id, demoGroupProps());
         break;
+      }
       case "umami":
         injectScript(s.extra || UMAMI_SRC, { "data-website-id": id }, () => markReady("umami"));
         break;
@@ -1582,9 +1636,9 @@ function identifyFor(s: PlatformSetting): Built | null {
       return { code: call("dataLayer.push", obj), run: () => w.dataLayer.push(obj), tests: null, note: "dataLayer only — map it to a GA4 user-property in your container." };
     }
     case "mixpanel": {
-      const grp = parseMixpanelGroup(s.extra);
+      const grp = parseGroupSpec(s.extra);
       const peopleUser = grp ? { ...user, [grp.key]: grp.id } : user;
-      const grpProps = grp ? mixpanelGroupProps() : null;
+      const grpProps = grp ? demoGroupProps() : null;
       return {
         code: `${uid ? `mixpanel.identify('${uid}');\n` : ""}${call("mixpanel.people.set", peopleUser)}${grp && grpProps ? `\nmixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\nmixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(grpProps)});` : ""}`,
         run: () => {
@@ -1598,9 +1652,11 @@ function identifyFor(s: PlatformSetting): Built | null {
         tests: [word("$set")],
       };
     }
-    case "amplitude":
+    case "amplitude": {
+      const grp = parseGroupSpec(s.extra);
+      const grpProps = grp ? demoGroupProps() : null;
       return {
-        code: `${uid ? `amplitude.setUserId('${uid}');\n` : ""}const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\namplitude.identify(identify);`,
+        code: `${uid ? `amplitude.setUserId('${uid}');\n` : ""}const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\namplitude.identify(identify);${grp && grpProps ? `\namplitude.setGroup(${q(grp.key)}, ${q(grp.id)});\nconst groupIdentify = new amplitude.Identify();\n${Object.entries(grpProps).map(([k, v]) => `groupIdentify.set(${q(k)}, ${JSON.stringify(v)});`).join("\n")}\namplitude.groupIdentify(${q(grp.key)}, ${q(grp.id)}, groupIdentify);` : ""}`,
         run: () =>
           whenReady("amplitude", () => {
             const a = w.amplitude;
@@ -1608,13 +1664,29 @@ function identifyFor(s: PlatformSetting): Built | null {
             const ident = new a.Identify();
             Object.entries(user).forEach(([k, v]) => ident.set(k, v));
             a.identify(ident);
+            if (grp && grpProps) {
+              a.setGroup(grp.key, grp.id);
+              const gIdent = new a.Identify();
+              Object.entries(grpProps).forEach(([k, v]) => gIdent.set(k, v));
+              a.groupIdentify(grp.key, grp.id, gIdent);
+            }
           }),
         tests: [word("$identify")],
       };
-    case "posthog":
-      return uid
-        ? { code: call("posthog.identify", uid, user), run: () => w.posthog.identify(uid, user), tests: [/\$identify|\$set/] }
-        : { code: call("posthog.setPersonProperties", user), run: () => w.posthog.setPersonProperties(user), tests: [word("$set")] };
+    }
+    case "posthog": {
+      const grp = parsePosthogExtra(s.extra).group;
+      const grpProps = grp ? demoGroupProps() : null;
+      return {
+        code: `${uid ? call("posthog.identify", uid, user) : call("posthog.setPersonProperties", user)}${grp && grpProps ? `\n${call("posthog.group", grp.key, grp.id, grpProps)}` : ""}`,
+        run: () => {
+          if (uid) w.posthog.identify(uid, user);
+          else w.posthog.setPersonProperties(user);
+          if (grp && grpProps) w.posthog.group(grp.key, grp.id, grpProps);
+        },
+        tests: uid ? [/\$identify|\$set/] : [word("$set")],
+      };
+    }
     case "umami":
       return {
         code: call("umami.identify", user),
@@ -1839,8 +1911,18 @@ function identifyFor(s: PlatformSetting): Built | null {
       const obj = { event: "dl_user_data", user_properties: { customer_id: uid, ...user } };
       return { code: call("ElevarDataLayer.push", obj), run: () => w.ElevarDataLayer.push(obj), tests: null, note: "dataLayer push — Elevar forwards it server-side to your destinations." };
     }
-    case "segment":
-      return { code: call("analytics.identify", uid ?? null, user), run: () => w.analytics.identify(uid ?? null, user), tests: [/"type":\s*"identify"/] };
+    case "segment": {
+      const grp = parseGroupSpec(s.extra);
+      const grpProps = grp ? demoGroupProps() : null;
+      return {
+        code: `${call("analytics.identify", uid ?? null, user)}${grp && grpProps ? `\n${call("analytics.group", grp.id, grpProps)}` : ""}`,
+        run: () => {
+          w.analytics.identify(uid ?? null, user);
+          if (grp && grpProps) w.analytics.group(grp.id, grpProps);
+        },
+        tests: [/"type":\s*"identify"/],
+      };
+    }
     case "clarity": {
       const tags = Object.entries(user).filter(([k]) => k !== "user_id");
       return {
