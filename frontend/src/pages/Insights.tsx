@@ -1604,14 +1604,42 @@ export default function Insights() {
           <Globe className="size-5 text-[#0071E3]" />
           <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
         </div>
-        <p className="mt-1 text-sm leading-relaxed text-[#6E6E73]">
-          The same store behaves differently depending on where the visitor is located, before the visitor answers
-          any consent prompt. In Berlin, a consent banner is shown first and optional tracking does not run until
-          the visitor responds. In California, the page loads with analytics already running, and the visitor can
-          use a “Do not sell or share my info” link in the footer to opt out. In regions without a banner
-          requirement, no prompt is shown and all purposes run by default. Each card below shows this pre-answer
-          state: a green bar means the purpose is already on, an empty bar means it is off until the visitor acts.
-        </p>
+        <div className="mt-3 space-y-3" data-testid="regional-regimes-intro">
+          <p className="text-sm leading-relaxed text-[#6E6E73]">
+            The same store behaves differently depending on where the visitor is located —{" "}
+            <span className="font-semibold text-[#424245]">before the visitor answers any consent prompt.</span>
+          </p>
+          <ul className="space-y-2.5 text-sm leading-relaxed text-[#6E6E73]">
+            <li className="flex gap-2.5">
+              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
+              <p>
+                <span className="font-semibold text-[#1D1D1F]">Berlin:</span> a consent banner is shown first —
+                optional tracking does not run until the visitor responds.
+              </p>
+            </li>
+            <li className="flex gap-2.5">
+              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
+              <p>
+                <span className="font-semibold text-[#1D1D1F]">California:</span> the page loads with analytics
+                already running — the visitor can opt out with a “Do not sell or share my info” link in the footer.
+              </p>
+            </li>
+            <li className="flex gap-2.5">
+              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
+              <p>
+                <span className="font-semibold text-[#1D1D1F]">No banner requirement:</span> no prompt is shown,
+                and all purposes run by default.
+              </p>
+            </li>
+          </ul>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs leading-relaxed text-[#86868B]">
+            <span>Each card below shows this pre-answer state:</span>
+            <span aria-hidden="true" className="inline-block h-1.5 w-8 shrink-0 rounded-full bg-[#30D158]" />
+            <span>= already on</span>
+            <span aria-hidden="true" className="inline-block h-1.5 w-8 shrink-0 rounded-full bg-[#E5E5EA]" />
+            <span>= off until the visitor acts</span>
+          </p>
+        </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {REGIONAL_REGIMES.map((r) => (
             <article key={r.id} className="overflow-hidden rounded-xl ring-1 ring-[#E5E5EA]" style={{ background: `linear-gradient(180deg, ${r.flagTint}14 0%, #F5F5F7 58%)` }} data-testid={`regional-regime-${r.id}`}>
