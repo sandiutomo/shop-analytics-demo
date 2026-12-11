@@ -1606,14 +1606,17 @@ export default function Insights() {
         </div>
         <div className="mt-3 space-y-3" data-testid="regional-regimes-intro">
           <p className="text-sm leading-relaxed text-[#6E6E73]">
-            The same store behaves differently depending on where the visitor is located —{" "}
-            <span className="font-semibold text-[#424245]">before the visitor answers any consent prompt.</span>
+            Across digital touchpoints, what happens before a visitor answers any consent prompt depends on where
+            that visitor is located.{" "}
+            <span className="font-semibold text-[#424245]">Three things change by region:</span> whether a banner
+            appears at all, whether optional tracking waits for an answer or starts right away, and whether the
+            visitor opts out through a footer link instead of responding to a banner.
           </p>
           <ul className="space-y-2.5 text-sm leading-relaxed text-[#6E6E73]">
             <li className="flex gap-2.5">
               <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
               <p>
-                <span className="font-semibold text-[#1D1D1F]">Berlin:</span> a consent banner is shown first —
+                <span className="font-semibold text-[#1D1D1F]">Berlin:</span> a consent banner is shown first, and
                 optional tracking does not run until the visitor responds.
               </p>
             </li>
@@ -1621,7 +1624,7 @@ export default function Insights() {
               <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
               <p>
                 <span className="font-semibold text-[#1D1D1F]">California:</span> the page loads with analytics
-                already running — the visitor can opt out with a “Do not sell or share my info” link in the footer.
+                already running, and the visitor can opt out with a “Do not sell or share my info” link in the footer.
               </p>
             </li>
             <li className="flex gap-2.5">
@@ -1633,7 +1636,7 @@ export default function Insights() {
             </li>
           </ul>
           <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs leading-relaxed text-[#86868B]">
-            <span>Each card below shows this pre-answer state:</span>
+            <span>Each card below shows the state before any answer:</span>
             <span aria-hidden="true" className="inline-block h-1.5 w-8 shrink-0 rounded-full bg-[#30D158]" />
             <span>= already on</span>
             <span aria-hidden="true" className="inline-block h-1.5 w-8 shrink-0 rounded-full bg-[#E5E5EA]" />
