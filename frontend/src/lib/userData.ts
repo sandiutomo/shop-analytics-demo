@@ -38,11 +38,11 @@ export interface UserDataSource {
 
 // Platforms whose per-platform Config toggle (`user_data_enabled`) gates
 // sending customer match data: Google UPD/enhanced conversions for GA4 +
-// Google Ads, advanced matching for the ad pixels (Meta/TikTok/OpenAI/Snap).
+// Google Ads, advanced matching for the ad pixels (Meta/TikTok/OpenAI/Snap/X).
 // GTM is deliberately NOT here: it has no toggle — checkout user_data is
 // always stashed in sessionStorage (consent-gated via userDataAllowed below)
 // for the container to read via a Custom JS variable.
-export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "googleads", "fbpixel", "tiktok", "openai", "snappixel"];
+export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "googleads", "fbpixel", "tiktok", "openai", "snappixel", "xpixel"];
 
 export function userDataSupported(platform: Platform): boolean {
   return USER_DATA_PLATFORMS.includes(platform);
@@ -129,7 +129,7 @@ export function buildUserData(source: UserDataSource): UserDataObject | undefine
 /**
  * Consent gate for attaching user_data / advanced-matching identifiers.
  * UPD is consented first-party data: GA4 attaches under analytics_storage;
- * Google Ads conversions and the ad pixels (Meta/TikTok/OpenAI/Snap) attach
+ * Google Ads conversions and the ad pixels (Meta/TikTok/OpenAI/Snap/X) attach
  * under ad_user_data (the advertising purpose). GTM has no destination of
  * its own — its container may fire GA4 and/or Ads tags — so GTM requires
  * BOTH analytics_storage and ad_user_data granted. Without a consent

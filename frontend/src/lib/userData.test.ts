@@ -92,6 +92,7 @@ describe("userDataAllowed consent gate", () => {
     expect(userDataSupported("tiktok")).toBe(true);
     expect(userDataSupported("openai")).toBe(true);
     expect(userDataSupported("snappixel")).toBe(true);
+    expect(userDataSupported("xpixel")).toBe(true);
     expect(userDataSupported("mixpanel")).toBe(false);
     expect(userDataSupported("linkedin")).toBe(false);
     expect(userDataSupported("bingads")).toBe(false);
@@ -109,7 +110,7 @@ describe("userDataAllowed consent gate", () => {
   });
 
   it("ad pixels need advertising (ad_user_data) granted, not analytics/personalization", () => {
-    for (const p of ["fbpixel", "tiktok", "openai", "snappixel"] as const) {
+    for (const p of ["fbpixel", "tiktok", "openai", "snappixel", "xpixel"] as const) {
       expect(userDataAllowed(p, granted, true)).toBe(true);
       expect(userDataAllowed(p, { ...granted, advertising: false }, true)).toBe(false);
       expect(userDataAllowed(p, { ...granted, analytics: false }, true)).toBe(true);

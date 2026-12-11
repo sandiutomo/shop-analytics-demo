@@ -58,6 +58,7 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
   tiktok: "Advanced matching",
   openai: "Advanced matching",
   snappixel: "Advanced matching",
+  xpixel: "Advanced matching",
 };
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   ga4: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
@@ -66,6 +67,7 @@ const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   tiktok: "Sends Customer match data (em→email, ph→phone_number, external_id) via ttq.identify for matching. Sent only with advertising consent.",
   openai: "Sends SHA-256 hashed Customer match data (em, ph, fn, ln, external_id + ct/st/zp/country geo) in the oaiq init user object. Sent only with advertising consent.",
   snappixel: "Sends SHA-256 hashed em/ph from Customer match data in the snaptr init call. Sent only with advertising consent.",
+  xpixel: "Sends Customer match data (em→email_address, ph→phone_number, fn→first_name, ln→last_name, external_id) in the twq config call for matching; the pixel hashes values in-browser. Sent only with advertising consent.",
 };
 const emptyDraft = (): Draft =>
   Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, autocapture: autocaptureDefaults(p) }])) as Draft;
@@ -748,7 +750,7 @@ export default function Config() {
             </div>
           </section>
           <section className="rounded-2xl border border-[#D6E2EE] bg-[#F4F8FB] p-6" data-testid="config-match-data-section">
-            <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap — when toggled on" title="Meta · TikTok · OpenAI · Snap, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 titleLevel={2} staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country) — em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
+            <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap, X — when toggled on" title="Meta · TikTok · OpenAI · Snap · X, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><PlatformIcon platform="xpixel" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 titleLevel={2} staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country) — em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
           </section>
 
           <details className="group overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7] shadow-sm" data-testid="config-install-snippet-accordion">

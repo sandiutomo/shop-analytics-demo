@@ -25,6 +25,7 @@ const CASES: [Platform, string, string][] = [
   ["tiktok", "C4DEMO1234567890", "Advanced matching (needs the Advanced matching toggle in Config)"],
   ["openai", "pk_demo", "Advanced matching (needs the Advanced matching toggle in Config)"],
   ["snappixel", "demo-snap", "Advanced matching (needs the Advanced matching toggle in Config)"],
+  ["xpixel", "ow-demo123", "Advanced matching (needs the Advanced matching toggle in Config)"],
 ];
 
 describe("installCode enhanced-conversions comments", () => {
@@ -61,6 +62,13 @@ describe("installCode enhanced-conversions comments", () => {
     expect(oai).toContain('"region":"JK"');
     const snap = installCode({ platform: "snappixel", analytics_id: "demo-snap", user_data_enabled: true }, user, false, null, shortMatch);
     expect(snap).toContain("user_email");
+    const x = installCode({ platform: "xpixel", analytics_id: "ow-demo123", user_data_enabled: true }, user, false, null, shortMatch);
+    expect(x).toContain("twq('config', 'ow-demo123'");
+    expect(x).toContain('"email_address":"budi@example.com"');
+    expect(x).toContain('"phone_number":"+6281234567890"');
+    expect(x).toContain('"first_name":"Budi"');
+    expect(x).toContain('"last_name":"Santoso"');
+    expect(x).toContain('"external_id":"cust_demo_1042"');
     // legacy long-form fixture (top of file) still maps for Meta
     const fbLegacy = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: true }, user, false, null, match);
     expect(fbLegacy).toContain('"em":"budi@example.com"');
@@ -104,7 +112,7 @@ describe("installCode enhanced-conversions comments", () => {
     const cases: [Platform, string, string | undefined, string][] = [
       ["countly", "demo-app-key", "https://your.server.ly", "Countly.init"],
       ["pug", "demo-project", "pub_demo", "pug.init"],
-      ["xpixel", "ow-demo123", undefined, "twq_id"],
+      ["xpixel", "ow-demo123", undefined, "twq('config', 'ow-demo123'"],
       ["optimizely", "1234567890", undefined, "cdn.optimizely.com"],
       ["adobetarget", "https://assets.adobedtm.com/demo/at.js", undefined, "at.js"],
       ["launchdarkly", "demo-client-id", undefined, "LDClient.initialize"],
@@ -126,5 +134,12 @@ describe("installCode enhanced-conversions comments", () => {
     expect(fbOff).not.toContain("budi@example.com");
     expect(fbOn).toContain('"em"');
     expect(fbOn).toContain("6281234567890"); // Meta phone: digits only
+    const xOff = installCode({ platform: "xpixel", analytics_id: "ow-demo123", user_data_enabled: false }, user, false, null, match);
+    const xOn = installCode({ platform: "xpixel", analytics_id: "ow-demo123", user_data_enabled: true }, user, false, null, match);
+    expect(xOff).not.toContain("email_address\":");
+    expect(xOff).not.toContain("budi@example.com");
+    expect(xOff).toContain("twq('set', 'autoAdvancedMatching', 'false', 'ow-demo123')");
+    expect(xOn).toContain('"email_address":"budi@example.com"');
+    expect(xOn).not.toContain("autoAdvancedMatching");
   });
 });

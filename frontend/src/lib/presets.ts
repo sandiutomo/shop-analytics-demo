@@ -38,7 +38,7 @@ export const DEMO_USER_PROPERTIES: KeyValue[] = [
 /**
  * Single demo persona shared by the checkout shipping defaults and the
  * Config "Customer match data" seed, so init-time advanced matching
- * (Meta/TikTok/OpenAI/Snap) and purchase-time Google user_data describe
+ * (Meta/TikTok/OpenAI/Snap/X) and purchase-time Google user_data describe
  * the same customer by default.
  */
 export const DEMO_CUSTOMER = {
@@ -135,7 +135,7 @@ export function normalizeMatchRows(rows: KeyValue[] | null | undefined): KeyValu
 /**
  * Customer match data derived from checkout shipping info (same mapping the
  * Config group edits by hand): split name, ISO alpha-2 country, blank fields
- * omitted. Init-time advanced matching (Meta/TikTok/OpenAI/Snap) reads this
+ * omitted. Init-time advanced matching (Meta/TikTok/OpenAI/Snap/X) reads this
  * shape, so it stays in sync with what the customer actually typed at checkout.
  */
 export function matchDataFromShipping(s: Pick<ShippingInfo, "full_name" | "email" | "phone" | "city" | "postal_code" | "country">): KeyValue[] {

@@ -8,7 +8,7 @@ import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, set
 import { StatsigClient } from "@statsig/js-client";
 import { readAbTastyVisitorIdCookie, readAdobeVisitorId, readCleverTapGuid, readContentsquareVisitorId, readContentsquareVisitorIdCookie, readFullstoryIdCookie, readGclAuBrowserIdCookie, readGclAwClickIdCookie, readHeapVisitorIdCookie, readKlaviyoIdCookie, readMoEngageDeviceIdCookie, readMoEngageDeviceIdFromStorage, readPianoVisitorIdCookie, readPiwikVisitorIdCookie, readSnowplowVisitorIdCookie, readTealiumVisitorIdCookie } from "@/lib/analyticsIdentity";
 import { debugOn } from "@/lib/platformDebug";
-import { buildUserData, parseEcEm, userDataAllowed, type UserDataObject, type UserDataSource } from "@/lib/userData";
+import { buildUserData, normalizePhoneE164, parseEcEm, userDataAllowed, type UserDataObject, type UserDataSource } from "@/lib/userData";
 import { buildOpenAIUser, buildSnapUser } from "@/lib/advancedMatching";
 import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
 import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
@@ -724,6 +724,30 @@ export const fbUser = (user: Params) => {
   return out;
 };
 export const ttUser = (user: Params) => mapKeys(user, TT_KEYS);
+const X_KEYS: Record<string, string> = { user_id: "external_id", external_id: "external_id", email: "email_address", email_address: "email_address", em: "email_address", phone: "phone_number", phone_number: "phone_number", ph: "phone_number", first_name: "first_name", fn: "first_name", last_name: "last_name", ln: "last_name" };
+export const xUser = (user: Params) => {
+  const out = mapKeys(user, X_KEYS);
+  // X hashes these known keys in-browser, but only names are trimmed/lowercased
+  // by the pixel itself — normalize email/phone here or the hashes won't match.
+  if (typeof out.email_address === "string") {
+    const email = out.email_address.trim().toLowerCase();
+    if (email) out.email_address = email;
+    else delete out.email_address;
+  }
+  if (out.phone_number !== undefined) {
+    const phone = typeof out.phone_number === "string" ? normalizePhoneE164(out.phone_number) : undefined;
+    if (phone) out.phone_number = phone;
+    else delete out.phone_number;
+  }
+  for (const key of ["first_name", "last_name", "external_id"]) {
+    if (typeof out[key] === "string") {
+      const value = out[key].trim();
+      if (value) out[key] = value;
+      else delete out[key];
+    }
+  }
+  return out;
+};
 
 /** Human-readable install code for the Config page preview. */
 export function installCode(s: PlatformSetting, user: Params, consentMode = false, gatewayUrl: string | null = null, match: Params = {}): string {
@@ -887,8 +911,10 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       const snapUser = s.user_data_enabled ? buildSnapUser(matchSrc) : {};
       return `<script>${SNAP_PIXEL_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the init user object carries SHA-256 hashed user_email/user_phone_number hashed by this demo — send only with advertising consent.\n  snaptr("init", ${JSON.stringify(id)}${hasKeys(snapUser) ? `, ${JSON.stringify(snapUser)}` : ""});\n  snaptr("track", "PAGE_VIEW");\n  // Standard ecommerce events use snaptr("track", "ADD_CART" | "START_CHECKOUT" | "PURCHASE", properties).\n</script>`;
     }
-    case "xpixel":
-      return `<script>${X_SNIPPET}</script>\n<script>\n  twq('config', { twq_id: '${id}' });\n  twq('event', 'tw-pageview');\n  // Conversion events: twq('event', 'tw-<conversion-id>', { value, currency, conversion_id }) — create the conversion in X Ads Manager first.\n</script>`;
+    case "xpixel": {
+      const x = s.user_data_enabled ? xUser(matchSrc) : {};
+      return `<script>${X_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the twq config call carries email_address/phone_number/first_name/last_name/external_id — the X Pixel SHA-256 hashes them in-browser before sending, this demo does not hash them. Send only with advertising consent.${s.user_data_enabled ? "" : `\n  twq('set', 'autoAdvancedMatching', 'false', '${id}');`}\n  twq('config', '${id}'${hasKeys(x) ? `, ${JSON.stringify(x)}` : ""});\n  twq('event', 'tw-pageview');\n  // Conversion events: twq('event', 'tw-<conversion-id>', { value, currency, conversion_id }) — create the conversion in X Ads Manager first.\n</script>`;
+    }
     case "spotify":
       return `<script>${SPOTIFY_SNIPPET}</script>\n<script>\n  spdt("conf", { key: ${JSON.stringify(id)} });\n  spdt("consent", "granted");\n  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).\n</script>`;
     case "linkedin":
@@ -1404,7 +1430,11 @@ function load(s: PlatformSetting) {
         break;
       case "xpixel": {
         injectInline(X_SNIPPET);
-        w.twq("config", { twq_id: id });
+        const x = matchAllowed(s) ? xUser(matchSource()) : {};
+        // Manual matching off (toggle off or consent withheld): also stop the
+        // pixel's automatic form-field matching, or identifiers would leak.
+        if (!matchAllowed(s)) w.twq("set", "autoAdvancedMatching", "false", id);
+        w.twq("config", id, hasKeys(x) ? x : undefined);
         w.twq("event", "tw-pageview");
         break;
       }
@@ -1637,7 +1667,6 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "statsig":
     case "bingads":
     case "spotify":
-    case "xpixel":
     case "adobetarget":
     case "optimizely":
       return null;
@@ -1711,6 +1740,24 @@ function identifyFor(s: PlatformSetting): Built | null {
         note: s.user_data_enabled
           ? "Manual advanced-matching identifiers withheld until advertising consent is granted — only automatic matching (if enabled in Ads Manager) applies."
           : "Manual advanced matching is off for OpenAI in Config — only automatic matching (if enabled in Ads Manager) applies.",
+      };
+    }
+    case "xpixel": {
+      const x = matchAllowed(s) ? xUser(matchSource()) : {};
+      if (hasKeys(x)) {
+        return {
+          code: `twq('config', '${s.analytics_id}', ${j(x)});`,
+          run: () => undefined, // applied to twq config when the pixel loaded
+          tests: null,
+          note: "X advanced matching rides on twq config (applied at load) — the X Pixel SHA-256 hashes the identifiers in-browser and attaches them to every event.",
+        };
+      }
+      return {
+        code: s.user_data_enabled
+          ? "// X advanced-matching identifiers withheld until advertising consent is granted — twq config sent without user data, automatic advanced matching disabled."
+          : "// Advanced matching is off for X in Config — twq config sent without user data, automatic advanced matching disabled.",
+        run: () => undefined,
+        tests: null,
       };
     }
     case "snowplow":
