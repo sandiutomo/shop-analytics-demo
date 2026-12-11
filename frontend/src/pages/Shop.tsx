@@ -1,8 +1,10 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftRight, ArrowRight, Search, Star } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, ChevronDown, Search, Star } from "lucide-react";
 import { toItem, useShop } from "@/context/ShopContext";
+import { experimentBucket } from "@/lib/analytics";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { idr, useTrackOnce } from "@/hooks/useTrackOnce";
 import { FEATURED_ID, fetchProducts } from "@/lib/products";
 
@@ -11,11 +13,26 @@ const matchesSearch = (product: { title: string; brand?: string; category: strin
   `${product.title} ${product.brand ?? ""} ${product.category}`.toLowerCase().includes(term.toLowerCase());
 
 export default function Shop() {
-  const { config, track, experimentVariant, experimentProvider, experimentSimulated, swapExperimentVariant, experimentReady } = useShop();
+  const { config, track, visitorId, experimentVariant, experimentProvider, experimentSimulated, experimentAllocation, experimentAssignedAt, swapExperimentVariant, experimentReady } = useShop();
   const { data: products, isLoading, isError } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
   const featured = products?.find((p) => p.id === FEATURED_ID);
   const [search, setSearch] = useState("");
   const [query, setQuery] = useState("");
+  const bucket = experimentVariant ? experimentBucket(visitorId) : null;
+  const shortVisitorId = visitorId.length > 14 ? `${visitorId.slice(0, 8)}…${visitorId.slice(-4)}` : visitorId;
+  const assignedAtLabel = experimentAssignedAt ? new Date(experimentAssignedAt).toLocaleString() : null;
+  const provenanceRows: [string, string][] = experimentVariant ? [
+    ["Experiment", "hero_cta_v1"],
+    ["Variant", experimentVariant],
+    ["Provider", experimentProvider ?? "—"],
+    ["Mode", experimentSimulated ? "Simulated locally" : `Real ${experimentProvider ?? ""} experiment`],
+    ["Visitor ID", shortVisitorId],
+    ...(experimentSimulated && bucket !== null ? [
+      ["Bucket", `${bucket} / 100 → ${bucket < experimentAllocation ? "treatment" : "control"}`] as [string, string],
+      ["Allocation", `${100 - experimentAllocation}% control · ${experimentAllocation}% treatment`] as [string, string],
+    ] : []),
+    ["Assigned", assignedAtLabel ?? "Not visible locally"],
+  ] : [];
   const experimentExposure = useMemo(() => experimentVariant ? ({
     experiment_key: "hero_cta_v1",
     experiment_variant: experimentVariant,
@@ -101,9 +118,32 @@ export default function Shop() {
         {experimentVariant && (
           <div className="absolute inset-x-0 bottom-0 z-10 flex translate-y-1/2 justify-center px-4" data-testid="experiment-banner-border">
             <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-1 rounded-[28px] bg-[#1D1D1F] px-3 py-1.5 shadow-lg ring-1 ring-white/10">
-              <span className="rounded-full border border-white/15 px-3 py-1 text-[11px] text-[#A1A1A6]" data-testid="experiment-variant-badge">
-                {`A/B test · ${experimentProvider} · ${experimentVariant}`}
-              </span>
+              <Popover>
+                <PopoverTrigger
+                  type="button"
+                  aria-label="Assignment details for hero_cta_v1"
+                  className="inline-flex items-center gap-1 rounded-full border border-white/15 px-3 py-1 text-[11px] text-[#A1A1A6] transition hover:border-white/40 hover:text-white"
+                  data-testid="experiment-variant-badge"
+                >
+                  {`A/B test · ${experimentProvider} · ${experimentVariant}`} <ChevronDown className="size-3.5 opacity-70" />
+                </PopoverTrigger>
+                <PopoverContent side="bottom" align="center" sideOffset={10} className="w-80" data-testid="experiment-provenance-popover">
+                  <p className="font-medium">Assignment provenance</p>
+                  <div className="space-y-1.5">
+                    {provenanceRows.map(([label, value]) => (
+                      <div key={label} className="flex items-baseline justify-between gap-4">
+                        <span className="text-xs text-[#6E6E73]">{label}</span>
+                        <span className="text-right font-mono text-xs text-[#1D1D1F]" title={label === "Visitor ID" ? visitorId : undefined}>{value}</span>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-[#86868B]">
+                    {experimentSimulated
+                      ? "Simulated locally: an FNV-1a hash of hero_cta_v1 + visitor ID picks the 0–99 bucket. Buckets below the treatment allocation get treatment; the same visitor always lands in the same bucket."
+                      : `Assigned by ${experimentProvider} — this demo reads the result; the bucketing itself happens in ${experimentProvider}.`}
+                  </p>
+                </PopoverContent>
+              </Popover>
               {experimentSimulated && (
                 <button
                   type="button"

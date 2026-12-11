@@ -27,6 +27,7 @@ class PlatformSetting(BaseModel):
     user_data_enabled: Optional[bool] = None  # per-platform customer match data toggle (Google UPD/enhanced conversions on GA4 + Google Ads; advanced matching on Meta/TikTok/OpenAI/Snap); None = off
     autocapture_options: Optional[Dict[str, bool]] = None  # per-autocapture-type toggles (mixpanel/amplitude/posthog/heap); None = platform defaults
     simulated_mode: Optional[bool] = None  # experimentation platforms only: fake preset ID + locally simulated hero_cta_v1 assignment (no vendor script); None = off (real config)
+    simulated_allocation: Optional[int] = Field(default=None, ge=10, le=90)  # simulated mode only: % of visitors assigned to treatment (rest control); None = 50
 
 
 class KeyValue(BaseModel):

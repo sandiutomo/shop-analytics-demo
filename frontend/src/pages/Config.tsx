@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 
-type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; autocapture: Record<string, boolean> }>;
+type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; allocation: number; autocapture: Record<string, boolean> }>;
 const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
 const GROUP_SHORT_LABEL: Record<string, string> = { web: "Web", tagcdp: "Tag/CDP", product: "Product", replay: "Replay", engagement: "Engagement", experimentation: "Experimentation", ads: "Ads" };
 // Tag-management / pipeline platforms load a library or collector hook — the
@@ -81,7 +81,7 @@ const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   xpixel: "Sends Customer match data (em→email_address, ph→phone_number, fn→first_name, ln→last_name, external_id) in the twq config call for matching; the pixel hashes values in-browser. Sent only with advertising consent.",
 };
 const emptyDraft = (): Draft =>
-  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, simulated: false, autocapture: autocaptureDefaults(p) }])) as Draft;
+  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p) }])) as Draft;
 
 function isSecureGatewayUrl(value: string) {
   try {
@@ -207,7 +207,7 @@ export default function Config() {
     if (!config?.configured) return;
     const d = emptyDraft();
     for (const s of config.platforms)
-      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100, debug: s.debug_mode ?? DEBUG_DEFAULT[s.platform] ?? false, userData: s.user_data_enabled ?? false, simulated: s.simulated_mode ?? false, autocapture: { ...autocaptureDefaults(s.platform), ...s.autocapture_options } };
+      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100, debug: s.debug_mode ?? DEBUG_DEFAULT[s.platform] ?? false, userData: s.user_data_enabled ?? false, simulated: s.simulated_mode ?? false, allocation: s.simulated_allocation ?? 50, autocapture: { ...autocaptureDefaults(s.platform), ...s.autocapture_options } };
     setDraft(d);
     const loadedCustom = config.custom_params.filter((row) => row.key !== "campaign_name");
     const isUserIdRow = (row: KeyValue) => row.key.trim().toLowerCase() === "user_id";
@@ -279,6 +279,7 @@ export default function Config() {
     user_data_enabled: userDataSupported(p) ? draft[p].userData : null,
     autocapture_options: autocaptureSupported(p) ? draft[p].autocapture : null,
     simulated_mode: EXPERIMENTATION_PLATFORMS.includes(p) ? draft[p].simulated : null,
+    simulated_allocation: EXPERIMENTATION_PLATFORMS.includes(p) && draft[p].simulated ? draft[p].allocation : null,
   }));
   const shown = preview && draft[preview].enabled ? preview : enabled[0];
   const focusedPlatform = focusPlatform && draft[focusPlatform].enabled ? focusPlatform : enabled[0] ?? null;
@@ -336,7 +337,7 @@ export default function Config() {
     }
     const d = emptyDraft();
     for (const [p, v] of Object.entries(ps.platforms) as [Platform, NonNullable<Preset["platforms"][Platform]>][])
-      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, simulated: false, autocapture: autocaptureDefaults(p) };
+      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p) };
     setDraft(d);
     setCustom(ps.custom);
     setUserId(ps.userId || DEMO_USER_ID);
@@ -499,6 +500,39 @@ export default function Config() {
           >
             <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].simulated ? "translate-x-[18px]" : "translate-x-0.5"}`} />
           </button>
+        </div>
+      )}
+      {EXPERIMENTATION_PLATFORMS.includes(p) && draft[p].simulated && (
+        <div className="space-y-2 rounded-xl border border-[#F2D492] bg-white px-3 py-2.5" data-testid={`config-simulated-allocation-row-${p}`}>
+          <div className="flex items-center gap-3">
+            <Label htmlFor={`allocation-${p}`} className="whitespace-nowrap text-xs text-[#6E6E73]">Treatment allocation</Label>
+            <input
+              id={`allocation-${p}`}
+              type="range"
+              min={10}
+              max={90}
+              step={10}
+              value={draft[p].allocation}
+              onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], allocation: Number(e.target.value) } }))}
+              className="h-1.5 flex-1 cursor-pointer accent-[#B54708]"
+              aria-label={`Treatment allocation percent for ${meta.short}`}
+              data-testid={`config-simulated-allocation-slider-${p}`}
+            />
+            <span className="flex items-center rounded-lg border border-[#D2D2D7] bg-white px-2">
+              <input
+                type="number"
+                min={10}
+                max={90}
+                value={draft[p].allocation}
+                onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], allocation: Math.max(10, Math.min(90, Math.round(Number(e.target.value) || 50))) } }))}
+                className="h-8 w-11 bg-transparent text-right font-mono text-sm outline-none"
+                aria-label="Treatment allocation percent"
+                data-testid={`config-simulated-allocation-input-${p}`}
+              />
+              <span className="text-xs text-[#86868B]">%</span>
+            </span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-[#6E6E73]">{100 - draft[p].allocation}% of simulated visitors → control · {draft[p].allocation}% → treatment (<span className="font-mono">hero_cta_v1</span> bucket 0–99 per visitor, sticky).</p>
         </div>
       )}
       {p in REPLAY_DEFAULT && (

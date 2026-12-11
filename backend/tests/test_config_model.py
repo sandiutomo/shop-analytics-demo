@@ -254,3 +254,16 @@ class OrderCouponTests(unittest.TestCase):
                 payment_type="Credit Card",
                 coupon="NOTREAL",
             )
+
+
+class SimulatedAllocationTests(unittest.TestCase):
+    def test_simulated_allocation_accepts_10_to_90_and_defaults_none(self):
+        on = AnalyticsConfigIn(platforms=[{"platform": "launchdarkly", "analytics_id": "demo-id", "simulated_mode": True, "simulated_allocation": 70}])
+        self.assertEqual(on.platforms[0].simulated_allocation, 70)
+        off = AnalyticsConfigIn(platforms=[{"platform": "launchdarkly", "analytics_id": "demo-id"}])
+        self.assertIsNone(off.platforms[0].simulated_allocation)
+
+    def test_simulated_allocation_rejects_out_of_range(self):
+        for bad in (0, 9, 91, 100, -10):
+            with self.assertRaises(ValidationError):
+                AnalyticsConfigIn(platforms=[{"platform": "launchdarkly", "analytics_id": "demo-id", "simulated_mode": True, "simulated_allocation": bad}])

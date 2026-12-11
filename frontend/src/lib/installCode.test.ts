@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/types";
 
 // analytics.ts reads `window` at module scope; stub it before importing.
 (globalThis as Record<string, unknown>).window ??= globalThis;
-const { installCode, PLATFORM_META, parseGroupSpec, parsePosthogExtra, simulateExperimentVariant, simulatedOn, swappedVisitorId, SIMULATED_EXPERIMENT_PRESET, EXPERIMENTATION_PLATFORMS } = await import("@/lib/analytics");
+const { installCode, PLATFORM_META, parseGroupSpec, parsePosthogExtra, experimentBucket, simulateExperimentVariant, simulatedAllocation, simulatedOn, swappedVisitorId, SIMULATED_EXPERIMENT_PRESET, EXPERIMENTATION_PLATFORMS } = await import("@/lib/analytics");
 const { formatCode } = await import("@/lib/formatCode");
 
 const user = { user_id: "cust_demo_1042", loyalty_tier: "gold" };
@@ -242,6 +242,49 @@ describe("simulated A/B test mode", () => {
       expect(simulateExperimentVariant(swapped), id).not.toBe(simulateExperimentVariant(id));
       expect(swappedVisitorId(id), id).toBe(swapped); // deterministic
     }
+  });
+
+  it("experimentBucket is deterministic and within 0-99", () => {
+    const b = experimentBucket("visitor-1");
+    expect(experimentBucket("visitor-1")).toBe(b);
+    expect(b).toBeGreaterThanOrEqual(0);
+    expect(b).toBeLessThanOrEqual(99);
+    for (let i = 0; i < 200; i++) {
+      const bucket = experimentBucket(`visitor-${i}`);
+      expect(bucket).toBeGreaterThanOrEqual(0);
+      expect(bucket).toBeLessThanOrEqual(99);
+    }
+  });
+
+  it("treatment allocation shifts assignment by bucket range (10/50/90)", () => {
+    const at = (pct: number) => Array.from({ length: 200 }, (_, i) => simulateExperimentVariant(`visitor-${i}`, "hero_cta_v1", pct));
+    const treatments = (pct: number) => at(pct).filter((v) => v === "treatment").length;
+    expect(treatments(10)).toBeLessThan(treatments(50));
+    expect(treatments(50)).toBeLessThan(treatments(90));
+    // Monotonic: raising allocation never moves a treatment visitor back to control.
+    const lo = at(30);
+    const hi = at(70);
+    lo.forEach((v, i) => { if (v === "treatment") expect(hi[i]).toBe("treatment"); });
+    // Bucket semantics: bucket < pct → treatment.
+    expect(simulateExperimentVariant("visitor-1", "hero_cta_v1", experimentBucket("visitor-1") + 1)).toBe("treatment");
+    expect(simulateExperimentVariant("visitor-1", "hero_cta_v1", experimentBucket("visitor-1"))).toBe("control");
+  });
+
+  it("swappedVisitorId flips even at allocation extremes (10/90)", () => {
+    for (const pct of [10, 50, 90]) {
+      for (const id of ["visitor-1", "visitor-a", "cust_demo_1042"]) {
+        const swapped = swappedVisitorId(id, "hero_cta_v1", pct);
+        expect(simulateExperimentVariant(swapped, "hero_cta_v1", pct), `${id}@${pct}`).not.toBe(simulateExperimentVariant(id, "hero_cta_v1", pct));
+      }
+    }
+  });
+
+  it("simulatedAllocation defaults to 50 and clamps to 10-90", () => {
+    expect(simulatedAllocation({ platform: "launchdarkly", analytics_id: "x" })).toBe(50);
+    expect(simulatedAllocation({ platform: "launchdarkly", analytics_id: "x", simulated_allocation: null })).toBe(50);
+    expect(simulatedAllocation({ platform: "launchdarkly", analytics_id: "x", simulated_allocation: 70 })).toBe(70);
+    expect(simulatedAllocation({ platform: "launchdarkly", analytics_id: "x", simulated_allocation: 5 })).toBe(10);
+    expect(simulatedAllocation({ platform: "launchdarkly", analytics_id: "x", simulated_allocation: 95 })).toBe(90);
   });
 
   it("simulateExperimentVariant spreads visitors across both variants", () => {

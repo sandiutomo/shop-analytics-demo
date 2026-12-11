@@ -824,25 +824,39 @@ export function simulatedOn(s: PlatformSetting): boolean {
   return Boolean(s.simulated_mode) && EXPERIMENTATION_PLATFORMS.includes(s.platform);
 }
 
-/** Deterministic local hero_cta_v1 assignment for simulated mode (FNV-1a over experiment + visitor).
- *  The same visitor always lands in the same variant, like real sticky bucketing. */
-export function simulateExperimentVariant(visitorId: string, experimentKey = "hero_cta_v1"): "control" | "treatment" {
+/** Deterministic 0–99 bucket for simulated assignment (FNV-1a over experiment + visitor). */
+export function experimentBucket(visitorId: string, experimentKey = "hero_cta_v1"): number {
   const text = `${experimentKey}:${visitorId}`;
   let hash = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     hash ^= text.charCodeAt(i);
     hash = Math.imul(hash, 0x01000193);
   }
-  return (hash >>> 0) % 2 === 0 ? "control" : "treatment";
+  return (hash >>> 0) % 100;
 }
 
-/** First `aura-swap-<n>` visitor ID that hashes to the opposite variant — used by the shop
+/** Simulated treatment share for a setting: saved allocation (10–90) or the 50/50 default. */
+export function simulatedAllocation(s: PlatformSetting): number {
+  const pct = s.simulated_allocation;
+  if (typeof pct !== "number" || !Number.isFinite(pct)) return 50;
+  return Math.min(90, Math.max(10, Math.round(pct)));
+}
+
+/** Deterministic local hero_cta_v1 assignment for simulated mode.
+ *  Bucket < treatmentPercent → treatment, otherwise control. The same visitor always
+ *  lands in the same variant, like real sticky bucketing. */
+export function simulateExperimentVariant(visitorId: string, experimentKey = "hero_cta_v1", treatmentPercent = 50): "control" | "treatment" {
+  const pct = Math.min(100, Math.max(0, Math.round(treatmentPercent)));
+  return experimentBucket(visitorId, experimentKey) < pct ? "treatment" : "control";
+}
+
+/** First `aura-swap-<n>` visitor ID that buckets to the opposite variant — used by the shop
  *  "Swap variant" button so one click always flips control/treatment (simulated mode only). */
-export function swappedVisitorId(visitorId: string, experimentKey = "hero_cta_v1"): string {
-  const current = simulateExperimentVariant(visitorId, experimentKey);
-  for (let n = 1; n <= 100; n++) {
+export function swappedVisitorId(visitorId: string, experimentKey = "hero_cta_v1", treatmentPercent = 50): string {
+  const current = simulateExperimentVariant(visitorId, experimentKey, treatmentPercent);
+  for (let n = 1; n <= 1000; n++) {
     const candidate = `aura-swap-${n}`;
-    if (candidate !== visitorId && simulateExperimentVariant(candidate, experimentKey) !== current) return candidate;
+    if (candidate !== visitorId && simulateExperimentVariant(candidate, experimentKey, treatmentPercent) !== current) return candidate;
   }
   return visitorId;
 }
