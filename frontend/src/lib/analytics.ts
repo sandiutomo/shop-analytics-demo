@@ -25,7 +25,7 @@ const w = window as unknown as Record<string, any>;
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
   { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "adobelaunch", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
   { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "umami", "adobe", "fathom", "piano", "piwikpro", "matomo", "plausible", "simpleanalytics", "rybbit", "goatcounter"] },
-  { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "openpanel", "countly", "pug"] },
+  { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "pug", "openpanel", "countly"] },
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
   { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
   { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "statsig", "launchdarkly", "optimizely", "adobetarget"] },
