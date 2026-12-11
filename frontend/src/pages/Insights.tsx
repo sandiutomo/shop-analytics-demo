@@ -721,12 +721,12 @@ export default function Insights() {
   /** A/B test section only appears when an experimentation platform is actually on in the saved config. */
   const experimentPlatformOn = (config?.platforms ?? []).some((s) => s.platform === "statsig" || s.platform === "abtasty" || s.platform === "launchdarkly" || s.platform === "optimizely" || s.platform === "adobetarget");
   /** Sticky section-nav scrollspy: highlight the section currently in view. */
-  const [activeInsightSection, setActiveInsightSection] = useState("insights-consent-library");
+  const [activeInsightSection, setActiveInsightSection] = useState("insights-regional-regimes");
   useEffect(() => {
     const ids = [
       ...(experimentPlatformOn ? ["insights-experiment-results"] : []),
-      "insights-consent-library",
       "insights-regional-regimes",
+      "insights-consent-library",
       "insights-cmp-interoperability",
       "insights-cookie-library",
     ];
@@ -884,8 +884,8 @@ export default function Insights() {
           )}
           <span className="shrink-0 whitespace-nowrap rounded-full bg-[#EAF4FF] px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.09em] text-[#0058B0] ring-1 ring-[#BFD9F5]">Consent</span>
           {([
-            ["insights-consent-library", "1", "Consent library"],
-            ["insights-regional-regimes", "2", "Regional regimes"],
+            ["insights-regional-regimes", "1", "Regional regimes"],
+            ["insights-consent-library", "2", "Consent library"],
             ["insights-cmp-interoperability", "3", "CMP interoperability"],
           ] as const).map(([id, n, label]) => (
             <button key={id} type="button" onClick={() => scrollToInsightSection(id)} aria-current={activeInsightSection === id ? "true" : undefined} data-testid={`insights-section-nav-${id.replace("insights-", "")}`} className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${activeInsightSection === id ? "bg-[#1D1D1F] text-white" : "text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"}`}><span aria-hidden="true" className="mr-1.5 text-[10px] opacity-60">{n}</span>{label}</button>
@@ -895,7 +895,93 @@ export default function Insights() {
           <button type="button" onClick={() => scrollToInsightSection("insights-cookie-library")} aria-current={activeInsightSection === "insights-cookie-library" ? "true" : undefined} data-testid="insights-section-nav-cookie-library" className={`shrink-0 whitespace-nowrap rounded-full px-3.5 py-2 text-[13px] font-semibold transition-colors ${activeInsightSection === "insights-cookie-library" ? "bg-[#1D1D1F] text-white" : "text-[#6E6E73] hover:bg-[#F5F5F7] hover:text-[#1D1D1F]"}`}><span aria-hidden="true" className="mr-1.5 text-[10px] opacity-60">4</span>Cookies &amp; storage</button>
         </div>
       </nav>
-                        <section id="insights-consent-library" className="scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:p-6" data-testid="consent-library" aria-label="Consent library">
+      <section id="insights-regional-regimes" className="scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:p-6" data-testid="regional-consent-regimes" aria-label="Regional consent regimes">
+        <div className="flex items-center gap-2">
+          <Globe className="size-5 text-[#0071E3]" />
+          <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
+        </div>
+        <div className="mt-3 space-y-3" data-testid="regional-regimes-intro">
+          <p className="text-sm leading-relaxed text-[#6E6E73]">
+            Across digital touchpoints, what happens before a visitor answers any consent prompt depends on where
+            that visitor is located.{" "}
+            <span className="font-semibold text-[#424245]">Three things change by region:</span> whether a banner
+            appears at all, whether optional tracking waits for an answer or starts right away, and whether the
+            visitor opts out through a footer link instead of responding to a banner.
+          </p>
+          <ul className="space-y-2.5 text-sm leading-relaxed text-[#6E6E73]">
+            <li className="flex gap-2.5">
+              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
+              <p>
+                <span className="font-semibold text-[#1D1D1F]">Berlin:</span> a consent banner is shown first, and
+                optional tracking does not run until the visitor responds.
+              </p>
+            </li>
+            <li className="flex gap-2.5">
+              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
+              <p>
+                <span className="font-semibold text-[#1D1D1F]">California:</span> the page loads with analytics
+                already running, and the visitor can opt out with a “Do not sell or share my info” link in the footer.
+              </p>
+            </li>
+            <li className="flex gap-2.5">
+              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
+              <p>
+                <span className="font-semibold text-[#1D1D1F]">No banner requirement:</span> no prompt is shown,
+                and all purposes run by default.
+              </p>
+            </li>
+          </ul>
+          <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs leading-relaxed text-[#86868B]">
+            <span>Each card below shows the state before any answer:</span>
+            <span aria-hidden="true" className="inline-block h-1.5 w-8 shrink-0 rounded-full bg-[#30D158]" />
+            <span>= already on</span>
+            <span aria-hidden="true" className="inline-block h-1.5 w-8 shrink-0 rounded-full bg-[#E5E5EA]" />
+            <span>= off until the visitor acts</span>
+          </p>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {REGIONAL_REGIMES.map((r) => (
+            <article key={r.id} className="overflow-hidden rounded-xl ring-1 ring-[#E5E5EA]" style={{ background: `linear-gradient(180deg, ${r.flagTint}14 0%, #F5F5F7 58%)` }} data-testid={`regional-regime-${r.id}`}>
+              <div aria-hidden="true" className="h-1.5 w-full shadow-[inset_0_-1px_0_rgba(0,0,0,0.08)]" style={{ background: r.flagBar }} />
+              <div className="p-4 pt-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span aria-hidden="true" className="shrink-0 overflow-hidden rounded-[4px] shadow-sm ring-1 ring-black/10"><RegionalFlag id={r.id} /></span>
+                    <div>
+                      <h3 className="text-sm font-bold leading-tight">{r.region}</h3>
+                      <p className="text-[11px] leading-tight text-[#6E6E73]">{r.law}</p>
+                    </div>
+                  </div>
+                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${REGIME_MODEL_STYLES[r.model]}`}>{r.model}</span>
+                </div>
+                <div className="mt-3 rounded-lg bg-white p-2.5 ring-1 ring-[#E5E5EA]" aria-label={`Pre-answer defaults in ${r.region}: analytics ${r.purposes.analytics ? "granted" : "denied"}, advertising ${r.purposes.advertising ? "granted" : "denied"}, personalization ${r.purposes.personalization ? "granted" : "denied"}`}>
+                  <div className="grid grid-cols-3 gap-2">
+                    {(Object.entries(r.purposes) as [keyof RegionalRegime["purposes"], boolean][]).map(([purpose, on]) => (
+                      <div key={purpose} className="min-w-0">
+                        <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[#E5E5EA]">
+                          <div className={`h-full rounded-full ${on ? "bg-[#30D158]" : "bg-transparent"}`} style={{ width: on ? "100%" : "0%" }} />
+                        </div>
+                        <p className="mt-1 whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-[#6E6E73]">
+                          {purpose === "advertising" ? "Ads" : purpose === "personalization" ? "Pers." : "Analytics"}
+                          <span className={on ? "text-[#248A3D]" : "text-[#86868B]"}> · {on ? "on" : "off"}</span>
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <p className="mt-3 min-h-8 text-xs font-bold leading-snug text-[#1D1D1F]">{r.banner}</p>
+                <p className="min-h-8 text-xs leading-snug text-[#6E6E73]">{r.teach}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+        <p className="mt-3 text-xs leading-snug text-[#86868B]">
+          Also shaping the map: Japan (APPI) · South Korea (PIPA) — each with its own consent and transfer rules.
+          Demo simulates EU · California · Global (Event Dock → Consent scenario, top of consent panel).
+        </p>
+      </section>
+
+                        <section id="insights-consent-library" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="consent-library" aria-label="Consent library">
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-5 text-[#0071E3]" />
           <h2 className="text-lg font-semibold">Consent library — decode the codes on Google hits</h2>
@@ -1597,92 +1683,6 @@ export default function Insights() {
             </article>
           </TabsContent>
         </Tabs>
-      </section>
-
-      <section id="insights-regional-regimes" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="regional-consent-regimes" aria-label="Regional consent regimes">
-        <div className="flex items-center gap-2">
-          <Globe className="size-5 text-[#0071E3]" />
-          <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
-        </div>
-        <div className="mt-3 space-y-3" data-testid="regional-regimes-intro">
-          <p className="text-sm leading-relaxed text-[#6E6E73]">
-            Across digital touchpoints, what happens before a visitor answers any consent prompt depends on where
-            that visitor is located.{" "}
-            <span className="font-semibold text-[#424245]">Three things change by region:</span> whether a banner
-            appears at all, whether optional tracking waits for an answer or starts right away, and whether the
-            visitor opts out through a footer link instead of responding to a banner.
-          </p>
-          <ul className="space-y-2.5 text-sm leading-relaxed text-[#6E6E73]">
-            <li className="flex gap-2.5">
-              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
-              <p>
-                <span className="font-semibold text-[#1D1D1F]">Berlin:</span> a consent banner is shown first, and
-                optional tracking does not run until the visitor responds.
-              </p>
-            </li>
-            <li className="flex gap-2.5">
-              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
-              <p>
-                <span className="font-semibold text-[#1D1D1F]">California:</span> the page loads with analytics
-                already running, and the visitor can opt out with a “Do not sell or share my info” link in the footer.
-              </p>
-            </li>
-            <li className="flex gap-2.5">
-              <span aria-hidden="true" className="mt-[7px] size-1.5 shrink-0 rounded-full bg-[#0071E3]" />
-              <p>
-                <span className="font-semibold text-[#1D1D1F]">No banner requirement:</span> no prompt is shown,
-                and all purposes run by default.
-              </p>
-            </li>
-          </ul>
-          <p className="flex flex-wrap items-center gap-x-2 gap-y-1.5 text-xs leading-relaxed text-[#86868B]">
-            <span>Each card below shows the state before any answer:</span>
-            <span aria-hidden="true" className="inline-block h-1.5 w-8 shrink-0 rounded-full bg-[#30D158]" />
-            <span>= already on</span>
-            <span aria-hidden="true" className="inline-block h-1.5 w-8 shrink-0 rounded-full bg-[#E5E5EA]" />
-            <span>= off until the visitor acts</span>
-          </p>
-        </div>
-        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          {REGIONAL_REGIMES.map((r) => (
-            <article key={r.id} className="overflow-hidden rounded-xl ring-1 ring-[#E5E5EA]" style={{ background: `linear-gradient(180deg, ${r.flagTint}14 0%, #F5F5F7 58%)` }} data-testid={`regional-regime-${r.id}`}>
-              <div aria-hidden="true" className="h-1.5 w-full shadow-[inset_0_-1px_0_rgba(0,0,0,0.08)]" style={{ background: r.flagBar }} />
-              <div className="p-4 pt-3">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span aria-hidden="true" className="shrink-0 overflow-hidden rounded-[4px] shadow-sm ring-1 ring-black/10"><RegionalFlag id={r.id} /></span>
-                    <div>
-                      <h3 className="text-sm font-bold leading-tight">{r.region}</h3>
-                      <p className="text-[11px] leading-tight text-[#6E6E73]">{r.law}</p>
-                    </div>
-                  </div>
-                  <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ring-1 ${REGIME_MODEL_STYLES[r.model]}`}>{r.model}</span>
-                </div>
-                <div className="mt-3 rounded-lg bg-white p-2.5 ring-1 ring-[#E5E5EA]" aria-label={`Pre-answer defaults in ${r.region}: analytics ${r.purposes.analytics ? "granted" : "denied"}, advertising ${r.purposes.advertising ? "granted" : "denied"}, personalization ${r.purposes.personalization ? "granted" : "denied"}`}>
-                  <div className="grid grid-cols-3 gap-2">
-                    {(Object.entries(r.purposes) as [keyof RegionalRegime["purposes"], boolean][]).map(([purpose, on]) => (
-                      <div key={purpose} className="min-w-0">
-                        <div aria-hidden="true" className="h-1.5 overflow-hidden rounded-full bg-[#E5E5EA]">
-                          <div className={`h-full rounded-full ${on ? "bg-[#30D158]" : "bg-transparent"}`} style={{ width: on ? "100%" : "0%" }} />
-                        </div>
-                        <p className="mt-1 whitespace-nowrap text-[9px] font-semibold uppercase tracking-wide text-[#6E6E73]">
-                          {purpose === "advertising" ? "Ads" : purpose === "personalization" ? "Pers." : "Analytics"}
-                          <span className={on ? "text-[#248A3D]" : "text-[#86868B]"}> · {on ? "on" : "off"}</span>
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-                <p className="mt-3 min-h-8 text-xs font-bold leading-snug text-[#1D1D1F]">{r.banner}</p>
-                <p className="min-h-8 text-xs leading-snug text-[#6E6E73]">{r.teach}</p>
-              </div>
-            </article>
-          ))}
-        </div>
-        <p className="mt-3 text-xs leading-snug text-[#86868B]">
-          Also shaping the map: Japan (APPI) · South Korea (PIPA) — each with its own consent and transfer rules.
-          Demo simulates EU · California · Global (Event Dock → Consent scenario, top of consent panel).
-        </p>
       </section>
 
       <section id="insights-cmp-interoperability" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cmp-interoperability" aria-label="CMP interoperability">
