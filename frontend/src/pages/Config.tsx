@@ -18,6 +18,7 @@ import { CONFIG_KEY, useShop } from "@/context/ShopContext";
 import PlatformIcon from "@/components/PlatformIcon";
 import GuidedDemoScripts from "@/components/GuidedDemoScripts";
 import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSetting } from "@/lib/types";
@@ -370,6 +371,9 @@ export default function Config() {
     const meta = PLATFORM_META[p];
     const idHint = idFormatHint(p, draft[p].id);
     const groupSpec = p === "posthog" ? parsePosthogExtra(draft[p].extra).group : ["mixpanel", "amplitude", "segment"].includes(p) ? parseGroupSpec(draft[p].extra) : null;
+    const autocaptureOptions = autocaptureDefs(p);
+    const autocaptureEnabledCount = autocaptureOptions.filter((option) => draft[p].autocapture[option.key]).length;
+    const autocaptureSummary = autocaptureEnabledCount === 0 ? "None on" : autocaptureEnabledCount === autocaptureOptions.length ? "All on" : `${autocaptureEnabledCount} of ${autocaptureOptions.length} on`;
     return (
       <div className="mt-4 animate-fade-up space-y-3">
       <div>
@@ -520,49 +524,59 @@ export default function Config() {
         </div>
       )}
       {autocaptureSupported(p) && (
-        <div className="rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-autocapture-row-${p}`}>
-          <div className="flex items-start gap-3">
-            <MousePointerClick className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
-            <div className="flex-1">
-              <p className="text-xs font-medium">Autocapture</p>
-              <p className="mt-0.5 text-[11px] leading-snug text-[#6E6E73]">Pick which automatic events this SDK captures — each type has its own switch below.</p>
-            </div>
-            <button
+        <div className="flex items-center gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-autocapture-row-${p}`}>
+          <MousePointerClick className="size-4 shrink-0 text-[#1D1D1F]" />
+          <p className="min-w-0 flex-1 truncate text-xs font-medium">Autocapture</p>
+          <DropdownMenu>
+            <DropdownMenuTrigger
               type="button"
-              role="switch"
-              aria-checked={Object.values(draft[p].autocapture).some(Boolean)}
-              aria-label={`All autocapture for ${meta.short}`}
-              onClick={() => setDraft((d) => {
-                const next = !Object.values(d[p].autocapture).some(Boolean);
-                return { ...d, [p]: { ...d[p], autocapture: Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, next])) } };
-              })}
-              className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${Object.values(draft[p].autocapture).some(Boolean) ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-              data-testid={`config-autocapture-switch-${p}`}
+              aria-label={`Autocapture event types for ${meta.short}: ${autocaptureSummary}`}
+              className="flex h-8 shrink-0 items-center justify-between gap-1.5 rounded-lg border border-[#D2D2D7] bg-white px-2.5 text-xs text-[#1D1D1F] transition-colors hover:border-[#C7C7CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40"
+              data-testid={`config-autocapture-${p}-dropdown`}
             >
-              <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${Object.values(draft[p].autocapture).some(Boolean) ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-            </button>
-          </div>
-          <div className="mt-2.5 space-y-1.5">
-            {autocaptureDefs(p).map((option) => (
-              <div key={option.key} className="flex items-center gap-3 rounded-lg bg-white/70 px-2.5 py-1.5" data-testid={`config-autocapture-option-${p}-${option.key}`}>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-xs text-[#1D1D1F]">{option.label}</p>
-                  <p className="truncate font-mono text-[10px] text-[#6E6E73]">{option.event}</p>
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-checked={Boolean(draft[p].autocapture[option.key])}
-                  aria-label={`${option.label} autocapture for ${meta.short}`}
-                  onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], autocapture: { ...d[p].autocapture, [option.key]: !d[p].autocapture[option.key] } } }))}
-                  className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].autocapture[option.key] ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                  data-testid={`config-autocapture-${p}-${option.key}-switch`}
+              <span className="whitespace-nowrap">{autocaptureSummary}</span>
+              <ChevronDown className="size-3.5 shrink-0 text-[#86868B]" aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-72 max-w-[calc(100vw-2rem)] p-1.5">
+              {autocaptureOptions.map((option) => (
+                <DropdownMenuCheckboxItem
+                  key={option.key}
+                  checked={Boolean(draft[p].autocapture[option.key])}
+                  onCheckedChange={(checked) => setDraft((d) => ({ ...d, [p]: { ...d[p], autocapture: { ...d[p].autocapture, [option.key]: checked } } }))}
+                  closeOnClick={false}
+                  className="items-start py-1.5 pr-8"
+                  data-testid={`config-autocapture-option-${p}-${option.key}`}
                 >
-                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].autocapture[option.key] ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                </button>
-              </div>
-            ))}
-          </div>
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="truncate text-xs text-[#1D1D1F]">{option.label}</span>
+                    <span className="truncate font-mono text-[10px] text-[#6E6E73]">{option.event}</span>
+                  </span>
+                </DropdownMenuCheckboxItem>
+              ))}
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], autocapture: Object.fromEntries(autocaptureOptions.map((option) => [option.key, autocaptureEnabledCount < autocaptureOptions.length])) } }))}
+                className="text-xs"
+                data-testid={`config-autocapture-${p}-toggle-all`}
+              >
+                {autocaptureEnabledCount < autocaptureOptions.length ? "Turn all on" : "Turn all off"}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autocaptureEnabledCount > 0}
+            aria-label={`All autocapture for ${meta.short}`}
+            onClick={() => setDraft((d) => {
+              const next = !Object.values(d[p].autocapture).some(Boolean);
+              return { ...d, [p]: { ...d[p], autocapture: Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, next])) } };
+            })}
+            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${autocaptureEnabledCount > 0 ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+            data-testid={`config-autocapture-switch-${p}`}
+          >
+            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${autocaptureEnabledCount > 0 ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+          </button>
         </div>
       )}
     </div>
