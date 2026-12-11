@@ -852,7 +852,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       const grp = parseGroupSpec(s.extra);
       const peopleUser = grp ? { ...user, [grp.key]: grp.id } : user;
       const grpLines = grp
-        ? `\n  // Group Analytics (needs the Group Analytics add-on enabled and the group key defined in Mixpanel Project Settings): set_group attributes every following event to this group, get_group().set() sets the group profile, and people.set above links the user to the group.\n  mixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\n  mixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(demoGroupProps())});`
+        ? `\n  // Group Analytics (paid add-on — enable the Group Analytics add-on and define the group key in Mixpanel Project Settings): set_group attributes every following event to this group, get_group().set() sets the group profile, and people.set above links the user to the group.\n  mixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\n  mixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(demoGroupProps())});`
         : "";
       return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { debug: ${debugOn(s)}, track_pageview: false, autocapture: ${JSON.stringify(mixpanelAutocaptureValue(s))} });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) || grp ? `\n  mixpanel.people.set(${JSON.stringify(peopleUser)});` : ""}${grpLines}\n</script>`;
     }
@@ -864,7 +864,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
         : "";
       const grp = parseGroupSpec(s.extra);
       const grpLines = grp
-        ? `\n  // Groups: setGroup attributes following events to this group; groupIdentify sets its group properties.\n  amplitude.setGroup(${q(grp.key)}, ${q(grp.id)});\n  const groupIdentify = new amplitude.Identify();\n${Object.entries(demoGroupProps()).map(([k, v]) => `  groupIdentify.set(${q(k)}, ${JSON.stringify(v)});`).join("\n")}\n  amplitude.groupIdentify(${q(grp.key)}, ${q(grp.id)}, groupIdentify);`
+        ? `\n  // Groups (paid Accounts add-on — enable it in Amplitude and set up the group type there for group-level reporting): setGroup attributes following events to this group; groupIdentify sets its group properties.\n  amplitude.setGroup(${q(grp.key)}, ${q(grp.id)});\n  const groupIdentify = new amplitude.Identify();\n${Object.entries(demoGroupProps()).map(([k, v]) => `  groupIdentify.set(${q(k)}, ${JSON.stringify(v)});`).join("\n")}\n  amplitude.groupIdentify(${q(grp.key)}, ${q(grp.id)}, groupIdentify);`
         : "";
       return `${replayOn(s) ? `<script src="${AMPLITUDE_REPLAY_SRC}"></script>\n` : ""}<script src="${AMPLITUDE_SRC}"></script>\n<script>\n  amplitude.init('${id}', { autocapture: ${JSON.stringify(amplitudeAutocaptureValue(s))}${debugOn(s) ? ", logLevel: 3" : ""} });${replayAdd}${uid ? `\n  amplitude.setUserId('${uid}');` : ""}${hasKeys(user) ? `\n  const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `  identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\n  amplitude.identify(identify);` : ""}${grpLines}\n</script>`;
     }

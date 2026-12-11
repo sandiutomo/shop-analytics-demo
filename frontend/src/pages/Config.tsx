@@ -42,8 +42,8 @@ const DISCLAIMER_CLASS = "mt-2 flex items-start gap-1.5 rounded-lg bg-[#FFF7E6] 
 // Group Analytics only fully works when the platform-side requirement is done — shown as a disclaimer
 // once a group (key:id) is entered for one of these platforms.
 const GROUP_ANALYTICS_REQUIREMENT: Partial<Record<Platform, (key: string) => string>> = {
-  mixpanel: (key) => `Group Analytics needs the Group Analytics add-on enabled for this project and the “${key}” group key defined in Mixpanel Project Settings. Without that, events carry the group property but no group breakdowns appear in Mixpanel.`,
-  amplitude: (_key) => `Group-level reporting needs the Accounts add-on enabled for this project (paid add-on on Plus, Growth and Enterprise; up to 5 group types — manage them in Amplitude Data). Without it, the group assignments are sent but cannot be used for account-level reporting.`,
+  mixpanel: (key) => `Group Analytics is a paid add-on in Mixpanel. Enable it for this project and define the “${key}” group key in Mixpanel Project Settings. Without that setup, events still carry the group property but no group breakdowns appear in Mixpanel.`,
+  amplitude: (_key) => `Group-level reporting is a paid add-on in Amplitude. Enable the Accounts add-on for this project (Plus, Growth and Enterprise) and set up your group types (up to 5 per project, managed in Amplitude Data). Without that setup, group assignments are sent but cannot be used for account-level reporting.`,
   posthog: (key) => `Group analytics is a paid add-on in PostHog. Enable it for this project and define the “${key}” group type in PostHog project settings (up to 5 group types per project) for group breakdowns to appear.`,
   segment: () => `Segment itself needs no group setup — the Group call lands in your workspace. Each destination you forward to must support Group calls for the group traits to reach it.`,
 };
