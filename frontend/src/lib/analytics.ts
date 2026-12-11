@@ -549,8 +549,8 @@ export const PLATFORM_META: Record<
   rybbit: { label: "Rybbit", short: "Rybbit", idLabel: "Site ID", placeholder: "123", description: "script.js", website: "https://rybbit.io/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://app.rybbit.io/api/script.js" },
   adobe: { label: "Adobe Analytics", short: "Adobe Analytics", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/analytics.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
   adobelaunch: { label: "Adobe Experience Platform Tags", short: "Adobe Tags", idLabel: "Tags embed script URL", placeholder: "https://assets.adobedtm.com/…/launch-EN….min.js", description: "launch.min.js", website: "https://www.adobe.com/experience-platform/launch.html" },
-  adobecja: { label: "Adobe Customer Journey Analytics", short: "Customer Journey Analytics", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/customer-journey-analytics.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
-  adobejourneyoptimizer: { label: "Adobe Journey Optimizer", short: "Journey Optimizer", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/journey-optimizer.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
+  adobecja: { label: "Adobe Customer Journey Analytics", short: "Adobe Customer Journey Analytics", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/customer-journey-analytics.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
+  adobejourneyoptimizer: { label: "Adobe Journey Optimizer", short: "Adobe Journey Optimizer", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/journey-optimizer.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
   fathom: { label: "Fathom Analytics", short: "Fathom", idLabel: "Site ID", placeholder: "ABCDEFGH", description: "script.js", website: "https://usefathom.com/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cdn.usefathom.com/script.js" },
   piano: { label: "Piano Analytics", short: "Piano Analytics", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", website: "https://piano.io/", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
   braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "braze.min.js", website: "https://www.braze.com/", extraLabel: "SDK endpoint (optional)", extraPlaceholder: "sdk.iad-01.braze.com" },
@@ -833,7 +833,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "adobejourneyoptimizer": {
       const pipelineNote =
         s.platform === "adobecja"
-          ? "\n  // Customer Journey Analytics has no tag of its own: this Alloy event goes to your Datastream → Experience Platform dataset → Connection → Data View. Configure that pipeline in CJA/AEP for this to be fully working."
+          ? "\n  // Adobe Customer Journey Analytics has no tag of its own: this Alloy event goes to your Datastream → Experience Platform dataset → Connection → Data View. Configure that pipeline in CJA/AEP for this to be fully working."
           : s.platform === "adobejourneyoptimizer"
             ? "\n  // Adobe Journey Optimizer triggers journeys from Experience Platform dataset events and profile qualification: this Alloy event lands in your dataset via the Datastream. Configure the journey and its trigger in AJO for this to be fully working."
             : "";
@@ -2208,9 +2208,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       const payload = { xdm, data: { ...rest, eventName: name } };
       const pipelineNote =
         s.platform === "adobecja"
-          ? "Customer Journey Analytics has no tag of its own — this XDM event lands in your Experience Platform dataset via the Datastream and appears in a CJA Data View once that dataset is connected."
+          ? "Adobe Customer Journey Analytics has no tag of its own — this XDM event lands in your Experience Platform dataset via the Datastream and appears in a CJA Data View once that dataset is connected."
           : s.platform === "adobejourneyoptimizer"
-            ? "Journey Optimizer journeys trigger from Experience Platform dataset events / profile qualification — this event lands in your dataset via the Datastream; configure the journey and its trigger in AJO."
+            ? "Adobe Journey Optimizer journeys trigger from Experience Platform dataset events / profile qualification — this event lands in your dataset via the Datastream; configure the journey and its trigger in AJO."
             : undefined;
       return { code: call("alloy", "sendEvent", payload), run: () => w.alloy?.("sendEvent", payload).catch(() => undefined), tests: [word(eventType)], ...(pipelineNote ? { note: pipelineNote } : {}) };
     }
