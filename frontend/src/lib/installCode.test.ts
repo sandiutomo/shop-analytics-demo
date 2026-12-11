@@ -104,7 +104,9 @@ describe("installCode enhanced-conversions comments", () => {
     const cases: [Platform, string, string | undefined, string][] = [
       ["countly", "demo-app-key", "https://your.server.ly", "Countly.init"],
       ["pug", "demo-project", "pub_demo", "pug.init"],
-      ["trafficsource", "demo-site", "https://traffic.example.com", "/t.js"],
+      ["xpixel", "ow-demo123", undefined, "twq_id"],
+      ["optimizely", "1234567890", undefined, "cdn.optimizely.com"],
+      ["adobetarget", "https://assets.adobedtm.com/demo/at.js", undefined, "at.js"],
       ["launchdarkly", "demo-client-id", undefined, "LDClient.initialize"],
     ];
     for (const [platform, id, extra, needle] of cases) {
@@ -115,7 +117,6 @@ describe("installCode enhanced-conversions comments", () => {
     }
     expect(installCode({ platform: "countly", analytics_id: "k", extra: "https://your.server.ly" }, user)).toContain("app_key: 'k'");
     expect(installCode({ platform: "pug", analytics_id: "p", extra: "pub_demo" }, user)).toContain("apiKey: 'pub_demo'");
-    expect(installCode({ platform: "trafficsource", analytics_id: "s", extra: "https://traffic.example.com" }, user)).toContain('data-site="s"');
   });
 
   it("still withholds the actual match identifiers when the toggle is off", () => {

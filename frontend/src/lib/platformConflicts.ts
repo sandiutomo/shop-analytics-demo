@@ -18,12 +18,11 @@ export interface PlatformConflict {
 }
 
 const TAG_MANAGERS: Platform[] = ["gtm", "adobelaunch", "tealium"];
-const EXPERIMENTS: Platform[] = ["abtasty", "statsig", "launchdarkly"];
+const EXPERIMENTS: Platform[] = ["abtasty", "statsig", "launchdarkly", "optimizely", "adobetarget"];
 // Tools that run their own session logic in this demo (own start triggers and
 // inactivity timeouts): GA4/Matomo/Piwik PRO and the product-analytics SDKs,
-// plus Countly (track_sessions), Pug (session configured on init) and
-// TrafficSource (30-minute _ts_sid rotation).
-const SESSIONIZING: Platform[] = ["ga4", "matomo", "piwikpro", "mixpanel", "amplitude", "posthog", "heap", "countly", "pug", "trafficsource"];
+// plus Countly (track_sessions) and Pug (session configured on init).
+const SESSIONIZING: Platform[] = ["ga4", "matomo", "piwikpro", "mixpanel", "amplitude", "posthog", "heap", "countly", "pug"];
 
 export interface ConflictOptions {
   /** Display-name resolver (Config passes PLATFORM_META short names). */
@@ -82,7 +81,7 @@ export function detectPlatformConflicts(
       id: "session-definition-overload",
       severity: "warning",
       title: `${sessionizers.length} tools sessionize independently`,
-      detail: `${names(sessionizers)} each start and expire sessions on their own triggers/timeouts (e.g. TrafficSource's 30-minute rotation, GA4's inactivity window), so the same visit lands in different session counts and durations in every dashboard.`,
+      detail: `${names(sessionizers)} each start and expire sessions on their own triggers/timeouts (e.g. GA4's inactivity window, Countly's session timeout), so the same visit lands in different session counts and durations in every dashboard.`,
       suggestion: "Pick one tool's session definition as your reporting source of truth and use the others for event-level comparison only.",
       platforms: sessionizers,
     });
@@ -90,8 +89,9 @@ export function detectPlatformConflicts(
 
   const experiments = EXPERIMENTS.filter((p) => enabled.has(p));
   if (experiments.length >= 2) {
-    const ldNote = experiments.includes("launchdarkly")
-      ? " LaunchDarkly isn't evaluated by this demo (SDK init + track only), so only Statsig/AB Tasty resolve hero_cta_v1 here."
+    const unevaluated = experiments.filter((p) => p === "launchdarkly" || p === "optimizely" || p === "adobetarget");
+    const ldNote = unevaluated.length
+      ? ` ${unevaluated.map(label).join(", ")} ${unevaluated.length === 1 ? "isn't" : "aren't"} evaluated by this demo (SDK init + track only), so only Statsig/AB Tasty resolve hero_cta_v1 here.`
       : "";
     conflicts.push({
       id: "dual-experiment",

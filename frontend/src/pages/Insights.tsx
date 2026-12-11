@@ -398,7 +398,9 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "Cookie", name: "s_iem", platform: "Adobe Analytics", usage: "Stores the last EM (eVar merchandising) value." },
   { type: "Cookie", name: "AMCV_<org-id>@AdobeOrg", platform: "Adobe Analytics", usage: "Experience Cloud ID service cookie (ECID/MID) for cross-solution visitor identification." },
   { type: "Cookie", name: "AMCVS_<org-id>@AdobeOrg", platform: "Adobe Analytics", usage: "Session flag for the Experience Cloud ID service." },
-  { type: "Cookie", name: "mbox", platform: "Adobe Target", usage: "Adobe Target cookie for A/B testing and personalization (often co-located)." },
+  { type: "Cookie", name: "mbox", platform: "Adobe Target", usage: "Legacy Adobe Target mbox cookie storing the visitor/session state used to deliver offers consistently." },
+  { type: "Cookie", name: "tt_revision_mboxPC", platform: "Adobe Target", usage: "Adobe Target mbox revision cookie tracking PC (persistent) session state." },
+  { type: "Cookie", name: "tt_revision_mboxSession", platform: "Adobe Target", usage: "Adobe Target mbox revision cookie tracking current-session state for offer delivery." },
 
   // Piano Analytics
   { type: "Cookie", name: "_pcid", platform: "Piano Analytics", usage: "Stores the Piano visitor ID as a URL-encoded JSON object (browserId + timestamp)." },
@@ -541,6 +543,11 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "STATSIG_LOCAL_STORAGE_INTERNAL_STORE_OVERRIDES_V3", platform: "Statsig", usage: "Locally overridden gate/experiment values (debug tooling)." },
   { type: "localStorage", name: "STATSIG_LOCAL_STORAGE_LOGGING_REQUEST", platform: "Statsig", usage: "Exposure/event log requests queued for delivery." },
 
+  // Optimizely (Web Experimentation snippet) — localStorage keys for bucketing, end-user ID, and segments.
+  { type: "localStorage", name: "optimizelyBuckets", platform: "Optimizely", usage: "Bucketing decisions for this visitor across Optimizely experiments and flags." },
+  { type: "localStorage", name: "optimizelyEndUserId", platform: "Optimizely", usage: "End-user (visitor) ID persisted across visits so bucketing stays consistent." },
+  { type: "localStorage", name: "optimizelySegments", platform: "Optimizely", usage: "Cached audience segment memberships used for targeting decisions." },
+
   // AB Tasty (per official "Cookies and browser storage" reference)
   { type: "Cookie", name: "ABTasty", platform: "AB Tasty", usage: "All experiment data: visitor ID, campaign history, timestamps, and account settings (13 months)." },
   { type: "Cookie", name: "ABTastySession", platform: "AB Tasty", usage: "Session landing page URL; also used to determine a new session (30 minutes of inactivity)." },
@@ -616,6 +623,10 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "user_hashed_phone_number", platform: "Spotify Pixel", usage: "Hashed phone number used for advanced matching." },
   { type: "localStorage", name: "partner_user_id", platform: "Spotify Pixel", usage: "Partner-supplied user identifier." },
 
+  // X (Twitter) Pixel — personalization/guest identifiers are X-domain cookies associated with X advertising.
+  { type: "Cookie", name: "personalization_id", platform: "X (Twitter) Pixel", usage: "X personalization identifier cookie associated with X advertising and measurement on X domains." },
+  { type: "Cookie", name: "guest_id", platform: "X (Twitter) Pixel", usage: "X guest identifier cookie set on X/Twitter domains for logged-out visitors." },
+
   // OpenAI Ads Pixel
   { type: "Cookie", name: "__oaiq_consent", platform: "OpenAI Pixel", usage: "Stored OpenAI pixel consent decision." },
   { type: "Cookie", name: "oppref / __oppref", platform: "OpenAI Pixel", usage: "OpenAI attribution/referrer preference cookie." },
@@ -623,11 +634,6 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "Cookie", name: "__oaiq_domain_probe", platform: "OpenAI Pixel", usage: "Temporary cookie-domain probe." },
   { type: "localStorage", name: "oaiq_consent", platform: "OpenAI Pixel", usage: "Stored OpenAI pixel consent decision in localStorage." },
   { type: "sessionStorage", name: "oaiq_test_session", platform: "OpenAI Pixel", usage: "Test-mode session marker (pixel test tooling only)." },
-
-  // Triple Whale (Triple Pixel) — sets no cookies; identity is stitched server-side from pixel events.
-  { type: "localStorage", name: "TriplePixel", platform: "Triple Whale", usage: "Per-browser page-load counter incremented by the pixel snippet on each load." },
-  { type: "localStorage", name: "TriplePixelU", platform: "Triple Whale", usage: "Recent page trail ([{u, r, t, id}]) the snippet sends with its profile event — per-page entry IDs, not a visitor ID." },
-  { type: "localStorage", name: "di_pmt_wt", platform: "Triple Whale", usage: "Per-load profile event ID regenerated on each page load by the pixel snippet." },
 
   // Klaviyo (onsite JS)
   { type: "Cookie", name: "__kla_id", platform: "Klaviyo", usage: "Base64-encoded JSON identity ($exchange_id / id / $anonymous / cid) used for identify and event attribution." },
@@ -693,14 +699,6 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "__pug_<project-id>_consent__", platform: "Pug", usage: "Persisted tracking-consent choice (only when trackingConsent.persist is true)." },
   { type: "Cookie", name: "__pug_probe_<random>__", platform: "Pug", usage: "Transient cross-subdomain discovery probe cookie (parent-domain writability check, deleted immediately after the check)." },
 
-  // TrafficSource (t.js) — visitor/session IDs live in Web Storage and are mirrored into first-party cookies.
-  { type: "localStorage", name: "_ts_vid", platform: "TrafficSource", usage: "Persistent visitor ID (source of truth; generated once per browser)." },
-  { type: "Cookie", name: "_ts_vid", platform: "TrafficSource", usage: "Mirror of the visitor ID (1-year, SameSite=Lax)." },
-  { type: "sessionStorage", name: "_ts_sid", platform: "TrafficSource", usage: "Session ID for this tab (rotates after 30 minutes of inactivity)." },
-  { type: "Cookie", name: "_ts_sid", platform: "TrafficSource", usage: "Mirror of the session ID (30-minute, SameSite=Lax)." },
-  { type: "sessionStorage", name: "_ts_sts", platform: "TrafficSource", usage: "Last-activity timestamp driving the 30-minute session rotation." },
-  { type: "localStorage", name: "_ts_ref", platform: "TrafficSource", usage: "Affiliate ref parameter (?ref=...) persisted for attribution on later pageviews." },
-
   // LaunchDarkly (launchdarkly-js-client-sdk v3) — localStorage only; events are queued in memory,
   // and only flag/context/diagnostic state persists.
   { type: "localStorage", name: "ld:<client-side-id>:<context>", platform: "LaunchDarkly", usage: "Cached flag evaluations for the current context (suffix is the context key/hash, or the base64-encoded context)." },
@@ -710,7 +708,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
 
   // Google Tag Manager is a tag manager and sets no visitor cookie of its own; any storage comes
   // from the tags deployed in the container (e.g. GA4's _ga). Elevar, Insider, and Salesforce
-  // (Data Cloud / Marketing Cloud) keep their visitor IDs server-side or inside their SDKs; no
+  // (Data 360 / Marketing Cloud) keep their visitor IDs server-side or inside their SDKs; no
   // stable public cookie/storage names are documented or verifiable, so no invented entries
   // are listed for them.
 ];
@@ -719,7 +717,7 @@ export default function Insights() {
   const { events, clearEvents, config } = useShop();
   const experiment = summarizeExperimentEvents(events);
   /** A/B test section only appears when an experimentation platform is actually on in the saved config. */
-  const experimentPlatformOn = (config?.platforms ?? []).some((s) => s.platform === "statsig" || s.platform === "abtasty" || s.platform === "launchdarkly");
+  const experimentPlatformOn = (config?.platforms ?? []).some((s) => s.platform === "statsig" || s.platform === "abtasty" || s.platform === "launchdarkly" || s.platform === "optimizely" || s.platform === "adobetarget");
   /** Sticky section-nav scrollspy: highlight the section currently in view. */
   const [activeInsightSection, setActiveInsightSection] = useState("insights-consent-library");
   useEffect(() => {

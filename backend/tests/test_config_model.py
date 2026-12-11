@@ -121,13 +121,15 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "Fathom script URL"):
             AnalyticsConfigIn(platforms=[{"platform": "fathom", "analytics_id": "ABCDEFGH", "extra": "http://cdn.example.com/script.js"}])
 
-    def test_countly_pug_trafficsource_and_launchdarkly_are_accepted(self):
-        names = ["countly", "pug", "trafficsource", "launchdarkly"]
+    def test_countly_pug_launchdarkly_optimizely_adobetarget_xpixel_are_accepted(self):
+        names = ["countly", "pug", "launchdarkly", "optimizely", "adobetarget", "xpixel"]
         config = AnalyticsConfigIn(platforms=[
             {"platform": "countly", "analytics_id": "0123456789abcdef0123456789abcdef01234567", "extra": "https://your.server.ly"},
             {"platform": "pug", "analytics_id": "demo-project", "extra": "pub_demo"},
-            {"platform": "trafficsource", "analytics_id": "demo-site", "extra": "https://traffic.example.com"},
             {"platform": "launchdarkly", "analytics_id": "demo-client-id"},
+            {"platform": "optimizely", "analytics_id": "1234567890"},
+            {"platform": "adobetarget", "analytics_id": "https://assets.adobedtm.com/demo/at.js"},
+            {"platform": "xpixel", "analytics_id": "ow-demo123"},
         ])
         self.assertEqual([platform.platform for platform in config.platforms], names)
 
@@ -135,8 +137,6 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
             AnalyticsConfigIn(platforms=[{"platform": "pug", "analytics_id": "demo-project"}])
         with self.assertRaisesRegex(ValidationError, "server URL is required"):
             AnalyticsConfigIn(platforms=[{"platform": "countly", "analytics_id": "demo-app-key"}])
-        with self.assertRaisesRegex(ValidationError, "instance URL is required"):
-            AnalyticsConfigIn(platforms=[{"platform": "trafficsource", "analytics_id": "demo-site"}])
 
     def test_airship_is_no_longer_a_supported_platform(self):
         with self.assertRaises(ValidationError):

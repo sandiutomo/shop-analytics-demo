@@ -50,7 +50,6 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   snowplow: "#6638B8",
   tealium: "#2C7DD9",
   treasuredata: "#2E5BEC",
-  triplewhale: "#0F1B2D",
   elevar: "#FF6B3D",
   piwikpro: "#0E55B8",
   heap: "#5F2EEA",
@@ -71,8 +70,10 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   googleads: "#4285F4",
   countly: "#F26022",
   pug: "#A7122D",
-  trafficsource: "#0891B2",
   launchdarkly: "#405BFF",
+  adobetarget: "#FA0F00",
+  xpixel: "#000000",
+  optimizely: "#003399",
 };
 
 const BRAND_ICONS: Partial<Record<Platform, IconType>> = {
@@ -118,7 +119,6 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   snowplow: "SP",
   tealium: "T",
   treasuredata: "TD",
-  triplewhale: "TW",
   elevar: "E",
   piwikpro: "PP",
   heap: "H",
@@ -139,8 +139,10 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   googleads: "Ads",
   countly: "CL",
   pug: "Pug",
-  trafficsource: "TS",
   launchdarkly: "LD",
+  adobetarget: "AT",
+  xpixel: "X",
+  optimizely: "Opt",
 };
 
 export default function PlatformIcon({ platform, size = 20, light = false }: { platform: Platform; size?: number; light?: boolean }) {

@@ -53,11 +53,13 @@ describe("purpose-based consent", () => {
     })).toBe(true);
     expect(PLATFORM_PURPOSES.abtasty).toEqual(EXPERIMENT_PURPOSES);
     expect(PLATFORM_PURPOSES.statsig).toEqual(EXPERIMENT_PURPOSES);
+    expect(PLATFORM_PURPOSES.optimizely).toEqual(EXPERIMENT_PURPOSES);
+    expect(PLATFORM_PURPOSES.adobetarget).toEqual(EXPERIMENT_PURPOSES);
   });
 
   it("requires advertising consent for advertising pixels and delivery platforms", () => {
     const advertisingPlatforms: Platform[] = [
-      "fbpixel", "linkedin", "tiktok", "openai", "triplewhale", "bingads",
+      "fbpixel", "linkedin", "tiktok", "openai", "xpixel", "bingads",
       "snappixel", "spotify", "googleads",
     ];
     for (const platform of advertisingPlatforms) {

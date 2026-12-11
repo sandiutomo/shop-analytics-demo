@@ -23,13 +23,13 @@ const w = window as unknown as Record<string, any>;
 
 /** Platforms grouped by what they do — drives the Config page sections and the global ordering. */
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
-  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "fathom", "piano", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit", "goatcounter", "trafficsource"] },
+  { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "fathom", "piano", "piwikpro", "matomo", "umami", "plausible", "simpleanalytics", "rybbit", "goatcounter"] },
   { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "adobelaunch", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
   { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "openpanel", "countly", "pug"] },
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
   { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
-  { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "statsig", "launchdarkly"] },
-  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "fbpixel", "snappixel", "tiktok", "linkedin", "openai", "spotify", "triplewhale"] },
+  { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "statsig", "launchdarkly", "optimizely", "adobetarget"] },
+  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "fbpixel", "snappixel", "tiktok", "linkedin", "openai", "spotify", "xpixel"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 
@@ -417,11 +417,15 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
       // oaiq.min.js persists its browser reference (sent as obref on every event) in the __obref cookie (v4 UUID, 365 days).
       return { identifiers: [{ name: "browser_id", value: decodeCookieValue(readCookie("__obref")), source: "__obref cookie" }] };
     }
-    case "trafficsource": {
-      // t.js persists the visitor ID as _ts_vid (localStorage + cookie, 1 year).
-      const fromStorage = str(localStorage.getItem("_ts_vid"));
-      const fromCookie = fromStorage ? null : readCookie("_ts_vid");
-      return { identifiers: [{ name: "visitor_id", value: fromStorage ?? fromCookie, source: fromStorage ? "localStorage _ts_vid" : "_ts_vid cookie" }] };
+    case "optimizely": {
+      // Legacy Web Experimentation snippet persists its end-user ID in localStorage (JSON with an id field).
+      const raw = str(localStorage.getItem("optimizelyEndUserId"));
+      let value: string | null = raw;
+      try {
+        const parsed: unknown = raw ? JSON.parse(raw) : null;
+        if (typeof parsed === "object" && parsed !== null) value = str((parsed as Record<string, unknown>).id) ?? raw;
+      } catch { /* stored as a plain string */ }
+      return { identifiers: [{ name: "end_user_id", value, source: "localStorage optimizelyEndUserId" }] };
     }
     case "launchdarkly": {
       // The browser context key is the visitor identity LaunchDarkly events carry.
@@ -444,7 +448,8 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
     case "pug":
     case "salesforcedatacloud":
     case "salesforcemc":
-    case "triplewhale":
+    case "xpixel":
+    case "adobetarget":
       return { identifiers: [], unavailableReason: NO_ID_REASON[platform] };
   }
 }
@@ -466,7 +471,8 @@ const NO_ID_REASON: Partial<Record<Platform, string>> = {
   pug: "IDs in Pug SDK storage, no getter",
   salesforcedatacloud: "no public getter — ID internal to SalesforceInteractions",
   salesforcemc: "no browser visitor ID surfaced — activity recorded server-side",
-  triplewhale: "no browser visitor ID — identity resolved server-side",
+  xpixel: "no public visitor-ID getter — identity kept in X pixel cookies (personalization_id/guest_id on X domains)",
+  adobetarget: "no public visitor-ID getter — identity via Experience Cloud ID (AMCV) cookie / mbox state",
 };
 
 async function sessionFor(p: Platform): Promise<Omit<ReplaySession, "platform">> {
@@ -533,13 +539,13 @@ export const PLATFORM_META: Record<
   fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js", website: "https://business.facebook.com/" },
   tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "events.js", website: "https://business.tiktok.com/" },
   matomo: { label: "Matomo", short: "Matomo", idLabel: "Site ID", placeholder: "1", description: "matomo.js", website: "https://matomo.org/", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
-  simpleanalytics: { label: "Simple Analytics", short: "Simple", idLabel: "Hostname", placeholder: "shop.example.com", description: "latest.js", website: "https://simpleanalytics.com/" },
+  simpleanalytics: { label: "Simple Analytics", short: "Simple Analytics", idLabel: "Hostname", placeholder: "shop.example.com", description: "latest.js", website: "https://simpleanalytics.com/" },
   plausible: { label: "Plausible", short: "Plausible", idLabel: "Domain", placeholder: "shop.example.com", description: "script.manual.js", website: "https://plausible.io/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://plausible.io/js/script.manual.js" },
   rybbit: { label: "Rybbit", short: "Rybbit", idLabel: "Site ID", placeholder: "123", description: "script.js", website: "https://rybbit.io/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://app.rybbit.io/api/script.js" },
-  adobe: { label: "Adobe Analytics (Web SDK)", short: "Adobe", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/analytics.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
+  adobe: { label: "Adobe Analytics", short: "Adobe Analytics", idLabel: "Datastream ID", placeholder: "xxxxxxxx-xxxx-xxxx-…", description: "alloy.min.js", website: "https://business.adobe.com/products/analytics.html", extraLabel: "IMS Org ID", extraPlaceholder: "ABC123@AdobeOrg" },
   adobelaunch: { label: "Adobe Experience Platform Launch", short: "Adobe Launch", idLabel: "Launch embed script URL", placeholder: "https://assets.adobedtm.com/…/launch-EN….min.js", description: "launch.min.js", website: "https://www.adobe.com/experience-platform/launch.html" },
   fathom: { label: "Fathom Analytics", short: "Fathom", idLabel: "Site ID", placeholder: "ABCDEFGH", description: "script.js", website: "https://usefathom.com/", extraLabel: "Script URL (optional)", extraPlaceholder: "https://cdn.usefathom.com/script.js" },
-  piano: { label: "Piano Analytics", short: "Piano", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", website: "https://piano.io/", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
+  piano: { label: "Piano Analytics", short: "Piano Analytics", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", website: "https://piano.io/", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
   braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "braze.min.js", website: "https://www.braze.com/", extraLabel: "SDK endpoint (optional)", extraPlaceholder: "sdk.iad-01.braze.com" },
   moengage: { label: "MoEngage", short: "MoEngage", idLabel: "Workspace (App) ID", placeholder: "ABCD1234EFGH", description: "moe_webSdk.min.latest.js", website: "https://www.moengage.com/", extraLabel: "Data center (optional)", extraPlaceholder: "DC_1" },
   segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.min.js", website: "https://segment.com/" },
@@ -550,7 +556,6 @@ export const PLATFORM_META: Record<
   snowplow: { label: "Snowplow", short: "Snowplow", idLabel: "Collector endpoint", placeholder: "collector.example.com", description: "sp.min.js", website: "https://snowplow.io/", extraLabel: "App ID (optional)", extraPlaceholder: "aura-shop" },
   tealium: { label: "Tealium iQ", short: "Tealium", idLabel: "account/profile/env", placeholder: "acme/main/dev", description: "utag.js", website: "https://tealium.com/" },
   treasuredata: { label: "Treasure Data", short: "Treasure", idLabel: "Write-only API key", placeholder: "1234/abcd…", description: "td.min.js", website: "https://www.treasure.ai/", extraLabel: "Database (optional)", extraPlaceholder: "aura_demo" },
-  triplewhale: { label: "Triple Whale (Triple Pixel)", short: "Triple Whale", idLabel: "Shop domain", placeholder: "yourshop.myshopify.com", description: "triplepixel.js", website: "https://www.triplewhale.com/", extraLabel: "Pixel loader URL (from Triple Whale)", extraPlaceholder: "https://…/triplepixel.js" },
   elevar: { label: "Elevar", short: "Elevar", idLabel: "Elevar config ID", placeholder: "a1b2c3…", description: "elevar.js", website: "https://getelevar.com/", extraLabel: "Elevar script URL (headless)", extraPlaceholder: "https://shopify-gtm-suite.getelevar.com/…" },
   piwikpro: { label: "Piwik PRO", short: "Piwik PRO", idLabel: "Site / App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-…", description: "ppms.js", website: "https://piwik.pro/", extraLabel: "Account URL", extraPlaceholder: "https://yourname.piwik.pro/" },
   heap: { label: "Heap", short: "Heap", idLabel: "Environment ID", placeholder: "1234567890", description: "heap_config.js", website: "https://heap.io/" },
@@ -561,7 +566,7 @@ export const PLATFORM_META: Record<
   openpanel: { label: "OpenPanel", short: "OpenPanel", idLabel: "Client ID", placeholder: "op_demo123", description: "op1.js", website: "https://openpanel.dev/" },
   onesignal: { label: "OneSignal", short: "OneSignal", idLabel: "App ID", placeholder: "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx", description: "OneSignalSDK.page.js", website: "https://onesignal.com/" },
   d365: { label: "Microsoft Dynamics 365 Customer Insights - Journeys", short: "Microsoft D365", idLabel: "Web tracking script URL", placeholder: "https://…/webtracking.js", description: "webtracking.js", website: "https://dynamics.microsoft.com/" },
-  salesforcedatacloud: { label: "Salesforce Data Cloud", short: "Data Cloud", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "c360a.min.js", website: "https://www.salesforce.com/data-cloud/" },
+  salesforcedatacloud: { label: "Salesforce Data 360", short: "Data 360", idLabel: "Web SDK script URL", placeholder: "https://cdn.c360a.salesforce.com/beacon/c360a/…/scripts/c360a.min.js", description: "c360a.min.js", website: "https://www.salesforce.com/data-cloud/" },
   salesforcemc: { label: "Salesforce Marketing Cloud Engagement", short: "Marketing Cloud", idLabel: "Web Collect tracking script URL", placeholder: "https://…/web-collect.js", description: "web-collect.js", website: "https://www.salesforce.com/marketing-cloud/" },
   abtasty: { label: "AB Tasty", short: "AB Tasty", idLabel: "Tag identifier", placeholder: "1234567", description: "<id>.js", website: "https://www.abtasty.com/", extraLabel: "CTA campaign ID", extraPlaceholder: "246802" },
   statsig: { label: "Statsig", short: "Statsig", idLabel: "Client SDK key", placeholder: "client-…", description: "js-client.js", website: "https://www.statsig.com/" },
@@ -572,8 +577,10 @@ export const PLATFORM_META: Record<
   linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "1234567", description: "insight.min.js", website: "https://business.linkedin.com/", extraLabel: "Purchase conversion ID (optional)", extraPlaceholder: "9876543" },
   countly: { label: "Countly", short: "Countly", idLabel: "App Key", placeholder: "0123456789abcdef0123456789abcdef01234567", description: "countly.min.js", website: "https://countly.com/", extraLabel: "Server URL", extraPlaceholder: "https://your.server.ly" },
   pug: { label: "Pug", short: "Pug", idLabel: "Project ID", placeholder: "YOUR_PROJECT_ID", description: "pug.min.js", website: "https://pug.sh/", extraLabel: "Public API key", extraPlaceholder: "pub_…" },
-  trafficsource: { label: "TrafficSource", short: "TrafficSource", idLabel: "Site ID", placeholder: "YOUR_SITE_ID", description: "t.js", website: "https://github.com/mddanishyusuf/traffic-source", extraLabel: "Instance URL", extraPlaceholder: "https://your-trafficsource-domain.com" },
   launchdarkly: { label: "LaunchDarkly", short: "LaunchDarkly", idLabel: "Client-side ID", placeholder: "YOUR_CLIENT_SIDE_ID", description: "ldclient.min.js", website: "https://launchdarkly.com/" },
+  adobetarget: { label: "Adobe Target", short: "Adobe Target", idLabel: "at.js script URL", placeholder: "https://assets.adobedtm.com/…/at.js", description: "at.js", website: "https://business.adobe.com/products/target.html" },
+  xpixel: { label: "X (Twitter) Pixel", short: "X Pixel", idLabel: "Pixel ID", placeholder: "ow1234567890abc", description: "uwt.js", website: "https://business.x.com/" },
+  optimizely: { label: "Optimizely", short: "Optimizely", idLabel: "Project ID", placeholder: "1234567890", description: "<project-id>.js", website: "https://www.optimizely.com/" },
 };
 
 export const kvToObject = (kvs: KeyValue[]): Params =>
@@ -653,6 +660,7 @@ const FB_SNIPPET = `!function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){
 const TIKTOK_SNIPPET = `!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=w[t]||[];ttq.methods=["page","track","identify","instances","debug","on","off","once","ready","alias","group","enableCookie","disableCookie","holdConsent","revokeConsent","grantConsent"],ttq.setAndDefer=function(t,e){t[e]=function(){t.push([e].concat(Array.prototype.slice.call(arguments,0)))}};for(var i=0;i<ttq.methods.length;i++)ttq.setAndDefer(ttq,ttq.methods[i]);ttq.instance=function(t){for(var e=ttq._i[t]||[],n=0;n<ttq.methods.length;n++)ttq.setAndDefer(e,ttq.methods[n]);return e},ttq.load=function(e,n){var r="https://analytics.tiktok.com/i18n/pixel/events.js";ttq._i=ttq._i||{},ttq._i[e]=[],ttq._i[e]._u=r,ttq._t=ttq._t||{},ttq._t[e]=+new Date,ttq._o=ttq._o||{},ttq._o[e]=n||{};n=document.createElement("script");n.type="text/javascript",n.async=!0,n.src=r+"?sdkid="+e+"&lib="+t;e=document.getElementsByTagName("script")[0];e.parentNode.insertBefore(n,e)}}(window,document,'ttq');`;
 
 const SNAP_PIXEL_SNIPPET = `!function(e,t,n){if(e.snaptr)return;var a=e.snaptr=function(){a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};a.queue=[];var r=t.createElement("script");r.async=!0;r.src=n;var s=t.getElementsByTagName("script")[0];s.parentNode.insertBefore(r,s)}(window,document,"https://sc-static.net/scevent.min.js");`;
+const X_SNIPPET = `!function(e,t,n,s){if(e.twq)return;var q=e.twq=function(){q.exe?q.exe.apply(q,arguments):q.queue.push(arguments)};q.version='1.1';q.queue=[];var r=t.createElement(n);r.async=!0;r.src=s;var c=t.getElementsByTagName(n)[0];c.parentNode.insertBefore(r,c)}(window,document,'script','https://static.ads-twitter.com/uwt.js');`;
 
 const SPOTIFY_SNIPPET = `(function(w,d){w.spdt=w.spdt||function(){(w.spdt.q=w.spdt.q||[]).push(arguments)};var s=d.createElement("script");s.async=true;s.src="https://pixel.byspotify.com/ping.min.js";var x=d.getElementsByTagName("script")[0];x.parentNode.insertBefore(s,x)})(window,document);`;
 
@@ -815,8 +823,6 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     }
     case "treasuredata":
       return `<script>/* td-js-sdk loader */</script>\n<script>\n  var td = new Treasure({ database: '${s.extra || "aura_demo"}', writeKey: '${id}', host: 'us01.records.in.treasuredata.com' });${hasKeys(user) ? `\n  td.set('$global', ${JSON.stringify(user)});` : ""}\n  td.trackPageview('pageviews');\n</script>\n<!-- Disclaimer: Treasure Data collects records into your configured database — confirm the database and destination for this to be fully working. -->`;
-    case "triplewhale":
-      return `<script>\n  window.TriplePixelData = { TripleName: '${id}', plat: 'CUSTOM', isHeadless: true };\n  // paste the Triple Pixel loader from your Triple Whale dashboard${s.extra ? `: ${s.extra}` : ""}\n  TriplePixel('pageLoad');\n</script>`;
     case "elevar":
       return `<script>\n  window.ElevarDataLayer = window.ElevarDataLayer || [];${hasKeys(user) ? `\n  ElevarDataLayer.push({ event: 'dl_user_data', user_properties: ${JSON.stringify(user)} });` : ""}\n</script>${s.extra ? `\n<script type="module" src="${s.extra}"></script>` : "\n<!-- add your Elevar headless script URL -->"}\n<!-- Disclaimer: Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working. -->`;
     case "segment":
@@ -868,7 +874,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "d365":
       return `<script async src="${id}"></script>\n<!-- Customer Insights - Journeys web tracking records page activity; no generic ecommerce event API is exposed here. -->`;
     case "salesforcedatacloud":
-      return `<script async src="${id}"></script>\n<script>\n  window.trackDataCloudInteraction = function(name, properties) {\n    SalesforceInteractions.sendEvent({ interaction: { name: name, ...properties } });\n  };\n  // Call after the Web SDK loads, using fields from your Data Cloud event schema.\n</script>`;
+      return `<script async src="${id}"></script>\n<script>\n  window.trackDataCloudInteraction = function(name, properties) {\n    SalesforceInteractions.sendEvent({ interaction: { name: name, ...properties } });\n  };\n  // Call after the Web SDK loads, using fields from your Data 360 event schema.\n</script>`;
     case "salesforcemc":
       return `<script async src="${id}"></script>\n<!-- Marketing Cloud Engagement Web Collect records page activity; ecommerce event collection is not sent by this integration. -->`;
     case "abtasty":
@@ -881,6 +887,8 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       const snapUser = s.user_data_enabled ? buildSnapUser(matchSrc) : {};
       return `<script>${SNAP_PIXEL_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the init user object carries SHA-256 hashed user_email/user_phone_number hashed by this demo — send only with advertising consent.\n  snaptr("init", ${JSON.stringify(id)}${hasKeys(snapUser) ? `, ${JSON.stringify(snapUser)}` : ""});\n  snaptr("track", "PAGE_VIEW");\n  // Standard ecommerce events use snaptr("track", "ADD_CART" | "START_CHECKOUT" | "PURCHASE", properties).\n</script>`;
     }
+    case "xpixel":
+      return `<script>${X_SNIPPET}</script>\n<script>\n  twq('config', { twq_id: '${id}' });\n  twq('event', 'tw-pageview');\n  // Conversion events: twq('event', 'tw-<conversion-id>', { value, currency, conversion_id }) — create the conversion in X Ads Manager first.\n</script>`;
     case "spotify":
       return `<script>${SPOTIFY_SNIPPET}</script>\n<script>\n  spdt("conf", { key: ${JSON.stringify(id)} });\n  spdt("consent", "granted");\n  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).\n</script>`;
     case "linkedin":
@@ -892,14 +900,14 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "pug": {
       return `<script>${PUG_SNIPPET}</script>\n<script>\n  pug.init('${id}', { apiKey: '${s.extra || "pub_…"}', autoCapture: false, trackingConsent: 'granted' });${uid ? `\n  pug.identify('${uid}', ${JSON.stringify(user)});` : ""}\n  pug.track('example_event', { source: 'sandbox-dummy-commerce' });\n</script>`;
     }
-    case "trafficsource": {
-      const base = (s.extra || "https://your-trafficsource-domain.com").replace(/\/+$/, "");
-      return `<script defer src="${base}/t.js" data-site="${id}"></script>\n<!-- TrafficSource t.js records pageviews automatically; custom events go to ${base}/api/collect in the same payload shape. -->`;
-    }
     case "launchdarkly": {
       const ctx = uid ? { key: uid } : { key: "anonymous-visitor", anonymous: true };
       return `<script src="${LD_SRC}"></script>\n<script>\n  const ldClient = LDClient.initialize('${id}', ${JSON.stringify(ctx)});\n  ldClient.on('ready', function() { ldClient.track('example_event', { source: 'sandbox-dummy-commerce' }); });\n</script>\n<!-- Disclaimer: LaunchDarkly is experimentation/feature flags, like AB Tasty and Statsig — create the hero_cta_v1 flag/experiment with control and treatment variations in LaunchDarkly. This snippet only initializes the SDK and tracks events; it does not evaluate the flag or assign variants. -->`;
     }
+    case "optimizely":
+      return `<script src="https://cdn.optimizely.com/js/${encodeURIComponent(id)}.js"></script>\n<script>\n  window.optimizely = window.optimizely || [];\n  optimizely.push(["activateExperiment", "hero_cta_v1", ${JSON.stringify(uid || "anonymous-visitor")}]);\n  optimizely.push(["trackEvent", "example_event"]);\n</script>\n<!-- Disclaimer: Optimizely is experimentation/personalization — create the hero_cta_v1 experiment with control and treatment variations in Optimizely. This snippet only loads the project script and tracks events; it does not evaluate the experiment or assign variants. -->`;
+    case "adobetarget":
+      return `<script async src="${id}"></script>\n<script>\n  // Call adobe.target.getOffer(...) / applyPropositions(...) from your at.js property configuration.\n</script>\n<!-- Disclaimer: Adobe Target loads only the at.js library — configure every mbox/activity and offer in Target for this to be fully working. The demo sends sendEvents calls when adobe.target is available. -->`;
   }
 }
 
@@ -1268,12 +1276,6 @@ function load(s: PlatformSetting) {
         w.td = new w.Treasure({ database: s.extra || "aura_demo", writeKey: id, host: "us01.records.in.treasuredata.com" });
         w.td.trackPageview("pageviews");
         break;
-      case "triplewhale":
-        w.TriplePixelData = { TripleName: id, plat: "CUSTOM", isHeadless: true };
-        w.TriplePixel = w.TriplePixel || function (...args: unknown[]) { (w.TriplePixel.q = w.TriplePixel.q || []).push(args); };
-        if (s.extra) injectScript(s.extra);
-        w.TriplePixel("pageLoad");
-        break;
       case "elevar":
         w.ElevarDataLayer = w.ElevarDataLayer || [];
         if (s.extra) injectScript(s.extra, { type: "module" });
@@ -1400,6 +1402,12 @@ function load(s: PlatformSetting) {
           markReady("bingads");
         });
         break;
+      case "xpixel": {
+        injectInline(X_SNIPPET);
+        w.twq("config", { twq_id: id });
+        w.twq("event", "tw-pageview");
+        break;
+      }
       case "snappixel": {
         injectInline(SNAP_PIXEL_SNIPPET);
         const snapUser = matchAllowed(s) ? buildSnapUser(matchSource()) : {};
@@ -1437,11 +1445,6 @@ function load(s: PlatformSetting) {
         w.pug?.init(id, { apiKey: s.extra, autoCapture: false, trackingConsent: "granted" });
         markReady("pug");
         break;
-      case "trafficsource": {
-        const base = (s.extra || "").replace(/\/+$/, "");
-        injectScript(`${base}/t.js`, { "data-site": id }, () => markReady("trafficsource"));
-        break;
-      }
       case "launchdarkly":
         injectScript(LD_SRC, {}, () => {
           try {
@@ -1457,6 +1460,17 @@ function load(s: PlatformSetting) {
             markReady("launchdarkly");
           }
         });
+        break;
+      case "optimizely": {
+        w.optimizely = w.optimizely || [];
+        injectScript(`https://cdn.optimizely.com/js/${encodeURIComponent(id)}.js`, {}, () => {
+          w.optimizely.push(["activateExperiment", "hero_cta_v1", uid || "anonymous-visitor"]);
+          markReady("optimizely");
+        });
+        break;
+      }
+      case "adobetarget":
+        injectScript(id, {}, () => markReady("adobetarget"));
         break;
     }
   } catch (err) {
@@ -1623,7 +1637,9 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "statsig":
     case "bingads":
     case "spotify":
-    case "trafficsource":
+    case "xpixel":
+    case "adobetarget":
+    case "optimizely":
       return null;
     case "countly": {
       const details: Params = {
@@ -1710,8 +1726,6 @@ function identifyFor(s: PlatformSetting): Built | null {
     }
     case "treasuredata":
       return { code: call("td.set", "$global", user), run: () => w.td?.set("$global", user), tests: null, note: "td.set('$global') attaches these properties to every following record." };
-    case "triplewhale":
-      return { code: "// Triple Pixel identifies shoppers from checkout/contact data — no user-properties API.", run: () => undefined, tests: null };
     case "elevar": {
       const obj = { event: "dl_user_data", user_properties: { customer_id: uid, ...user } };
       return { code: call("ElevarDataLayer.push", obj), run: () => w.ElevarDataLayer.push(obj), tests: null, note: "dataLayer push — Elevar forwards it server-side to your destinations." };
@@ -2200,17 +2214,6 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       const rec = { event_name: name, ...rest, item_ids: items.map((i) => i.item_id).join(","), items_json: JSON.stringify(items) };
       return { code: call("td.trackEvent", "ecommerce_events", rec), run: () => w.td?.trackEvent("ecommerce_events", rec), tests: [word(name)] };
     }
-    case "triplewhale": {
-      const { items, rest } = splitItems(params);
-      if (name === "add_to_cart") {
-        const it = items[0];
-        const d = { item: it?.item_id, q: it?.quantity, v: it?.item_id, token: "demo-cart" };
-        return { code: call("TriplePixel", "AddToCart", d), run: () => w.TriplePixel?.("AddToCart", d), tests: s.extra ? [] : null, note: s.extra ? undefined : "No loader URL set — calls are queued locally only." };
-      }
-      const evt = name === "purchase" ? "Purchase" : "custom";
-      const args = evt === "custom" ? [evt, name, params] : [evt, { orderId: rest.transaction_id, total: rest.value, currency: rest.currency, items }];
-      return { code: call("TriplePixel", ...args), run: () => w.TriplePixel?.(...args), tests: s.extra ? [] : null, note: s.extra ? undefined : "No loader URL set — calls are queued locally only." };
-    }
     case "elevar": {
       const { items, rest } = splitItems(params);
       const obj = { event: `dl_${name}`, event_id: crypto.randomUUID(), ecommerce: { currencyCode: rest.currency, ...rest, products: items.map((i) => ({ id: i.item_id, name: i.item_name, price: String(i.price), quantity: String(i.quantity) })) } };
@@ -2370,7 +2373,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("SalesforceInteractions.sendEvent", { interaction: { name, ...params } }),
         run: () => whenReady("salesforcedatacloud", () => w.SalesforceInteractions?.sendEvent({ interaction: { name, ...params } })),
         tests: [/\/web\/events\//i],
-        note: "Sends an interaction through the Data Cloud Web SDK; fields must match your configured event schema.",
+        note: "Sends an interaction through the Salesforce Data 360 Web SDK; fields must match your configured event schema.",
       };
     case "salesforcemc":
       if (name === "page_view") {
@@ -2427,6 +2430,17 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("window.uetq.push", "event", name, eventData),
         run: () => whenReady("bingads", () => w.uetq?.push("event", name, eventData)),
         tests: [word(name)],
+      };
+    }
+    case "xpixel": {
+      const { items, rest } = splitItems(params);
+      const data = { ...rest, item_ids: items.map((i) => i.item_id) };
+      const evt = name === "page_view" ? "tw-pageview" : name;
+      return {
+        code: call("twq", "event", evt, data),
+        run: () => w.twq?.("event", evt, data),
+        tests: evt === "tw-pageview" ? [/adsct|analytics\.twitter\.com/i] : [word(name)],
+        note: "X page views fire as tw-pageview; other events are forwarded as custom twq events — map conversions to tw-<conversion-id> events created in X Ads Manager.",
       };
     }
     case "snappixel": {
@@ -2517,44 +2531,6 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         run: () => whenReady("pug", () => w.pug?.track?.(name, params, { immediate: true })),
         tests: [word(name)],
       };
-    case "trafficsource": {
-      if (name === "page_view") {
-        return {
-          code: "// TrafficSource t.js records pageviews automatically (initial load + SPA route changes).",
-          run: () => undefined,
-          tests: null,
-          note: "Page views are sent by t.js itself; this demo logs its SPA page_view in the EventDock.",
-        };
-      }
-      const base = (s.extra || "").replace(/\/+$/, "");
-      const payload: Params = {
-        type: "event",
-        event: name,
-        site_id: s.analytics_id,
-        visitor_id: readCookie("_ts_vid") ?? str(localStorage.getItem("_ts_vid")) ?? "unknown",
-        session_id: str(sessionStorage.getItem("_ts_sid")) ?? "unknown",
-        url: location.href,
-        pathname: location.pathname,
-        hostname: location.hostname,
-        referrer: document.referrer || "",
-        screen_width: screen.width,
-        screen_height: screen.height,
-        properties: params,
-      };
-      const body = JSON.stringify(payload);
-      return {
-        code: `navigator.sendBeacon('${base}/api/collect', ${JSON.stringify(body)});`,
-        run: () => {
-          try {
-            navigator.sendBeacon(`${base}/api/collect`, body);
-          } catch {
-            void fetch(`${base}/api/collect`, { method: "POST", body, keepalive: true }).catch(() => undefined);
-          }
-        },
-        tests: [word(name)],
-        note: "t.js has no custom-event API — events are sent to its /api/collect endpoint in the same payload shape (the server records session activity).",
-      };
-    }
     case "launchdarkly": {
       const { items, rest } = splitItems(params);
       const data = { ...rest, item_ids: items.map((i) => i.item_id) };
@@ -2565,6 +2541,24 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         note: "LaunchDarkly custom events are batched and sent to its events endpoint. As with AB Tasty/Statsig, configure the hero_cta_v1 experiment in LaunchDarkly — this demo does not evaluate the flag or assign variants.",
       };
     }
+    case "optimizely": {
+      return {
+        code: call("optimizely.push", ["trackEvent", name]),
+        run: () => whenReady("optimizely", () => w.optimizely?.push?.(["trackEvent", name])),
+        tests: null,
+        note: "Optimizely receives this as a custom trackEvent (event name only); create the event/goal in your Optimizely project — this demo does not evaluate hero_cta_v1 (project script + track only, like LaunchDarkly).",
+      };
+    }
+    case "adobetarget": {
+      const payload = { xdm: { eventType: `aura.${name}`, eventName: name } };
+      return {
+        code: call("adobe.target.sendEvents", payload),
+        run: () => whenReady("adobetarget", () => { try { w.adobe?.target?.sendEvents?.(payload); } catch { /* at.js not ready */ } }),
+        tests: null,
+        note: "Adobe Target acts on mbox activities/offers configured in Target; this demo loads at.js and calls sendEvents when adobe.target is available — no offer is evaluated here.",
+      };
+    }
+
   }
 }
 

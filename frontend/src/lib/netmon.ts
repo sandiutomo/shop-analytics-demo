@@ -60,7 +60,6 @@ const PATTERNS: Record<Platform, RegExp> = {
   snowplow: /\/com\.snowplowanalytics\.snowplow\/tp2|\/i\?e=/,
   tealium: /collect\.tealiumiq\.com|tealiumiq\.com\/event/,
   treasuredata: /records\.in\.treasuredata\.com|in\.treasuredata\.com\/(js|postback)/,
-  triplewhale: /triplewhale|config-security\.com/,
   piwikpro: /\/ppms\.php/,
   heap: /heap-api\.com\/api\/|heapanalytics\.com\/(h|api)/,
   elevar: /getelevar\.com\/.*(event|collect)/,
@@ -81,7 +80,9 @@ const PATTERNS: Record<Platform, RegExp> = {
   googleads: /googleadservices\.com\/pagead\/conversion|google\.com\/pagead\/(1p-)?conversion/i,
   countly: /\/i\?(?:[^&]*&)?app_key=|\/i\?app_key=|\/o\?app_key=/i,
   pug: /api\.pugs\.dev\//i,
-  trafficsource: /\/api\/collect(?:\?|$)/,
+  xpixel: /analytics\.twitter\.com\/|adsct|ads-twitter\.com\//i,
+  optimizely: /cdn\.optimizely\.com\//i,
+  adobetarget: /tt\.omtrdc\.net\//i,
   launchdarkly: /(events|clientstream|stream)\.launchdarkly\.com\//i,
 };
 let googleGatewayPattern: RegExp | null = null;

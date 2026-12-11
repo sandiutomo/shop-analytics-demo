@@ -16,6 +16,7 @@ export type Platform =
   | "rybbit"
   | "adobe"
   | "adobelaunch"
+  | "adobetarget"
   | "fathom"
   | "piano"
   | "braze"
@@ -28,7 +29,6 @@ export type Platform =
   | "snowplow"
   | "tealium"
   | "treasuredata"
-  | "triplewhale"
   | "elevar"
   | "piwikpro"
   | "heap"
@@ -45,12 +45,13 @@ export type Platform =
   | "statsig"
   | "bingads"
   | "snappixel"
+  | "xpixel"
   | "spotify"
   | "googleads"
   | "countly"
   | "pug"
-  | "trafficsource"
-  | "launchdarkly";
+  | "launchdarkly"
+  | "optimizely";
 
 // backend/models/config.py → PlatformSetting
 export interface PlatformSetting {

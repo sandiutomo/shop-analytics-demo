@@ -44,9 +44,11 @@ const EXPERIMENTATION_SETUP: Partial<Record<Platform, ReactNode>> = {
   statsig: <>Use a Statsig <SetupCode>client-</SetupCode> SDK key. Create the <SetupCode>hero_cta_v1</SetupCode> experiment with a <SetupCode>variant</SetupCode> parameter set to <SetupCode>control</SetupCode> or <SetupCode>treatment</SetupCode>, both groups in allocation. The demo resolves your variant on /shop and fires <SetupCode>experiment_exposure</SetupCode> (sticky per browser — clear <SetupCode>sdc.visitor.id</SetupCode> to retest).</>,
   abtasty: <>Name the campaign <SetupCode>hero_cta_v1</SetupCode> with variations exactly <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>, and enter its campaign ID below. The demo resolves your variation on /shop and fires <SetupCode>experiment_exposure</SetupCode>.</>,
   launchdarkly: <>Create the <SetupCode>hero_cta_v1</SetupCode> flag/experiment in LaunchDarkly with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> unlike Statsig/AB Tasty, it only initializes the SDK and sends <SetupCode>track</SetupCode> events — no flag evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
+  optimizely: <>Create the <SetupCode>hero_cta_v1</SetupCode> experiment in Optimizely with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> like LaunchDarkly, it only loads the project script and sends <SetupCode>trackEvent</SetupCode> events — no experiment evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
+  adobetarget: <>Create the <SetupCode>hero_cta_v1</SetupCode> activity in Adobe Target with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> experiences and enter your <SetupCode>at.js</SetupCode> script URL below. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> it only loads at.js and sends <SetupCode>sendEvents</SetupCode> calls — no offer evaluation or variant assignment.</>,
 };
 // Platforms whose extra field must be filled before saving (labelled "(required)" in the UI).
-const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider", "pug", "countly", "trafficsource"];
+const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider", "pug", "countly"];
 const autocaptureDefaults = (p: Platform): Record<string, boolean> =>
   Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, option.defaultOn]));
 // Per-platform copy for the customer match-data toggle (`user_data_enabled`):
@@ -247,7 +249,7 @@ export default function Config() {
     (p === "fathom" && Boolean(draft[p].extra.trim()) && !isSecureScriptUrl(draft[p].extra.trim())) ||
     (p === "piano" && (!/^\d+$/.test(draft[p].id.trim()) || !isSecureScriptUrl(draft[p].extra.trim()))) ||
     (p === "pug" && !draft[p].extra.trim().startsWith("pub_")) ||
-    ((p === "countly" || p === "trafficsource") && !isSecureScriptUrl(draft[p].extra.trim())) ||
+    (p === "countly" && !isSecureScriptUrl(draft[p].extra.trim())) ||
     (p === "googleads" && (!/^AW-\d+$/.test(draft[p].id.trim()) || !draft[p].extra.trim())),
   );
   const invalidGatewayUrl = googleTagGatewayEnabled && enabledGoogleTags && !isSecureGatewayUrl(googleTagGatewayUrl);
@@ -394,13 +396,13 @@ export default function Config() {
       {meta.extraLabel && (
         <div>
           <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : ""}</Label>
-          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" || p === "trafficsource" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || ((p === "countly" || p === "trafficsource") && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim()))} data-testid={`config-extra-input-${p}`} />
+          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim()))} data-testid={`config-extra-input-${p}`} />
           {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
           {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
           {p === "piano" && !draft[p].extra.trim() && <p className="mt-1 text-xs text-[#D32F2F]">Enter the collection domain from your Piano data collection portal.</p>}
           {p === "fathom" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS script URL.</p>}
           {p === "pug" && draft[p].extra && !draft[p].extra.trim().startsWith("pub_") && <p className="mt-1 text-xs text-[#D32F2F]">Enter a Pug public API key starting with “pub_”.</p>}
-          {(p === "countly" || p === "trafficsource") && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS URL.</p>}
+          {p === "countly" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS URL.</p>}
         </div>
       )}
       {debugSupported(p) && (
@@ -964,7 +966,7 @@ export default function Config() {
                   {!enabled.length
                     ? "Select at least one platform to continue."
                     : invalid.length
-                      ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "pug" ? "Pug (project ID and pub_ public API key)" : p === "countly" ? "Countly (app key and HTTPS server URL)" : p === "trafficsource" ? "TrafficSource (site ID and HTTPS instance URL)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS script URL)` : p === "piano" ? "Piano Analytics (numeric site ID and HTTPS collection domain)" : p === "fathom" ? "Fathom Analytics (HTTPS script URL)" : PLATFORM_META[p].short).join(", ")}.`
+                      ? `Complete required fields for ${invalid.map((p) => p === "insider" ? "Insider One (Partner ID and partner name)" : p === "googleads" ? "Google Ads (AW conversion ID and purchase label)" : p === "statsig" ? "Statsig (client SDK key beginning with client-)" : p === "pug" ? "Pug (project ID and pub_ public API key)" : p === "countly" ? "Countly (app key and HTTPS server URL)" : p === "abtasty" ? "AB Tasty (numeric campaign ID)" : p === "bingads" ? "Microsoft UET (numeric tag ID)" : ["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? `${PLATFORM_META[p].short} (HTTPS script URL)` : p === "piano" ? "Piano Analytics (numeric site ID and HTTPS collection domain)" : p === "fathom" ? "Fathom Analytics (HTTPS script URL)" : PLATFORM_META[p].short).join(", ")}.`
                       : "Enter a valid HTTPS Google Tag Gateway base URL."}
                 </p>
               )}

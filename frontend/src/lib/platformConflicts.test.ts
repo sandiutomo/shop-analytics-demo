@@ -50,8 +50,8 @@ describe("platform conflicts (warnings only, never blocking)", () => {
     expect(ids(stack)).not.toContain("duplicate-identify");
   });
 
-  it("flags 3+ independently sessionizing tools, including Countly, Pug and TrafficSource", () => {
-    expect(ids([setting("ga4"), setting("countly"), setting("trafficsource")])).toContain("session-definition-overload");
+  it("flags 3+ independently sessionizing tools, including Countly and Pug", () => {
+    expect(ids([setting("ga4"), setting("countly"), setting("pug")])).toContain("session-definition-overload");
     const hit = detectPlatformConflicts([setting("pug"), setting("countly"), setting("mixpanel")]).find((c) => c.id === "session-definition-overload");
     expect(hit?.platforms).toEqual(expect.arrayContaining(["pug", "countly", "mixpanel"]));
     expect(ids([setting("countly"), setting("pug")])).not.toContain("session-definition-overload");
@@ -69,7 +69,7 @@ describe("platform conflicts (warnings only, never blocking)", () => {
     const hit = detectPlatformConflicts([setting("statsig"), setting("launchdarkly")]).find((c) => c.id === "dual-experiment");
     expect(hit).toBeDefined();
     expect(hit?.platforms).toEqual(["statsig", "launchdarkly"]);
-    expect(hit?.detail).toMatch(/LaunchDarkly isn't evaluated by this demo/);
+    expect(hit?.detail).toMatch(/launchdarkly isn't evaluated by this demo/i);
     expect(ids([setting("abtasty"), setting("launchdarkly")])).toContain("dual-experiment");
     expect(ids([setting("launchdarkly")])).not.toContain("dual-experiment");
   });
