@@ -984,7 +984,7 @@ export default function Insights() {
                         <section id="insights-consent-library" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="consent-library" aria-label="Consent library">
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-5 text-[#0071E3]" />
-          <h2 className="text-lg font-semibold">Consent library — decode the codes on Google hits</h2>
+          <h2 className="text-lg font-semibold">Consent library — follow consent from the visitor’s choice to the codes on Google hits</h2>
         </div>
         <Tabs value={consentTab} onValueChange={changeConsentTab} className="mt-4" data-testid="consent-library-tabs">
           <div className="w-full">
