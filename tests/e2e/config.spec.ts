@@ -215,6 +215,29 @@ test('expected format hint floats over the ID field without shifting layout', as
   await expect(hint).toHaveCount(0);
 });
 
+test('id field validates live while typing', async ({ page }) => {
+  await page.getByTestId('config-platform-search-input').fill('ga4');
+  await page.getByTestId('config-platform-checkbox-ga4').check();
+  const input = page.getByTestId('config-analytics-id-input-ga4');
+  const status = page.getByTestId('config-id-status-ga4');
+  const statusText = page.getByTestId('config-id-status-text-ga4');
+  await expect(status).toHaveCount(0);
+
+  await input.fill('G-ABC123');
+  await expect(status).toHaveAttribute('data-valid', 'true');
+  await expect(page.getByTestId('config-id-format-hint-ga4')).toHaveCount(0);
+  expect(await statusText.textContent()).toBe('ID format looks valid.');
+
+  await input.fill('bad');
+  await expect(status).toHaveAttribute('data-valid', 'false');
+  await expect(page.getByTestId('config-id-format-hint-ga4')).toContainText('Expected format:');
+  expect(await statusText.textContent()).toBe('ID format needs checking.');
+
+  await input.fill('G-');
+  await expect(status).toHaveAttribute('data-valid', 'false');
+  await expect(page.getByTestId('config-id-format-hint-ga4')).toContainText('Use at least 3 characters.');
+});
+
 test('config toggle rows are slim single-line rows with compact switches', async ({ page }) => {
   const search = page.getByTestId('config-platform-search-input');
 

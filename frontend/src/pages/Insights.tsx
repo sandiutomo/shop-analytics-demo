@@ -1073,9 +1073,9 @@ export default function Insights() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="min-w-44">Consent Type</TableHead>
-                      <TableHead className="min-w-64">Description</TableHead>
-                      <TableHead className="min-w-80">Impacted platforms</TableHead>
+                      <TableHead scope="col" className="sticky left-0 z-20 min-w-44 bg-white">Consent Type</TableHead>
+                      <TableHead scope="col" className="min-w-64">Description</TableHead>
+                      <TableHead scope="col" className="min-w-80">Impacted platforms</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1127,7 +1127,7 @@ export default function Insights() {
                         const isGroupStart = rows.findIndex((r) => r.purpose === row.purpose) === i;
                         return (
                       <TableRow key={row.signal} data-testid={`consent-type-${row.signal}`}>
-                        <TableCell className="align-top font-mono text-xs font-bold whitespace-nowrap">{row.signal}</TableCell>
+                        <TableCell className="sticky left-0 z-10 bg-white align-top font-mono text-xs font-bold whitespace-nowrap">{row.signal}</TableCell>
                         <TableCell className="text-xs whitespace-normal text-[#6E6E73]">{row.description}</TableCell>
                         {isGroupStart && (
                         <TableCell rowSpan={groupSize} className="align-top whitespace-nowrap">
@@ -1329,9 +1329,9 @@ export default function Insights() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="min-w-28">gcs value</TableHead>
-                        <TableHead className="min-w-40">Ads storage</TableHead>
-                        <TableHead className="min-w-40">Analytics storage</TableHead>
+                        <TableHead scope="col" className="min-w-28">gcs value</TableHead>
+                        <TableHead scope="col" className="min-w-40">Ads storage</TableHead>
+                        <TableHead scope="col" className="min-w-40">Analytics storage</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1416,10 +1416,10 @@ export default function Insights() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead className="min-w-28">Second letter</TableHead>
-                        <TableHead className="min-w-36">Starting state</TableHead>
-                        <TableHead className="min-w-40">Visitor update</TableHead>
-                        <TableHead className="min-w-40">Result now</TableHead>
+                        <TableHead scope="col" className="min-w-28">Second letter</TableHead>
+                        <TableHead scope="col" className="min-w-36">Starting state</TableHead>
+                        <TableHead scope="col" className="min-w-40">Visitor update</TableHead>
+                        <TableHead scope="col" className="min-w-40">Result now</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -1476,10 +1476,10 @@ export default function Insights() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead className="min-w-44">Consent type</TableHead>
-                            <TableHead className="min-w-20">Pair</TableHead>
-                            <TableHead className="min-w-64">What happened</TableHead>
-                            <TableHead className="min-w-32">Result now</TableHead>
+                            <TableHead scope="col" className="min-w-44">Consent type</TableHead>
+                            <TableHead scope="col" className="min-w-20">Pair</TableHead>
+                            <TableHead scope="col" className="min-w-64">What happened</TableHead>
+                            <TableHead scope="col" className="min-w-32">Result now</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1588,9 +1588,9 @@ export default function Insights() {
                       <Table>
                         <TableHeader>
                           <TableRow>
-                            <TableHead>Consent type</TableHead>
-                            <TableHead>Pair</TableHead>
-                            <TableHead>What happened</TableHead>
+                            <TableHead scope="col">Consent type</TableHead>
+                            <TableHead scope="col">Pair</TableHead>
+                            <TableHead scope="col">What happened</TableHead>
                           </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -1665,9 +1665,9 @@ export default function Insights() {
                 <Table>
                   <TableHeader>
                     <TableRow>
-                      <TableHead className="min-w-44">Consent type</TableHead>
-                      <TableHead className="min-w-56">If allowed</TableHead>
-                      <TableHead className="min-w-56">If denied</TableHead>
+                      <TableHead scope="col" className="min-w-44">Consent type</TableHead>
+                      <TableHead scope="col" className="min-w-56">If allowed</TableHead>
+                      <TableHead scope="col" className="min-w-56">If denied</TableHead>
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -1995,9 +1995,9 @@ export default function Insights() {
                   <Table>
                     <TableHeader>
                       <TableRow>
-                        <TableHead>{type === "Cookie" ? "Cookie name" : "Storage key"}</TableHead>
-                        <TableHead>Platform / source</TableHead>
-                        <TableHead>Usage</TableHead>
+                        <TableHead scope="col">{type === "Cookie" ? "Cookie name" : "Storage key"}</TableHead>
+                        <TableHead scope="col">Platform / source</TableHead>
+                        <TableHead scope="col">Usage</TableHead>
                       </TableRow>
                     </TableHeader>
                     <TableBody>

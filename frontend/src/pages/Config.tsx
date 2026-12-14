@@ -391,6 +391,22 @@ export default function Config() {
   const renderPlatformFields = (p: Platform) => {
     const meta = PLATFORM_META[p];
     const idHint = idFormatHint(p, draft[p].id);
+    const idTrimmed = draft[p].id.trim();
+    const idUsesScriptUrl = ["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p);
+    const hardIdError = idUsesScriptUrl && idTrimmed && !isSecureScriptUrl(idTrimmed)
+      ? "Enter an absolute HTTPS tracking script URL."
+      : p === "piano" && idTrimmed && !/^\d+$/.test(idTrimmed)
+        ? "Enter the numeric Piano Analytics site ID."
+        : p === "statsig" && idTrimmed && !idTrimmed.startsWith("client-")
+          ? "Statsig IDs start with client-."
+          : p === "bingads" && idTrimmed && !/^\d+$/.test(idTrimmed)
+            ? "Enter the numeric Bing Ads ID."
+            : p === "googleads" && idTrimmed && !/^AW-\d+$/.test(idTrimmed)
+              ? "Google Ads IDs look like AW-123456789."
+              : idTrimmed && idTrimmed.length < minLen(p)
+                ? `Use at least ${minLen(p)} characters.`
+                : null;
+    const idValid = Boolean(idTrimmed) && !hardIdError && !idHint;
     const groupSpec = p === "posthog" ? parsePosthogExtra(draft[p].extra).group : ["mixpanel", "amplitude", "segment"].includes(p) ? parseGroupSpec(draft[p].extra) : null;
     const autocaptureOptions = autocaptureDefs(p);
     const autocaptureEnabledCount = autocaptureOptions.filter((option) => draft[p].autocapture[option.key]).length;
@@ -400,16 +416,20 @@ export default function Config() {
       <div>
         <Label htmlFor={`id-${p}`} className="text-xs font-medium text-[#D32F2F]">{meta.idLabel} (required)</Label>
         <div className="relative mt-1">
-          <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="h-9 bg-white font-mono text-sm" aria-invalid={(["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())) || (p === "piano" && Boolean(draft[p].id) && !/^\d+$/.test(draft[p].id.trim()))} aria-describedby={idHint ? `config-id-format-hint-${p}` : undefined} data-testid={`config-analytics-id-input-${p}`} />
-          {idHint && (
-            <div id={`config-id-format-hint-${p}`} role="note" data-testid={`config-id-format-hint-${p}`} className="pointer-events-none absolute top-full right-0 z-30 mt-1.5 flex w-max max-w-full items-center gap-1.5 rounded-lg bg-[#FFF7E6] px-2.5 py-1.5 text-[11px] leading-snug text-[#7A4A00] shadow-lg ring-1 ring-[#F2D492] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
-              <TriangleAlert className="size-3.5 shrink-0 text-[#B54708]" aria-hidden />
-              <span>Expected format: <span className="font-mono">{idHint}</span>.</span>
+          <Input id={`id-${p}`} type={idUsesScriptUrl ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="h-9 bg-white pr-8 font-mono text-sm" aria-invalid={Boolean(hardIdError)} aria-describedby={(hardIdError || idHint) ? `config-id-format-hint-${p}` : idTrimmed ? `config-id-status-text-${p}` : undefined} data-testid={`config-analytics-id-input-${p}`} />
+          {idTrimmed && (
+            <span className="pointer-events-none absolute top-1/2 right-2.5 -translate-y-1/2" data-testid={`config-id-status-${p}`} data-valid={idValid}>
+              {idValid ? <Check className="size-4 text-[#248A3D]" strokeWidth={3} aria-hidden /> : <X className="size-4 text-[#D32F2F]" strokeWidth={3} aria-hidden />}
+            </span>
+          )}
+          <span className="sr-only" role="status" data-testid={`config-id-status-text-${p}`}>{idTrimmed ? (idValid ? "ID format looks valid." : "ID format needs checking.") : ""}</span>
+          {(hardIdError || idHint) && (
+            <div id={`config-id-format-hint-${p}`} role="note" data-testid={`config-id-format-hint-${p}`} className={`pointer-events-none absolute top-full right-0 z-30 mt-1.5 flex w-max max-w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-[11px] leading-snug shadow-lg ring-1 animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150 ${hardIdError ? "bg-[#FFF1F0] text-[#B42318] ring-[#F3B3AC]" : "bg-[#FFF7E6] text-[#7A4A00] ring-[#F2D492]"}`}>
+              {hardIdError ? <X className="size-3.5 shrink-0 text-[#D32F2F]" strokeWidth={3} aria-hidden /> : <TriangleAlert className="size-3.5 shrink-0 text-[#B54708]" aria-hidden />}
+              <span>{hardIdError ?? <>Expected format: <span className="font-mono">{idHint}</span>.</>}</span>
             </div>
           )}
         </div>
-        {["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
-        {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
         {EXPERIMENTATION_SETUP[p] && (
           <div className="mt-1.5 space-y-0.5 rounded-md bg-[#FFF7E6] px-2.5 py-1.5 text-[10px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]" data-testid={`config-${p}-disclaimer`}>
             <p className="font-medium text-[#7A4A00]">A/B testing setup</p>
@@ -498,7 +518,7 @@ export default function Config() {
               step={10}
               value={draft[p].allocation}
               onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], allocation: Number(e.target.value) } }))}
-              className="h-1 flex-1 cursor-pointer accent-[#B54708]"
+              className="h-1 flex-1 cursor-pointer rounded-full accent-[#B54708] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B54708]/40"
               aria-label={`Treatment allocation percent for ${meta.short}`}
               data-testid={`config-simulated-allocation-slider-${p}`}
             />
@@ -535,7 +555,7 @@ export default function Config() {
                   const stop = snapReplaySample(Number(e.target.value));
                   setDraft((d) => ({ ...d, [p]: { ...d[p], replay: stop > 0, sample: stop } }));
                 }}
-                className="h-1 w-full cursor-pointer accent-[#0071E3]"
+                className="h-1 w-full cursor-pointer rounded-full accent-[#0071E3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40"
                 aria-label={`Session replay sample rate for ${meta.short}: 0 is off`}
                 data-testid={`config-replay-sample-slider-${p}`}
               />
@@ -822,7 +842,7 @@ export default function Config() {
           </section>
 
           <details className="group overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7] shadow-sm" data-testid="config-install-snippet-accordion">
-            <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 text-sm [&::-webkit-details-marker]:hidden">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-5 py-4 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 [&::-webkit-details-marker]:hidden">
               <Code2 className="size-4 text-[#2997FF]" /> Install snippet
               {shown && <span className="rounded-full bg-white/10 px-2 py-0.5 text-[11px] font-medium text-[#D6D6DB]">{PLATFORM_META[shown].short}</span>}
               <span className="ml-auto font-mono text-[10px] text-[#6E6E73]">{snippetText.split("\n").length} lines</span>

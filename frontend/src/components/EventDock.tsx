@@ -40,6 +40,16 @@ const GOOGLE_ADDITIONAL_SIGNAL_KEYS = [
   "functionality_storage",
   "security_storage",
 ] as const;
+const GOOGLE_SIGNAL_GLOSS: Record<string, string> = {
+  analytics_storage: "Analytics storage, such as visit duration",
+  ad_storage: "Storage for advertising, such as cookies or device IDs",
+  ad_user_data: "Sending user data to Google for ads",
+  ad_personalization: "Personalized advertising",
+  personalization_storage: "Storage for personalization, such as recommendations",
+  functionality_storage: "Storage for essential features, such as cart and language. Always granted",
+  security_storage: "Storage for security, such as login and fraud checks. Always granted",
+};
+const googleSignalGloss = (signal: string) => `${GOOGLE_SIGNAL_GLOSS[signal] ?? signal}. Denied means Google may not use this yet; granted means it may.`;
 const MIN_DOCK_WIDTH = 320;
 const MAX_DOCK_WIDTH = 720;
 
@@ -242,7 +252,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
           )}
           <StatusBar d={current} index={index} />
           <details className="mb-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid={`event-log-item-${index}-consent-inspector`}>
-            <summary className="cursor-pointer text-[11px] font-medium text-[#D1D1D6]">Consent decision inspector</summary>
+            <summary className="cursor-pointer rounded text-[11px] font-medium text-[#D1D1D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70">Consent decision inspector</summary>
             <p className="mt-1 text-[10px] text-[#98989D]">
               Purpose decision and network outcome are shown separately. The consent snapshot is from when this event was created.
             </p>
@@ -699,7 +709,7 @@ export default function EventDock() {
                   Browser-observed requests do not confirm vendor-side processing.
                 </p>
                 <details className="group mt-3 rounded-lg border border-[#0071E3]/30 bg-[#0071E3]/[0.06] px-3 py-2" data-testid="consent-scenarios-panel">
-                  <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70 [&::-webkit-details-marker]:hidden">
                     <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-[#98989D] transition-transform duration-200 -rotate-90 group-open:rotate-0" />
                     <span className="text-[11px] font-semibold text-[#D1D1D6]">Consent scenario · geo defaults</span>
                     <span className="ml-auto rounded-full bg-[#0071E3]/15 px-2 py-0.5 text-[9px] font-medium text-[#7FB3FF]">
@@ -752,7 +762,7 @@ export default function EventDock() {
                   </div>
                 </details>
                 <details className="group mt-3 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid="cmp-interoperability-demo">
-                  <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70 [&::-webkit-details-marker]:hidden">
                     <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-[#98989D] transition-transform duration-200 -rotate-90 group-open:rotate-0" />
                     <span className="text-[11px] font-medium text-[#D1D1D6]">CMP interoperability · TCF v2.2</span>
                   </summary>
@@ -855,7 +865,7 @@ export default function EventDock() {
                   );
                 })}
                 <details className="group mt-3 rounded-lg border border-[#30D158]/25 bg-[#30D158]/[0.05] px-3 py-2" data-testid="google-consent-mode-panel">
-                  <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
+                  <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70 [&::-webkit-details-marker]:hidden">
                     <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-[#98989D] transition-transform duration-200 -rotate-90 group-open:rotate-0" />
                     <span className="text-[11px] font-semibold text-[#D1D1D6]">Google Consent Mode v2</span>
                     {googleTags.length > 0 && config?.require_consent ? (
@@ -880,20 +890,20 @@ export default function EventDock() {
                       const value = googleSignals[signal];
                       return (
                         <div key={signal} className="flex justify-between gap-2" data-testid={`google-consent-signal-${signal}`}>
-                          <dt className="text-[#98989D]">{signal}</dt>
+                          <dt className="cursor-help text-[#98989D] underline decoration-dotted underline-offset-2 outline-none focus-visible:ring-1 focus-visible:ring-[#7FB3FF]" title={googleSignalGloss(signal)} aria-label={googleSignalGloss(signal)} tabIndex={0}>{signal}</dt>
                           <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
                         </div>
                       );
                     })}
                   </dl>
                   <details className="mt-2 text-[10px]" data-testid="google-consent-additional-signals">
-                    <summary className="cursor-pointer text-[#98989D]">Additional storage signals</summary>
+                    <summary className="cursor-pointer rounded text-[#98989D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70">Additional storage signals</summary>
                     <dl className="mt-1 grid grid-cols-2 gap-x-3 gap-y-1 font-mono">
                       {GOOGLE_ADDITIONAL_SIGNAL_KEYS.map((signal) => {
                         const value = googleSignals[signal];
                         return (
                         <div key={signal} className="flex justify-between gap-2">
-                          <dt className="text-[#98989D]">{signal}</dt>
+                          <dt className="cursor-help text-[#98989D] underline decoration-dotted underline-offset-2 outline-none focus-visible:ring-1 focus-visible:ring-[#7FB3FF]" title={googleSignalGloss(signal)} aria-label={googleSignalGloss(signal)} tabIndex={0}>{signal}</dt>
                           <dd className={value === "granted" ? "text-[#7EE787]" : "text-[#FF8A80]"}>{value}</dd>
                         </div>
                         );

@@ -54,6 +54,18 @@ test('mock CMP: set purposes, watch signal update, apply maps to consent', async
   expect(cmpBox!.y).toBeGreaterThanOrEqual(scenarioBox!.y + scenarioBox!.height - 1);
   expect(necessaryBox!.y).toBeGreaterThanOrEqual(cmpBox!.y + cmpBox!.height - 1);
 
+  // Google signal names carry plain-meaning glosses (denied/granted meaning).
+  const googlePanel = page.getByTestId('google-consent-mode-panel');
+  await googlePanel.locator('> summary').click();
+  await expect(page.getByTestId('google-consent-signal-analytics_storage').locator('dt')).toHaveAttribute(
+    'title',
+    'Analytics storage, such as visit duration. Denied means Google may not use this yet; granted means it may.',
+  );
+  await expect(page.getByTestId('google-consent-signal-ad_storage').locator('dt')).toHaveAttribute(
+    'title',
+    'Storage for advertising, such as cookies or device IDs. Denied means Google may not use this yet; granted means it may.',
+  );
+
   const cmpDetails = page.getByTestId('cmp-interoperability-demo');
   await cmpDetails.locator('summary').click();
   await expect(page.getByTestId('cmp-tcf-purpose-9')).toBeVisible();

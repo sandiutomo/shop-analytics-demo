@@ -15,6 +15,9 @@ const run = process.env.PW_PROJECTS.split(',').map(
 
 export default defineConfig({
   testDir: './e2e',
+  // Baselines per project + OS: font/AA rendering differs between macOS and
+  // Linux runners, so a darwin baseline must never be compared on linux.
+  snapshotPathTemplate: '{testDir}/{testFilePath}-snapshots/{arg}-{projectName}-{platform}{ext}',
   outputDir: './test-results',
   timeout: 60_000,
   retries: 0,

@@ -127,4 +127,12 @@ test('consent types table keeps separate rows but merges identical platform cell
   await expect(page.getByTestId('consent-type-platforms-advertising').locator('..')).toHaveAttribute('rowspan', '2');
   await expect(page.getByTestId('consent-type-platforms-personalization').locator('..')).toHaveAttribute('rowspan', '2');
   await expect(page.getByTestId('consent-type-platforms-analytics').locator('..')).toHaveAttribute('rowspan', '3');
+  // A11y: column headers carry scope, and the Consent Type column stays
+  // frozen (sticky) while the table scrolls horizontally on small screens.
+  const heads = table.locator('th');
+  await expect(heads).toHaveCount(3);
+  await expect(heads.first()).toHaveAttribute('scope', 'col');
+  expect(await heads.first().evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
+  const firstCell = page.getByTestId('consent-type-ad_storage').locator('td').first();
+  expect(await firstCell.evaluate((el) => getComputedStyle(el).position)).toBe('sticky');
 });
