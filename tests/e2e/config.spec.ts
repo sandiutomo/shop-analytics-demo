@@ -59,6 +59,33 @@ test('platform logos render for updated/new assets (content loads, not monogram 
   expect(errors).toEqual([]);
 });
 
+test('pricing legend and per-platform pricing tiers are shown and searchable', async ({ page }) => {
+  await expect(page.getByTestId('config-pricing-legend')).toBeVisible();
+  await expect(page.getByTestId('config-pricing-legend-free')).toContainText('Free');
+  await expect(page.getByTestId('config-pricing-legend-free_limited')).toContainText('Free tier / trial');
+  await expect(page.getByTestId('config-pricing-legend-paid')).toContainText('Paid license');
+
+  const search = page.getByTestId('config-platform-search-input');
+
+  await search.fill('mixpanel');
+  await expect(page.getByTestId('config-pricing-mixpanel')).toHaveAttribute('data-tier', 'free_limited');
+  await expect(page.getByTestId('config-pricing-mixpanel')).toContainText('Free tier');
+
+  await search.fill('fathom');
+  await expect(page.getByTestId('config-pricing-fathom')).toHaveAttribute('data-tier', 'paid');
+  await expect(page.getByTestId('config-pricing-fathom')).toContainText('Paid');
+
+  await search.fill('clarity');
+  await expect(page.getByTestId('config-pricing-clarity')).toHaveAttribute('data-tier', 'free');
+  await expect(page.getByTestId('config-pricing-clarity')).toContainText('Free');
+
+  // Pricing labels are searchable: "paid" keeps paid-license platforms only.
+  await search.fill('paid');
+  await expect(page.getByTestId('config-platform-option-adobe')).toBeVisible();
+  await expect(page.getByTestId('config-platform-option-ga4')).toHaveCount(0);
+  await search.fill('');
+});
+
 test('enabling Mixpanel reveals group extra field and autocapture dropdown', async ({ page }) => {
   await page.getByTestId('config-platform-search-input').fill('mixpanel');
   await page.getByTestId('config-platform-checkbox-mixpanel').check();

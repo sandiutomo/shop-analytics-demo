@@ -14,6 +14,7 @@ import { SiGoogle } from "@icons-pack/react-simple-icons";
 import { highlightCode } from "@/lib/codeHighlight";
 import { formatCode } from "@/lib/formatCode";
 import { autocaptureDefs, autocaptureSupported } from "@/lib/platformAutocapture";
+import { PRICING_TIERS, PRICING_TIER_ORDER, pricingTier, pricingTierCounts } from "@/lib/platformPricing";
 import { CONFIG_KEY, useShop } from "@/context/ShopContext";
 import PlatformIcon from "@/components/PlatformIcon";
 import GuidedDemoScripts from "@/components/GuidedDemoScripts";
@@ -283,12 +284,15 @@ export default function Config() {
   }));
   const shown = preview && draft[preview].enabled ? preview : enabled[0];
   const focusedPlatform = focusPlatform && draft[focusPlatform].enabled ? focusPlatform : enabled[0] ?? null;
+  const pricingCounts = pricingTierCounts(PLATFORM_ORDER);
+  const focusedTierMeta = focusedPlatform ? PRICING_TIERS[pricingTier(focusedPlatform)] : null;
   const platformMatches = (p: Platform) => {
     if (selectedOnly && !draft[p].enabled) return false;
     const q = platformQuery.trim().toLowerCase();
     if (!q) return true;
     const m = PLATFORM_META[p];
-    return m.label.toLowerCase().includes(q) || m.short.toLowerCase().includes(q) || m.description.toLowerCase().includes(q);
+    const tier = PRICING_TIERS[pricingTier(p)];
+    return m.label.toLowerCase().includes(q) || m.short.toLowerCase().includes(q) || m.description.toLowerCase().includes(q) || tier.label.toLowerCase().includes(q) || tier.shortLabel.toLowerCase().includes(q);
   };
   const visibleGroups = PLATFORM_GROUPS.filter((g) => (platformCategory === "all" || platformCategory === g.id) && g.platforms.some(platformMatches)).map((g) => ({ ...g, platforms: g.platforms.filter(platformMatches), total: g.platforms.length, onCount: g.platforms.filter((p) => draft[p].enabled).length }));
   const shownSetting = settings.find((s) => s.platform === shown);
@@ -703,6 +707,17 @@ export default function Config() {
               <div>
                 <h2 className="text-lg font-semibold">Platforms</h2>
                 <p className="text-sm text-[#86868B]">Select integrations and enter their configuration IDs.</p>
+                <div className="mt-2 flex flex-wrap items-center gap-x-3.5 gap-y-1" data-testid="config-pricing-legend">
+                  <span className="text-xs font-semibold text-[#6E6E73]">Pricing</span>
+                  {PRICING_TIER_ORDER.map((tier) => (
+                    <span key={tier} className="inline-flex items-center gap-1.5 text-xs" title={PRICING_TIERS[tier].description} data-testid={`config-pricing-legend-${tier}`}>
+                      <span className={`size-2 rounded-full ${PRICING_TIERS[tier].dotClass}`} aria-hidden="true" />
+                      <span className={`font-medium ${PRICING_TIERS[tier].textClass}`}>{PRICING_TIERS[tier].label}</span>
+                      <span className="font-mono text-[11px] text-[#86868B]">{pricingCounts[tier]}</span>
+                    </span>
+                  ))}
+                  <span className="text-[11px] text-[#86868B]">Simplified guide — check vendor pricing.</span>
+                </div>
               </div>
               <Button
                 type="button"
@@ -769,17 +784,25 @@ export default function Config() {
               const on = draft[p].enabled;
               const meta = PLATFORM_META[p];
               const isInvalid = on && invalid.includes(p);
+              const tier = pricingTier(p);
+              const tierMeta = PRICING_TIERS[tier];
               return (
                 <label
                   key={p}
-                  title={`${meta.label} — ${meta.description}`}
+                  title={`${meta.label} — ${meta.description} · ${tierMeta.label}`}
                   className={`relative flex cursor-pointer items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 transition-[border-color,box-shadow] duration-150 ${on ? "border-[#0071E3] shadow-[0_0_0_3px_rgba(0,113,227,0.12)]" : "border-[#E5E5EA] hover:border-[#C7C7CC]"}`}
                   data-testid={`config-platform-option-${p}`}
                 >
-                  <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7]">
+                  <span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${tierMeta.iconBgClass}`}>
                     <PlatformIcon platform={p} size={18} />
                   </span>
-                  <span className="min-w-0 flex-1 truncate text-[13px] leading-tight font-medium">{meta.short}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[13px] leading-tight font-medium">{meta.short}</span>
+                    <span className={`mt-0.5 flex items-center gap-1 truncate text-[10px] leading-tight font-medium ${tierMeta.textClass}`} data-testid={`config-pricing-${p}`} data-tier={tier} title={tierMeta.description}>
+                      <span className={`size-1.5 shrink-0 rounded-full ${tierMeta.dotClass}`} aria-hidden="true" />
+                      {tierMeta.shortLabel}
+                    </span>
+                  </span>
                   {isInvalid && <span className="size-2 shrink-0 rounded-full bg-[#FF9F0A]" title="ID missing or invalid" aria-label="ID missing or invalid" />}
                   <input type="checkbox" checked={on} onChange={() => toggle(p)} className="peer absolute inset-0 size-full cursor-pointer opacity-0" data-testid={`config-platform-checkbox-${p}`} />
                   <span className={`flex size-5 shrink-0 items-center justify-center rounded-md border transition-colors duration-150 peer-focus-visible:ring-2 peer-focus-visible:ring-[#0071E3]/40 ${on ? "border-[#0071E3] bg-[#0071E3] text-white" : "border-[#C7C7CC] bg-white"}`} aria-hidden="true">
@@ -798,8 +821,14 @@ export default function Config() {
           {focusedPlatform && (
           <section id="config-configure-section" className="scroll-mt-24 rounded-2xl border border-[#E5E5EA] bg-white p-5" data-testid="config-configure-section" aria-label="Configure selected platform">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 className="flex items-center gap-2 text-lg font-semibold"><span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7]"><PlatformIcon platform={focusedPlatform} size={18} /></span>Configure selected</h2>
+              <h2 className="flex items-center gap-2 text-lg font-semibold"><span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${focusedTierMeta?.iconBgClass ?? "bg-[#F5F5F7]"}`}><PlatformIcon platform={focusedPlatform} size={18} /></span>Configure selected</h2>
               <span className="text-sm font-medium text-[#424245]">{PLATFORM_META[focusedPlatform].label}</span>
+              {focusedTierMeta && (
+                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${focusedTierMeta.badgeClass}`} data-testid={`config-pricing-badge-${focusedPlatform}`} title={focusedTierMeta.description}>
+                  <span className={`size-1.5 rounded-full ${focusedTierMeta.dotClass}`} aria-hidden="true" />
+                  {focusedTierMeta.label}
+                </span>
+              )}
               <a href={PLATFORM_META[focusedPlatform].website} target="_blank" rel="noopener noreferrer" data-testid={`config-platform-website-${focusedPlatform}`} className="ml-auto inline-flex items-center gap-1 rounded-sm text-xs font-medium text-[#0066CC] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40">
                 Visit {PLATFORM_META[focusedPlatform].short}
                 <ArrowUpRight className="size-3" aria-hidden />
@@ -810,6 +839,7 @@ export default function Config() {
               {enabled.map((p) => (
                 <button key={p} type="button" role="tab" aria-selected={p === focusedPlatform} onClick={() => { setFocusPlatform(p); setPreview(p); }} data-testid={`config-configure-tab-${p}`} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${p === focusedPlatform ? "border-[#1D1D1F] bg-[#1D1D1F] text-white" : "border-[#E5E5EA] bg-[#F5F5F7] text-[#424245] hover:border-[#C7C7CC]"}`}>
                   <PlatformIcon platform={p} size={12} light={p === focusedPlatform} /> {PLATFORM_META[p].short}
+                  <span className={`size-1.5 shrink-0 rounded-full ${PRICING_TIERS[pricingTier(p)].dotClass}`} title={PRICING_TIERS[pricingTier(p)].label} aria-hidden="true" />
                   {invalid.includes(p) && <span className="inline-flex items-center gap-1 text-[#FF9F0A]"><span className="size-1.5 rounded-full bg-[#FF9F0A]" aria-hidden="true" />ID missing</span>}
                 </button>
               ))}
@@ -894,7 +924,7 @@ export default function Config() {
               {enabled.length > 0 && (
                 <div className="mt-3 flex flex-wrap items-center gap-1.5" data-testid="config-launch-stacks" aria-label="Enabled platforms">
                   {enabled.slice(0, 10).map((p) => (
-                    <span key={p} title={PLATFORM_META[p].label} className="flex size-7 items-center justify-center rounded-lg bg-[#F5F5F7] ring-1 ring-[#E5E5EA]"><PlatformIcon platform={p} size={15} /></span>
+                    <span key={p} title={`${PLATFORM_META[p].label} — ${PRICING_TIERS[pricingTier(p)].label}`} className={`flex size-7 items-center justify-center rounded-lg ring-1 ring-[#E5E5EA] ${PRICING_TIERS[pricingTier(p)].iconBgClass}`}><PlatformIcon platform={p} size={15} /></span>
                   ))}
                   {enabled.length > 10 && <span className="inline-flex h-7 items-center rounded-lg bg-[#F5F5F7] px-2 font-mono text-[11px] font-medium text-[#6E6E73] ring-1 ring-[#E5E5EA]">+{enabled.length - 10}</span>}
                 </div>
