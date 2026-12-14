@@ -16,5 +16,11 @@ export const REPLAY_HINT: Partial<Record<Platform, string>> = {
 };
 export const replayOn = (s: PlatformSetting) => s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false;
 export const replaySample = (s: PlatformSetting) => s.replay_sample ?? 100;
+/** Config slider stops: 0 means session replay off, the rest are predefined sample rates. */
+export const REPLAY_STOPS = [0, 25, 50, 100] as const;
+export function snapReplaySample(value: number): number {
+  const v = Number.isFinite(value) ? Math.max(0, Math.min(100, value)) : 0;
+  return REPLAY_STOPS.reduce((best, stop) => (Math.abs(stop - v) <= Math.abs(best - v) ? stop : best), REPLAY_STOPS[0]);
+}
 /** Native sampling (SDK option) vs. per-session dice roll done here for SDKs without a client-side rate. */
 export const NATIVE_SAMPLING: Partial<Record<Platform, boolean>> = { mixpanel: true, amplitude: true };

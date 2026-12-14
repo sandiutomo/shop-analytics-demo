@@ -43,6 +43,17 @@ test('mock CMP: set purposes, watch signal update, apply maps to consent', async
   }
   await consentTab.click();
 
+  // CMP interoperability sits directly below the Consent scenario panel,
+  // above the Necessary/purpose rows.
+  const scenarioBox = await page.getByTestId('consent-scenarios-panel').boundingBox();
+  const cmpBox = await page.getByTestId('cmp-interoperability-demo').boundingBox();
+  const necessaryBox = await page.getByTestId('consent-purpose-necessary').boundingBox();
+  expect(scenarioBox).not.toBeNull();
+  expect(cmpBox).not.toBeNull();
+  expect(necessaryBox).not.toBeNull();
+  expect(cmpBox!.y).toBeGreaterThanOrEqual(scenarioBox!.y + scenarioBox!.height - 1);
+  expect(necessaryBox!.y).toBeGreaterThanOrEqual(cmpBox!.y + cmpBox!.height - 1);
+
   const cmpDetails = page.getByTestId('cmp-interoperability-demo');
   await cmpDetails.locator('summary').click();
   await expect(page.getByTestId('cmp-tcf-purpose-9')).toBeVisible();

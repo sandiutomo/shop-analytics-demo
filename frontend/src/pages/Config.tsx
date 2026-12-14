@@ -5,7 +5,7 @@ import { Activity, ArrowRight, ArrowUpRight, Braces, Check, ChevronDown, Code2, 
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, MATCH_KEY_DEFS, clearLastShipping, effectiveMatchData, ensureRequiredMatchKeys, normalizeMatchKey, PRESETS, type MatchKeyDef, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
-import { EXPERIMENTATION_PLATFORMS, PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, SIMULATED_EXPERIMENT_PRESET, installCode, kvToObject, parseGroupSpec, parsePosthogExtra, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
+import { EXPERIMENTATION_PLATFORMS, PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, REPLAY_STOPS, SIMULATED_EXPERIMENT_PRESET, installCode, kvToObject, parseGroupSpec, parsePosthogExtra, snapReplaySample, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
 import { DEBUG_DEFAULT, debugSupported } from "@/lib/platformDebug";
 import { userDataSupported } from "@/lib/userData";
 import { detectPlatformConflicts } from "@/lib/platformConflicts";
@@ -520,38 +520,55 @@ export default function Config() {
         </div>
       )}
       {p in REPLAY_DEFAULT && (
-        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7]`} data-testid={`config-replay-row-${p}`}>
-          <p className="min-w-0 flex-1 truncate text-xs font-medium">Session replay</p>
-          <MiniSwitch checked={draft[p].replay} ariaLabel={`Session replay for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], replay: !d[p].replay } }))} testId={`config-replay-switch-${p}`} />
-        </div>
-      )}
-      {p in REPLAY_DEFAULT && draft[p].replay && (
-        <div className="flex items-center gap-2 rounded-lg border border-[#E5E5EA] px-2.5 py-1.5" data-testid={`config-replay-sample-row-${p}`}>
-          <Label htmlFor={`sample-${p}`} className="whitespace-nowrap text-[11px] text-[#6E6E73]">Sample rate</Label>
-          <input
-            id={`sample-${p}`}
-            type="range"
-            min={0}
-            max={100}
-            step={5}
-            value={draft[p].sample}
-            onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Number(e.target.value) } }))}
-            className="h-1 flex-1 cursor-pointer accent-[#0071E3]"
-            data-testid={`config-replay-sample-slider-${p}`}
-          />
-          <span className="flex items-center rounded-md border border-[#D2D2D7] bg-white px-1.5">
-            <input
-              type="number"
-              min={0}
-              max={100}
-              value={draft[p].sample}
-              onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) } }))}
-              className="h-6 w-10 bg-transparent text-right font-mono text-xs outline-none"
-              aria-label="Sample rate percent"
-              data-testid={`config-replay-sample-input-${p}`}
-            />
-            <span className="text-xs text-[#86868B]">%</span>
-          </span>
+        <div className="rounded-lg bg-[#F5F5F7] px-2.5 py-1.5" data-testid={`config-replay-row-${p}`}>
+          <div className="flex items-center gap-2">
+            <Label htmlFor={`sample-${p}`} className="whitespace-nowrap text-xs font-medium text-[#1D1D1F]">Session replay</Label>
+            <div className="min-w-0 flex-1">
+              <input
+                id={`sample-${p}`}
+                type="range"
+                min={0}
+                max={100}
+                step={25}
+                value={draft[p].replay ? snapReplaySample(draft[p].sample) : 0}
+                onChange={(e) => {
+                  const stop = snapReplaySample(Number(e.target.value));
+                  setDraft((d) => ({ ...d, [p]: { ...d[p], replay: stop > 0, sample: stop } }));
+                }}
+                className="h-1 w-full cursor-pointer accent-[#0071E3]"
+                aria-label={`Session replay sample rate for ${meta.short}: 0 is off`}
+                data-testid={`config-replay-sample-slider-${p}`}
+              />
+              <div className="relative mt-1 h-3 text-[9px] leading-none text-[#86868B]" aria-hidden="true">
+                {REPLAY_STOPS.map((stop) => (
+                  <span
+                    key={stop}
+                    className="absolute top-0 -translate-x-1/2"
+                    style={{ left: `calc(${stop}% + ${(0.5 - stop / 100) * 16}px)` }}
+                  >
+                    {stop === 0 ? "0 · Off" : stop}
+                  </span>
+                ))}
+              </div>
+            </div>
+            <span className="flex shrink-0 items-center rounded-md border border-[#D2D2D7] bg-white px-1.5">
+              <input
+                type="number"
+                min={0}
+                max={100}
+                step={25}
+                value={draft[p].replay ? snapReplaySample(draft[p].sample) : 0}
+                onChange={(e) => {
+                  const stop = snapReplaySample(Number(e.target.value) || 0);
+                  setDraft((d) => ({ ...d, [p]: { ...d[p], replay: stop > 0, sample: stop } }));
+                }}
+                className="h-6 w-10 bg-transparent text-right font-mono text-xs outline-none"
+                aria-label="Session replay sample rate percent: 0 is off"
+                data-testid={`config-replay-sample-input-${p}`}
+              />
+              <span className="text-xs text-[#86868B]">%</span>
+            </span>
+          </div>
         </div>
       )}
       {autocaptureSupported(p) && (

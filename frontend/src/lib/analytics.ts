@@ -3,7 +3,7 @@
 import type { Consent, Dispatch, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 import { googleConsentSignals, purposeDecision, type GoogleConsentSignals } from "@/lib/consent";
 import { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
-import { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, replayOn, replaySample } from "@/lib/platformReplay";
+import { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, REPLAY_STOPS, replayOn, replaySample, snapReplaySample } from "@/lib/platformReplay";
 import { expectHit, installNetMon, isPlatformBlocked as isSimBlocked, param, setGoogleTagGatewayUrl, word } from "@/lib/netmon";
 import { StatsigClient } from "@statsig/js-client";
 import { readAbTastyVisitorIdCookie, readAdobeVisitorId, readCleverTapGuid, readContentsquareVisitorId, readContentsquareVisitorIdCookie, readFullstoryIdCookie, readGclAuBrowserIdCookie, readGclAwClickIdCookie, readHeapVisitorIdCookie, readKlaviyoIdCookie, readMoEngageDeviceIdCookie, readMoEngageDeviceIdFromStorage, readPianoVisitorIdCookie, readPiwikVisitorIdCookie, readSnowplowVisitorIdCookie, readTealiumVisitorIdCookie } from "@/lib/analyticsIdentity";
@@ -35,7 +35,7 @@ export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platfo
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 
 /** Session-replay defaults/helpers live in platformReplay (pure, unit-testable); re-exported here for existing imports. */
-export { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, replayOn, replaySample };
+export { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, REPLAY_STOPS, replayOn, replaySample, snapReplaySample };
 
 /** Roll once per browser session per platform+rate, so a session is consistently recorded or not. */
 function sampled(s: PlatformSetting): boolean {

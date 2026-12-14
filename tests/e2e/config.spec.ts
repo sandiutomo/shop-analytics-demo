@@ -221,12 +221,19 @@ test('config toggle rows are slim single-line rows with compact switches', async
   // Mixpanel carries Debug + Session replay + Autocapture rows (assert while focused).
   await search.fill('mixpanel');
   await page.getByTestId('config-platform-checkbox-mixpanel').check();
-  for (const row of ['config-debug-row-mixpanel', 'config-replay-row-mixpanel', 'config-autocapture-row-mixpanel']) {
+  for (const row of ['config-debug-row-mixpanel', 'config-autocapture-row-mixpanel']) {
     const box = await page.getByTestId(row).boundingBox();
     expect(box, row).not.toBeNull();
     expect(box!.height, `${row} height`).toBeLessThanOrEqual(40);
   }
-  for (const sw of ['config-debug-switch-mixpanel', 'config-replay-switch-mixpanel', 'config-autocapture-switch-mixpanel']) {
+  // Session replay is slider-only (no switch/sample row): one compact row
+  // with the stop labels, still shorter than the old toggle+sample pair.
+  await expect(page.getByTestId('config-replay-switch-mixpanel')).toHaveCount(0);
+  await expect(page.getByTestId('config-replay-sample-row-mixpanel')).toHaveCount(0);
+  const replayBox = await page.getByTestId('config-replay-row-mixpanel').boundingBox();
+  expect(replayBox).not.toBeNull();
+  expect(replayBox!.height).toBeLessThanOrEqual(56);
+  for (const sw of ['config-debug-switch-mixpanel', 'config-autocapture-switch-mixpanel']) {
     const box = await page.getByTestId(sw).boundingBox();
     expect(box, sw).not.toBeNull();
     expect(box!.height, `${sw} height`).toBeLessThanOrEqual(21);
@@ -241,6 +248,53 @@ test('config toggle rows are slim single-line rows with compact switches', async
   const userDataSwitch = await page.getByTestId('config-userdata-switch-ga4').boundingBox();
   expect(userDataSwitch).not.toBeNull();
   expect(userDataSwitch!.height).toBeLessThanOrEqual(21);
+});
+
+test('session replay slider: 0 is off and values snap to 25/50/100 stops', async ({ page }) => {
+  await page.getByTestId('config-platform-search-input').fill('mixpanel');
+  await page.getByTestId('config-platform-checkbox-mixpanel').check();
+
+  const slider = page.getByTestId('config-replay-sample-slider-mixpanel');
+  const number = page.getByTestId('config-replay-sample-input-mixpanel');
+  await expect(slider).toBeVisible();
+  await expect(page.getByTestId('config-replay-row-mixpanel')).toContainText('0 · Off');
+
+  // Mixpanel replay defaults off: slider sits at 0.
+  await expect(slider).toHaveValue('0');
+  await expect(number).toHaveValue('0');
+
+  // Moving the slider turns replay on at the nearest predefined stop.
+  await slider.fill('25');
+  await expect(number).toHaveValue('25');
+  await slider.fill('100');
+  await expect(number).toHaveValue('100');
+
+  // Typed values snap to the nearest stop (37 is nearer 25 than 50).
+  await number.fill('37');
+  await expect(slider).toHaveValue('25');
+  await expect(number).toHaveValue('25');
+
+  // Back to 0 = off.
+  await slider.fill('0');
+  await expect(number).toHaveValue('0');
+});
+
+test('session replay tick labels sit at their slider stops', async ({ page }) => {
+  await page.getByTestId('config-platform-search-input').fill('mixpanel');
+  await page.getByTestId('config-platform-checkbox-mixpanel').check();
+
+  const sliderBox = await page.getByTestId('config-replay-sample-slider-mixpanel').boundingBox();
+  expect(sliderBox).not.toBeNull();
+  const row = page.getByTestId('config-replay-row-mixpanel');
+  // Thumb centre travels inset by half the thumb width (~6px) at each end.
+  const inset = 6;
+  for (const stop of [25, 50, 100]) {
+    const tickBox = await row.getByText(String(stop), { exact: true }).boundingBox();
+    expect(tickBox, `${stop} tick`).not.toBeNull();
+    const tickCenter = tickBox!.x + tickBox!.width / 2;
+    const stopCenter = sliderBox!.x + inset + (stop / 100) * (sliderBox!.width - inset * 2);
+    expect(Math.abs(tickCenter - stopCenter), `${stop} tick offset`).toBeLessThanOrEqual(3);
+  }
 });
 
 test('user id input is distinguished, row layout unchanged', async ({ page }) => {
