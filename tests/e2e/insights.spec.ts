@@ -106,3 +106,25 @@ test('CMP try-in-demo copy is plain: no casual verbs, no TC-string certification
     expect(text, `CMP card should not contain "${banned}"`).not.toContain(banned);
   }
 });
+
+test('consent types table keeps separate rows but merges identical platform cells', async ({ page }) => {
+  const table = page.getByTestId('consent-types');
+  await table.scrollIntoViewIfNeeded();
+  for (const signal of [
+    'ad_storage',
+    'ad_user_data',
+    'ad_personalization',
+    'personalization_storage',
+    'analytics_storage',
+    'functionality_storage',
+    'security_storage',
+  ]) {
+    await expect(page.getByTestId(`consent-type-${signal}`)).toBeVisible();
+  }
+  // One platforms cell per purpose group, rowspan covering its rows:
+  // advertising 2, personalization 2, analytics 3.
+  await expect(page.locator('[data-testid^="consent-type-platforms-"]')).toHaveCount(3);
+  await expect(page.getByTestId('consent-type-platforms-advertising').locator('..')).toHaveAttribute('rowspan', '2');
+  await expect(page.getByTestId('consent-type-platforms-personalization').locator('..')).toHaveAttribute('rowspan', '2');
+  await expect(page.getByTestId('consent-type-platforms-analytics').locator('..')).toHaveAttribute('rowspan', '3');
+});

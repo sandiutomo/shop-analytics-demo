@@ -1079,8 +1079,8 @@ export default function Insights() {
                     </TableRow>
                   </TableHeader>
                   <TableBody>
-                    {(
-                      [
+                    {(() => {
+                      const rows = [
                         {
                           signal: "ad_storage",
                           description: "Enables storage, such as cookies (web) or device identifiers (apps), related to advertising.",
@@ -1120,13 +1120,18 @@ export default function Insights() {
                             "Enables storage related to security, for example, authentication tokens, fraud prevention, or bot detection. Always granted; this storage does not require consent.",
                           purpose: "analytics",
                         },
-                      ] as const
-                    ).map((row) => (
+                      ] as const;
+                      // Adjacent rows sharing a purpose share the same impacted-platform icons, so render that cell once with a rowspan over the group.
+                      return rows.map((row, i) => {
+                        const groupSize = rows.filter((r) => r.purpose === row.purpose).length;
+                        const isGroupStart = rows.findIndex((r) => r.purpose === row.purpose) === i;
+                        return (
                       <TableRow key={row.signal} data-testid={`consent-type-${row.signal}`}>
                         <TableCell className="align-top font-mono text-xs font-bold whitespace-nowrap">{row.signal}</TableCell>
                         <TableCell className="text-xs whitespace-normal text-[#6E6E73]">{row.description}</TableCell>
-                        <TableCell className="align-top whitespace-nowrap">
-                          <span className="flex flex-wrap items-center gap-1.5" data-testid={`consent-type-platforms-${row.signal}`}>
+                        {isGroupStart && (
+                        <TableCell rowSpan={groupSize} className="align-top whitespace-nowrap">
+                          <span className="flex flex-wrap items-center gap-1.5" data-testid={`consent-type-platforms-${row.purpose}`}>
                             {PLATFORM_ORDER.filter((p) => PLATFORM_PURPOSES[p].includes(row.purpose)).map((p) => (
                               <span key={p} title={PLATFORM_META[p].label} aria-label={PLATFORM_META[p].label} role="img" className="inline-flex size-5 items-center justify-center">
                                 <PlatformIcon platform={p} size={14} />
@@ -1134,8 +1139,11 @@ export default function Insights() {
                             ))}
                           </span>
                         </TableCell>
+                        )}
                       </TableRow>
-                    ))}
+                        );
+                      });
+                    })()}
                   </TableBody>
                 </Table>
               </div>
