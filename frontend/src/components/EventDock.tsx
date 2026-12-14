@@ -813,7 +813,7 @@ export default function EventDock() {
                   </div>
                   {tcfDecoded && <p className="mt-1.5 text-[10px] text-[#D1D1D6]" data-testid="cmp-tcf-decode-result">{tcfDecoded}</p>}
                   <div className="mt-2 flex items-center justify-between gap-2">
-                    <span className="text-[10px] text-[#98989D]">Maps to A:{tcfMappedConsent.analytics ? "✓" : "✕"} Ad:{tcfMappedConsent.advertising ? "✓" : "✕"} P:{tcfMappedConsent.personalization ? "✓" : "✕"}</span>
+                    <span className="min-w-0 text-[10px] text-[#98989D]">{`Applying this signal sets Analytics to ${tcfMappedConsent.analytics ? "granted" : "denied"}, Advertising to ${tcfMappedConsent.advertising ? "granted" : "denied"}, and Personalization to ${tcfMappedConsent.personalization ? "granted" : "denied"}.`}</span>
                     <button type="button" disabled={!config?.configured || !config.require_consent} title={!config?.configured || !config.require_consent ? "Save a platform with “Require consent” on in Config first" : undefined} onClick={() => { setConsent(tcfMappedConsent, "tcf-v2.2-demo"); toast.success(`CMP signal applied: Analytics ${tcfMappedConsent.analytics ? "granted" : "denied"} · Advertising ${tcfMappedConsent.advertising ? "granted" : "denied"} · Personalization ${tcfMappedConsent.personalization ? "granted" : "denied"}`); }} className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1.5 text-[10px] font-medium text-white hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-40" data-testid="cmp-tcf-apply-button">
                       Apply mock signal
                     </button>
@@ -858,22 +858,22 @@ export default function EventDock() {
                   <summary className="flex cursor-pointer list-none items-center gap-1.5 [&::-webkit-details-marker]:hidden">
                     <ChevronDown aria-hidden="true" className="size-3 shrink-0 text-[#98989D] transition-transform duration-200 -rotate-90 group-open:rotate-0" />
                     <span className="text-[11px] font-semibold text-[#D1D1D6]">Google Consent Mode v2</span>
-                    <span className={`ml-auto rounded-full px-2 py-0.5 text-[9px] ${googleTags.length && config?.require_consent ? "bg-[#30D158]/15 text-[#7EE787]" : "bg-white/10 text-[#98989D]"}`}>
-                      {googleTags.length && config?.require_consent ? "Active" : "Preview only"}
-                    </span>
+                    {googleTags.length > 0 && config?.require_consent ? (
+                      <span className="ml-auto rounded-full bg-[#30D158]/15 px-2 py-0.5 text-[9px] text-[#7EE787]">Active</span>
+                    ) : null}
                   </summary>
                   <p className="mt-1 text-[10px] text-[#98989D]">
-                    Google only. Tags stay loaded; these signals control permitted storage and ad use.
+                    Only Google tags read this panel. They load straight away, but these signals decide which storage and ads uses Google may run, so loaded tags stay quiet until the visitor answers.
                   </p>
                   <p className="mt-1 text-[10px] text-[#D1D1D6]" data-testid="google-consent-configured-tags">
-                    {googleTags.length ? `Configured tags: ${googleTags.map(({ platform }) => PLATFORM_META[platform].short).join(", ")}` : "No Google tags. Add GA4, GTM, or Google Ads."}
+                    {googleTags.length ? `Google tags in this setup: ${googleTags.map(({ platform }) => PLATFORM_META[platform].short).join(", ")}. They read the signals below.` : "No Google tags in this setup, so nothing reads these signals yet. Add GA4, GTM, or Google Ads in Config to see them receive the signals."}
                   </p>
                   <p className="mt-1 text-[10px] text-[#98989D]" data-testid="google-consent-call-flow">
                     {config?.require_consent
                       ? consent
-                        ? "Saved choice: startup default. Later changes send updates."
-                        : "No choice yet: optional signals denied. A choice sends an update."
-                      : "Gating off: preview only, no defaults applied."}
+                        ? "The visitor already answered, so their choice is sent to Google tags as soon as the page loads. Change a purpose above and the tags get an update right away."
+                        : "The visitor has not answered yet. Optional signals start denied, and Google tags get an update as soon as the visitor chooses."
+                      : "Consent gating is off in Config. This panel is just a preview, and none of these signals are sent to Google tags."}
                   </p>
                   <dl className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 font-mono text-[10px]">
                     {GOOGLE_V2_SIGNAL_KEYS.map((signal) => {
@@ -901,7 +901,6 @@ export default function EventDock() {
                     </dl>
                   </details>
                 </details>
-                <p className="mt-2 text-[10px] text-[#98989D]">Revoking a purpose reloads the page if an SDK requiring it was already loaded.</p>
               </div>
             )}
             {attributionPanel && (
