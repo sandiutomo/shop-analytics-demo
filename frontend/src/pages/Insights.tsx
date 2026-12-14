@@ -1102,6 +1102,24 @@ export default function Insights() {
                             "Enables storage, such as cookies (web) or device identifiers (apps), related to analytics, for example, visit duration.",
                           purpose: "analytics",
                         },
+                        {
+                          signal: "personalization_storage",
+                          description:
+                            "Enables storage, such as cookies, related to personalization, for example, product recommendations or personalized content suggestions.",
+                          purpose: "personalization",
+                        },
+                        {
+                          signal: "functionality_storage",
+                          description:
+                            "Enables storage that supports essential website functionality, for example, language preferences, cart contents, or session state. Always granted; this storage does not require consent.",
+                          purpose: "analytics",
+                        },
+                        {
+                          signal: "security_storage",
+                          description:
+                            "Enables storage related to security, for example, authentication tokens, fraud prevention, or bot detection. Always granted; this storage does not require consent.",
+                          purpose: "analytics",
+                        },
                       ] as const
                     ).map((row) => (
                       <TableRow key={row.signal} data-testid={`consent-type-${row.signal}`}>
@@ -1133,7 +1151,14 @@ export default function Insights() {
                   </li>
                   <li>
                     <span className="font-bold text-[#424245]">Each type gates a different thing, independently</span> — analytics
-                    storage, advertising storage, sending user data for ads, or personalized advertising.
+                    storage, advertising storage, sending user data for ads, personalized advertising, personalization storage,
+                    functionality storage, or security storage.
+                  </li>
+                  <li>
+                    <span className="font-bold text-[#424245]">Functionality and security are always granted.</span> These
+                    two types support essential site operation (preferences, cart, login, fraud checks) and do not depend on the
+                    visitor&apos;s consent choice. <span className="font-mono">personalization_storage</span> follows the
+                    personalization choice.
                   </li>
                 </ul>
               </div>
