@@ -152,7 +152,7 @@ describe("parseEcEm (Google `em` error codes)", () => {
 
   it("decodes every error code with its meaning, per-field and global", () => {
     expect(parseEcEm("e0").errors).toEqual([{ code: "e0", label: "failed formatting validation" }]);
-    expect(parseEcEm("em.e0").errors).toEqual([{ code: "em.e0", label: "email — failed formatting validation" }]);
+    expect(parseEcEm("em.e0").errors).toEqual([{ code: "em.e0", label: "email: failed formatting validation" }]);
     expect(parseEcEm("pn.e1").errors[0]?.label).toContain("phone_number");
     expect(parseEcEm("pn.e1").errors[0]?.label).toContain("legacy");
     expect(parseEcEm("fn0.e2").errors[0]?.label).toContain("SHA-256 hashing failed");

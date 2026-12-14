@@ -68,7 +68,7 @@ export interface GcsDigit {
 export interface DecodedGcs {
   kind: "gcs";
   raw: string;
-  /** Second character — hard-coded `1` by gtag.js (`"G1" + digit + digit`). */
+  /** Second character: hard-coded `1` by gtag.js (`"G1" + digit + digit`). */
   versionChar: string;
   adStorage: GcsDigit;
   analyticsStorage: GcsDigit;
@@ -282,13 +282,13 @@ export const GCD_STATE_LETTERS: { char: string; meaning: string }[] = (
 }));
 
 export const GCD_EXAMPLES: { value: string; label: string }[] = [
-  { value: "13p3p3p3p5l1", label: "All four denied by default (plain gtag.js — this demo's starting state)" },
+  { value: "13p3p3p3p5l1", label: "All four denied by default (plain gtag.js: this demo's starting state)" },
   { value: "13r3r3r3r5l1", label: "Allow all: all four denied by default → granted by update (`r` ×4, gcs G111, gcu=1)" },
-  { value: "13q3r3q3q5l1", label: "Analytics only: analytics granted by update (`r`), others confirmed denied (`q`) — gcs G101" },
+  { value: "13q3r3q3q5l1", label: "Analytics only: analytics granted by update (`r`), others confirmed denied (`q`): gcs G101" },
   { value: "13t3t3t3t5l1", label: "All four granted by default" },
   { value: "13p3r3p3p5l1", label: "Analytics denied by default → granted by update (`r`)" },
   { value: "13t3u3t3t5l1", label: "Analytics granted by default → denied by update (`u`)" },
-  { value: "11p1p1p1p5l1", label: "GTM-style `1p1p1p1p` — same denied-by-default state, char 1 = `1` instead of `3`" },
+  { value: "11p1p1p1p5l1", label: "GTM-style `1p1p1p1p`: same denied-by-default state, char 1 = `1` instead of `3`" },
   { value: "13l3l3l3l1l1", label: "No consent default/update set at all (`l` pairs, trailer `1l1`)" },
 ];
 

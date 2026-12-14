@@ -24,7 +24,7 @@ export default function Shop() {
   const provenanceRows: [string, string][] = experimentVariant ? [
     ["Experiment", "hero_cta_v1"],
     ["Variant", experimentVariant],
-    ["Provider", experimentProvider ?? "—"],
+    ["Provider", experimentProvider ?? "None"],
     ["Mode", experimentSimulated ? "Simulated locally" : `Real ${experimentProvider ?? ""} experiment`],
     ["Visitor ID", shortVisitorId],
     ...(experimentSimulated && bucket !== null ? [
@@ -84,7 +84,7 @@ export default function Shop() {
               <span className="text-[#A1A1A6]">Volume, reimagined.</span>
             </h1>
             <p className="mt-5 max-w-md text-base text-[#A1A1A6] sm:text-lg">
-              Our featured product of the season. Dramatic, long-lasting lashes — and a perfectly
+              Our featured product of the season. Dramatic, long-lasting lashes: and a perfectly
               instrumented purchase funnel.
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-5">
@@ -140,7 +140,7 @@ export default function Shop() {
                   <p className="text-[11px] leading-relaxed text-[#86868B]">
                     {experimentSimulated
                       ? "Simulated locally: an FNV-1a hash of hero_cta_v1 + visitor ID picks the 0–99 bucket. Buckets below the treatment allocation get treatment; the same visitor always lands in the same bucket."
-                      : `Assigned by ${experimentProvider} — this demo reads the result; the bucketing itself happens in ${experimentProvider}.`}
+                      : `Assigned by ${experimentProvider}: this demo reads the result; the bucketing itself happens in ${experimentProvider}.`}
                   </p>
                 </PopoverContent>
               </Popover>

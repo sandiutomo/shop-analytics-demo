@@ -5,8 +5,8 @@ export const REPLAY_DEFAULT: Partial<Record<Platform, boolean>> = {
   clarity: true, fullstory: true, contentsquare: true, mixpanel: false, amplitude: false, posthog: false, matomo: false, heap: false,
 };
 export const REPLAY_HINT: Partial<Record<Platform, string>> = {
-  clarity: "Replay is Clarity's core — an unsampled or off session calls clarity('stop'), which also stops its events.",
-  fullstory: "_fs_capture_on_startup follows the per-session sample roll — when false Fullstory captures nothing, events included.",
+  clarity: "Replay is Clarity's core: an unsampled or off session calls clarity('stop'), which also stops its events.",
+  fullstory: "_fs_capture_on_startup follows the per-session sample roll: when false Fullstory captures nothing, events included.",
   contentsquare: "Replay sampling is set in the Contentsquare project (_cs_s collection state 5/6/8 = replayed). Here, when replay is off or the session misses the sample roll, the demo pushes optout before the tag loads, so nothing is collected.",
   mixpanel: "Native: record_sessions_percent = sample rate.",
   amplitude: "Native: Session Replay plugin added with amplitude.add() and sampleRate = rate / 100; one pinned deviceId is passed to both SDK init and the plugin so replay matches events.",

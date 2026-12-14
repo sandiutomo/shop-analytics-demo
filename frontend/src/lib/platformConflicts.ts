@@ -3,7 +3,7 @@ import type { Platform, PlatformSetting } from "@/lib/types";
 
 /**
  * Non-blocking stack conflicts. Config shows these as warnings next to the
- * Activate button — they never block saving, they explain double-firing /
+ * Activate button: they never block saving, they explain double-firing /
  * overlap risks in a demo stack. Duplicate identify is intentionally not
  * flagged: sending the same user to many platforms is expected in this
  * sandbox demo.
@@ -44,7 +44,7 @@ export function detectPlatformConflicts(
       id: "paq-shared",
       severity: "warning",
       title: "Matomo + Piwik PRO share the _paq queue",
-      detail: `${names(["matomo", "piwikpro"])} both own window._paq and track into the same queue — hits can land in the wrong tracker with the wrong site ID.`,
+      detail: `${names(["matomo", "piwikpro"])} both own window._paq and track into the same queue: hits can land in the wrong tracker with the wrong site ID.`,
       suggestion: "Run only one of them per page (Config already turns the other off).",
       platforms: ["matomo", "piwikpro"],
     });
@@ -69,7 +69,7 @@ export function detectPlatformConflicts(
       id: "replay-overload",
       severity: "warning",
       title: `${replaying.length} session-replay tools recording at once`,
-      detail: `${names(replaying)} each capture DOM/session data in the same browser — stacked payloads, masking-surface risk, and competing replay timelines.`,
+      detail: `${names(replaying)} each capture DOM/session data in the same browser: stacked payloads, masking-surface risk, and competing replay timelines.`,
       suggestion: "Keep replay on the primary tool and sample the rest at a low rate, or turn the extras off.",
       platforms: replaying,
     });
@@ -112,7 +112,7 @@ export function detectPlatformConflicts(
       id: "multiple-tag-managers",
       severity: "warning",
       title: "Multiple tag managers on one page",
-      detail: `${names(managers)} can each load the same downstream tags — duplicate pageviews/conversions and competing data-layer conventions.`,
+      detail: `${names(managers)} can each load the same downstream tags: duplicate pageviews/conversions and competing data-layer conventions.`,
       suggestion: "Pick one tag manager to load downstream pixels; keep the others for comparison only.",
       platforms: managers,
     });

@@ -2,7 +2,7 @@
  * Display-only pretty-printer for install snippets: expands long objects/arrays
  * one property per line, one statement per line, <script> tags split per
  * attribute when long, JS inside scripts indented 2 spaces. String/comment/
- * regex contents are never touched. Not a JS parser — heuristics tuned for
+ * regex contents are never touched. Not a JS parser: heuristics tuned for
  * the generated snippets in lib/analytics.ts.
  */
 

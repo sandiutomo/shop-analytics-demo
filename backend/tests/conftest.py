@@ -2,7 +2,7 @@
 
 Tests hit the live uvicorn process managed by supervisor (not an in-process ASGI app), so
 the app under test is the same one the frontend and Playwright see. Do NOT re-create this
-file — add app-specific fixtures below the marker at the bottom.
+file: add app-specific fixtures below the marker at the bottom.
 """
 
 import os
@@ -27,7 +27,7 @@ def backend_url() -> str:
 
 @pytest.fixture
 def client():
-    """Sync httpx client rooted at /api — the default for endpoint tests.
+    """Sync httpx client rooted at /api: the default for endpoint tests.
 
     Example:
         def test_status(client):

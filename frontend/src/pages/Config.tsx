@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, ArrowUpRight, Braces, Bug, Check, ChevronDown, Code2, Cookie, Fingerprint, FlaskConical, Info, LoaderCircle, Lock, MousePointerClick, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TriangleAlert, User, Video, X } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, Braces, Check, ChevronDown, Code2, Fingerprint, LoaderCircle, Lock, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TriangleAlert, User, X } from "lucide-react";
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, MATCH_KEY_DEFS, clearLastShipping, effectiveMatchData, ensureRequiredMatchKeys, normalizeMatchKey, PRESETS, type MatchKeyDef, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
@@ -10,7 +10,6 @@ import { DEBUG_DEFAULT, debugSupported } from "@/lib/platformDebug";
 import { userDataSupported } from "@/lib/userData";
 import { detectPlatformConflicts } from "@/lib/platformConflicts";
 import { idFormatHint } from "@/lib/platformIdFormats";
-import { SiGoogle } from "@icons-pack/react-simple-icons";
 import { highlightCode } from "@/lib/codeHighlight";
 import { formatCode } from "@/lib/formatCode";
 import { autocaptureDefs, autocaptureSupported } from "@/lib/platformAutocapture";
@@ -27,37 +26,37 @@ import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSe
 type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; allocation: number; autocapture: Record<string, boolean> }>;
 const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
 const GROUP_SHORT_LABEL: Record<string, string> = { web: "Web", tagcdp: "Tag/CDP", product: "Product", replay: "Replay", engagement: "Engagement", experimentation: "Experimentation", ads: "Ads" };
-// Tag-management / pipeline platforms load a library or collector hook — the
+// Tag-management / pipeline platforms load a library or collector hook: the
 // actual tags, destinations and rules must be configured in the platform itself.
 const TAG_MANAGEMENT_DISCLAIMER: Partial<Record<Platform, string>> = {
-  gtm: "GTM loads only the container — every tag, trigger and variable must be configured in GTM for this to be fully working. The demo pushes dataLayer events for your container to consume. Enhanced conversions: consented checkout user_data is published as a persistent {{user_data}} dataLayer variable from checkout entry (no toggle — consent-gated) — map a Data Layer Variable named user_data as User-Provided Data on your Google tags.",
-  adobelaunch: "Adobe Experience Platform Tags loads only the library — every rule, data element and extension must be configured in Tags for this to be fully working. The demo sends Direct Call events for your rules to consume.",
-  adobecja: "Adobe Customer Journey Analytics has no tag of its own — Alloy sends XDM to your Experience Platform dataset via your Datastream; connect that dataset and build a Data View in CJA for this to be fully working.",
-  adobejourneyoptimizer: "Adobe Journey Optimizer sends no browser tag of its own — Alloy events land in your Experience Platform dataset via your Datastream and can trigger journeys there; configure the journey/campaign and its trigger source in AJO for this to be fully working.",
-  tealium: "Tealium loads only the tag library — every tag, load rule and extension must be configured in Tealium iQ for this to be fully working. The demo seeds utag_data and utag.link events for your tags to consume.",
-  segment: "Segment collects events into your workspace — configure destinations in Segment for this to be fully working. The demo sends track and identify calls to your Segment source.",
-  treasuredata: "Treasure Data collects records into your configured database — confirm the database and destination in Treasure Data for this to be fully working.",
-  snowplow: "Snowplow sends events to your collector — confirm collector, enrichment and pipeline configuration in Snowplow for this to be fully working.",
-  elevar: "Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working.",
+  gtm: "GTM loads only the container: every tag, trigger and variable must be configured in GTM for this to be fully working. The demo pushes dataLayer events for your container to consume. Enhanced conversions: consented checkout user_data is published as a persistent {{user_data}} dataLayer variable from checkout entry (no toggle: consent-gated): map a Data Layer Variable named user_data as User-Provided Data on your Google tags.",
+  adobelaunch: "Adobe Experience Platform Tags loads only the library: every rule, data element and extension must be configured in Tags for this to be fully working. The demo sends Direct Call events for your rules to consume.",
+  adobecja: "Adobe Customer Journey Analytics has no tag of its own: Alloy sends XDM to your Experience Platform dataset via your Datastream; connect that dataset and build a Data View in CJA for this to be fully working.",
+  adobejourneyoptimizer: "Adobe Journey Optimizer sends no browser tag of its own: Alloy events land in your Experience Platform dataset via your Datastream and can trigger journeys there; configure the journey/campaign and its trigger source in AJO for this to be fully working.",
+  tealium: "Tealium loads only the tag library: every tag, load rule and extension must be configured in Tealium iQ for this to be fully working. The demo seeds utag_data and utag.link events for your tags to consume.",
+  segment: "Segment collects events into your workspace: configure destinations in Segment for this to be fully working. The demo sends track and identify calls to your Segment source.",
+  treasuredata: "Treasure Data collects records into your configured database: confirm the database and destination in Treasure Data for this to be fully working.",
+  snowplow: "Snowplow sends events to your collector: confirm collector, enrichment and pipeline configuration in Snowplow for this to be fully working.",
+  elevar: "Elevar consumes dataLayer events server-side: configure your destinations in Elevar for this to be fully working.",
 };
-const DISCLAIMER_CLASS = "mt-2 flex items-start gap-1.5 rounded-lg bg-[#FFF7E6] px-2.5 py-2 text-[11px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]";
-// Group Analytics only fully works when the platform-side requirement is done — shown as a disclaimer
+const DISCLAIMER_CLASS = "mt-2 rounded-lg bg-[#FFF7E6] px-2.5 py-2 text-[11px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]";
+// Group Analytics only fully works when the platform-side requirement is done: shown as a disclaimer
 // once a group (key:id) is entered for one of these platforms.
 const GROUP_ANALYTICS_REQUIREMENT: Partial<Record<Platform, (key: string) => string>> = {
   mixpanel: (key) => `Group Analytics is a paid add-on in Mixpanel. Enable it for this project and define the “${key}” group key in Mixpanel Project Settings. Without that setup, events still carry the group property but no group breakdowns appear in Mixpanel.`,
   amplitude: (_key) => `Group-level reporting is a paid add-on in Amplitude. Enable the Accounts add-on for this project (Plus, Growth and Enterprise) and set up your group types (up to 5 per project, managed in Amplitude Data). Without that setup, group assignments are sent but cannot be used for account-level reporting.`,
   posthog: (key) => `Group analytics is a paid add-on in PostHog. Enable it for this project and define the “${key}” group type in PostHog project settings (up to 5 group types per project) for group breakdowns to appear.`,
-  segment: () => `Segment itself needs no group setup — the Group call lands in your workspace. Each destination you forward to must support Group calls for the group traits to reach it.`,
+  segment: () => `Segment itself needs no group setup: the Group call lands in your workspace. Each destination you forward to must support Group calls for the group traits to reach it.`,
 };
 const SetupCode = ({ children }: { children: ReactNode }) => <code className="rounded bg-white px-1 py-px font-mono text-[10px] text-[#1D1D1F]">{children}</code>;
 // A/B testing platforms: the experiment must exist in the platform, with the
 // exact hero_cta_v1 / control / treatment naming the demo resolves.
 const EXPERIMENTATION_SETUP: Partial<Record<Platform, ReactNode>> = {
-  statsig: <>Use a Statsig <SetupCode>client-</SetupCode> SDK key. Create <SetupCode>hero_cta_v1</SetupCode> (promo CTA copy) and <SetupCode>free_express_threshold_v1</SetupCode> (free Express shipping in cart) experiments, each with a <SetupCode>variant</SetupCode> parameter set to <SetupCode>control</SetupCode> or <SetupCode>treatment</SetupCode>, both groups in allocation. The demo resolves hero on /shop and the shipping threshold on /cart, and fires <SetupCode>experiment_exposure</SetupCode> for each (sticky per browser — clear <SetupCode>sdc.visitor.id</SetupCode> to retest).</>,
-  abtasty: <>Name the campaign <SetupCode>hero_cta_v1</SetupCode> with variations exactly <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>, and enter its campaign ID below. The demo resolves your variation on /shop and fires <SetupCode>experiment_exposure</SetupCode>. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> real AB Tasty resolves hero only (one campaign ID) — the cart threshold needs real Statsig or Simulated A/B test.</>,
-  launchdarkly: <>Create the <SetupCode>hero_cta_v1</SetupCode> flag/experiment in LaunchDarkly with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> unlike Statsig/AB Tasty, it only initializes the SDK and sends <SetupCode>track</SetupCode> events — no flag evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
-  optimizely: <>Create the <SetupCode>hero_cta_v1</SetupCode> experiment in Optimizely with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> like LaunchDarkly, it only loads the project script and sends <SetupCode>trackEvent</SetupCode> events — no experiment evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
-  adobetarget: <>Create the <SetupCode>hero_cta_v1</SetupCode> activity in Adobe Target with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> experiences and enter your <SetupCode>at.js</SetupCode> script URL below. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> it only loads at.js and sends <SetupCode>sendEvents</SetupCode> calls — no offer evaluation or variant assignment.</>,
+  statsig: <>Use a Statsig <SetupCode>client-</SetupCode> SDK key. Create <SetupCode>hero_cta_v1</SetupCode> (promo CTA copy) and <SetupCode>free_express_threshold_v1</SetupCode> (free Express shipping in cart) experiments, each with a <SetupCode>variant</SetupCode> parameter set to <SetupCode>control</SetupCode> or <SetupCode>treatment</SetupCode>, both groups in allocation. The demo resolves hero on /shop and the shipping threshold on /cart, and fires <SetupCode>experiment_exposure</SetupCode> for each (sticky per browser: clear <SetupCode>sdc.visitor.id</SetupCode> to retest).</>,
+  abtasty: <>Name the campaign <SetupCode>hero_cta_v1</SetupCode> with variations exactly <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>, and enter its campaign ID below. The demo resolves your variation on /shop and fires <SetupCode>experiment_exposure</SetupCode>. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> real AB Tasty resolves hero only (one campaign ID): the cart threshold needs real Statsig or Simulated A/B test.</>,
+  launchdarkly: <>Create the <SetupCode>hero_cta_v1</SetupCode> flag/experiment in LaunchDarkly with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> unlike Statsig/AB Tasty, it only initializes the SDK and sends <SetupCode>track</SetupCode> events: no flag evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
+  optimizely: <>Create the <SetupCode>hero_cta_v1</SetupCode> experiment in Optimizely with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> like LaunchDarkly, it only loads the project script and sends <SetupCode>trackEvent</SetupCode> events: no experiment evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
+  adobetarget: <>Create the <SetupCode>hero_cta_v1</SetupCode> activity in Adobe Target with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> experiences and enter your <SetupCode>at.js</SetupCode> script URL below. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> it only loads at.js and sends <SetupCode>sendEvents</SetupCode> calls: no offer evaluation or variant assignment.</>,
 };
 // Platforms whose extra field must be filled before saving (labelled "(required)" in the UI).
 const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider", "pug", "countly"];
@@ -135,7 +134,7 @@ function KVEditor({ title, hint, rows, onChange, testid, keyPlaceholder = "key",
           <ChevronDown className="pointer-events-none absolute top-1/2 right-1.5 size-3.5 -translate-y-1/2 text-[#86868B]" aria-hidden />
         </div>
       ) : (
-      <Input value={r.key} placeholder={keyPlaceholder} aria-label={`${title} key`} readOnly={isStatic} title={isStatic ? `Required identifier — key is fixed${keyDef ? ` (${keyDef.format})` : ""}` : undefined} onChange={(e) => update(i, { key: e.target.value })} className={`h-9 flex-1 border-[#E5E5EA] px-1.5 font-mono text-[11px] md:text-[11px] ${isStatic ? "cursor-not-allowed bg-[#ECECF0] font-semibold text-[#424245]" : "bg-white"}`} data-testid={`${testid}-key-input-${i}`} />
+      <Input value={r.key} placeholder={keyPlaceholder} aria-label={`${title} key`} readOnly={isStatic} title={isStatic ? `Required identifier: key is fixed${keyDef ? ` (${keyDef.format})` : ""}` : undefined} onChange={(e) => update(i, { key: e.target.value })} className={`h-9 flex-1 border-[#E5E5EA] px-1.5 font-mono text-[11px] md:text-[11px] ${isStatic ? "cursor-not-allowed bg-[#ECECF0] font-semibold text-[#424245]" : "bg-white"}`} data-testid={`${testid}-key-input-${i}`} />
       )}
       <Input value={r.value} placeholder={keyDef?.placeholder ?? valuePlaceholder} aria-label={`${title} value`} onChange={(e) => update(i, { value: e.target.value })} className="h-9 flex-1 border-[#E5E5EA] bg-white px-1.5 font-mono text-[11px] md:text-[11px]" data-testid={`${testid}-value-input-${i}`} />
       {isStatic ? (
@@ -157,7 +156,7 @@ function KVEditor({ title, hint, rows, onChange, testid, keyPlaceholder = "key",
         <span className="text-xs text-[#86868B]">{hint}</span>
       </div>
       {rows.length === 0 ? (
-        <p className="mt-3 rounded-xl border border-dashed border-[#D2D2D7] px-3 py-3 text-center text-xs text-[#86868B]">None yet — add one below.</p>
+        <p className="mt-3 rounded-xl border border-dashed border-[#D2D2D7] px-3 py-3 text-center text-xs text-[#86868B]">None yet: add one below.</p>
       ) : leadingKeys?.length ? (
         <div className="mt-3 grid items-start gap-2 sm:grid-cols-2">
           <div className="space-y-2">{leftRows.map(renderRow)}</div>
@@ -231,7 +230,7 @@ export default function Config() {
     try {
       setGatewayValidation(await validateGoogleTagGateway(googleTagGatewayUrl.trim()));
     } catch {
-      setGatewayValidation(null); // invalid base URL — the inline error below the input covers it
+      setGatewayValidation(null); // invalid base URL: the inline error below the input covers it
     } finally {
       setGatewayValidating(false);
     }
@@ -285,7 +284,6 @@ export default function Config() {
   const shown = preview && draft[preview].enabled ? preview : enabled[0];
   const focusedPlatform = focusPlatform && draft[focusPlatform].enabled ? focusPlatform : enabled[0] ?? null;
   const pricingCounts = pricingTierCounts(PLATFORM_ORDER);
-  const focusedTierMeta = focusedPlatform ? PRICING_TIERS[pricingTier(focusedPlatform)] : null;
   const platformMatches = (p: Platform) => {
     if (selectedOnly && !draft[p].enabled) return false;
     const q = platformQuery.trim().toLowerCase();
@@ -303,7 +301,7 @@ export default function Config() {
   const userObject = { ...(trimmedUserId ? { user_id: trimmedUserId } : {}), ...kvToObject(propertyRows) };
   const matchRows = match.filter((r) => r.key.trim());
   const matchObject = kvToObject(matchRows);
-  // Warnings only — conflicts explain double-firing risks, they never block Activate.
+  // Warnings only: conflicts explain double-firing risks, they never block Activate.
   const conflicts = detectPlatformConflicts(settings, { label: (p) => PLATFORM_META[p].short });
   const snippetText = !shownSetting
     ? "// Select at least one platform"
@@ -352,7 +350,7 @@ export default function Config() {
     setPreview(Object.keys(ps.platforms)[0] as Platform);
     setFocusPlatform(Object.keys(ps.platforms)[0] as Platform);
     setPresetId(ps.id);
-    toast.success(`${ps.name} loaded`, { description: "IDs are demo placeholders — review, then Activate." });
+    toast.success(`${ps.name} loaded`, { description: "IDs are demo placeholders: review, then Activate." });
   };
 
   // Matomo and Piwik PRO both own window._paq, so only one can run at a time.
@@ -364,15 +362,15 @@ export default function Config() {
     if (removingLastGoogleTag) setGoogleTagGatewayEnabled(false);
     if (!draft[p].enabled && rival && draft[rival].enabled) {
       setDraft((d) => ({ ...d, [rival]: { ...d[rival], enabled: false } }));
-      toast.info(`${PLATFORM_META[rival].short} turned off`, { description: "Matomo and Piwik PRO share the _paq queue — only one can run per page." });
+      toast.info(`${PLATFORM_META[rival].short} turned off`, { description: "Matomo and Piwik PRO share the _paq queue: only one can run per page." });
     }
     setDraft((d) => ({ ...d, [p]: { ...d[p], enabled: !d[p].enabled } }));
     if (!draft[p].enabled) { setPreview(p); setFocusPlatform(p); }
   };
   const setField = (p: Platform, k: "id" | "extra", v: string) => setDraft((d) => ({ ...d, [p]: { ...d[p], [k]: v } }));
 
-  // Per-platform configuration form (ID, extras, disclaimers, toggles) — rendered
-  // by the Configure-selected panel below the picker for the focused platform.
+  // Per-platform configuration form (ID, extras, disclaimers, toggles): rendered
+  // by the Configure-selected section inside the merged Launch panel.
   const renderPlatformFields = (p: Platform) => {
     const meta = PLATFORM_META[p];
     const idHint = idFormatHint(p, draft[p].id);
@@ -389,28 +387,22 @@ export default function Config() {
         {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
         {EXPERIMENTATION_SETUP[p] && (
           <div className="mt-2 space-y-1 rounded-lg bg-[#FFF7E6] px-2.5 py-2 text-[11px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]" data-testid={`config-${p}-disclaimer`}>
-            <div className="flex items-center gap-1.5 font-medium text-[#7A4A00]">
-              <FlaskConical className="size-3.5 shrink-0 text-[#B54708]" aria-hidden />
-              <span>A/B testing setup</span>
-            </div>
-            <p className="pl-5">{draft[p].simulated ? <>Simulated A/B test is on. The demo fills a fake preset ID and assigns <SetupCode>hero_cta_v1</SetupCode> and <SetupCode>free_express_threshold_v1</SetupCode> locally — no experiment needs to exist in {meta.short}, and no vendor script is loaded. Turn the toggle off to use a real {meta.short} configuration.</> : EXPERIMENTATION_SETUP[p]}</p>
+            <p className="font-medium text-[#7A4A00]">A/B testing setup</p>
+            <p>{draft[p].simulated ? <>Simulated A/B test is on. The demo fills a fake preset ID and assigns <SetupCode>hero_cta_v1</SetupCode> and <SetupCode>free_express_threshold_v1</SetupCode> locally: no experiment needs to exist in {meta.short}, and no vendor script is loaded. Turn the toggle off to use a real {meta.short} configuration.</> : EXPERIMENTATION_SETUP[p]}</p>
           </div>
         )}
         {TAG_MANAGEMENT_DISCLAIMER[p] && (
           <div className={DISCLAIMER_CLASS} data-testid={`config-${p}-disclaimer`}>
-            <Info className="mt-px size-3.5 shrink-0 text-[#B54708]" aria-hidden />
             <p>{TAG_MANAGEMENT_DISCLAIMER[p]}</p>
           </div>
         )}
         {p === "d365" && (
           <div className={DISCLAIMER_CLASS} data-testid="config-d365-disclaimer">
-            <Info className="mt-px size-3.5 shrink-0 text-[#B54708]" aria-hidden />
             <p>Customer Insights web tracking records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Dynamics 365 events. Product, cart, checkout, and purchase events are not sent.</p>
           </div>
         )}
         {p === "salesforcemc" && (
           <div className={DISCLAIMER_CLASS} data-testid="config-salesforcemc-disclaimer">
-            <Info className="mt-px size-3.5 shrink-0 text-[#B54708]" aria-hidden />
             <p>Web Collect records page-view activity only. SPA route changes appear in the EventDock for the demo but are not sent as custom Marketing Cloud events. Product, cart, checkout, and purchase events are not sent.</p>
           </div>
         )}
@@ -431,13 +423,12 @@ export default function Config() {
           {p === "mixpanel" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Group Analytics attribution as <span className="font-mono">group-key:group-id</span>.</p>}
           {p === "mixpanel" && draft[p].extra.trim() && !parseGroupSpec(draft[p].extra) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the group as key:id, e.g. company:aura_demo_company.</p>}
           {p === "amplitude" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Groups attribution as <span className="font-mono">group-key:group-id</span> (amplitude.setGroup + groupIdentify).</p>}
-          {p === "segment" && <p className="mt-1 text-xs text-[#6E6E73]">Optional: associates the user with a group via the analytics.group call, entered as <span className="font-mono">group-key:group-id</span> — Segment groups by ID, so the ID part is used.</p>}
+          {p === "segment" && <p className="mt-1 text-xs text-[#6E6E73]">Optional: associates the user with a group via the analytics.group call, entered as <span className="font-mono">group-key:group-id</span>: Segment groups by ID, so the ID part is used.</p>}
           {["amplitude", "segment"].includes(p) && draft[p].extra.trim() && !parseGroupSpec(draft[p].extra) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the group as key:id, e.g. company:aura_demo_company.</p>}
           {p === "posthog" && <p className="mt-1 text-xs text-[#6E6E73]">API host alone, a group as <span className="font-mono">company:aura_demo_company</span>, or both joined by <span className="font-mono">|</span>.</p>}
           {p === "posthog" && draft[p].extra.trim() && parsePosthogExtra(draft[p].extra).malformed && <p className="mt-1 text-xs text-[#D32F2F]">Enter an API host URL and/or a group as key:id, joined by |.</p>}
           {groupSpec && GROUP_ANALYTICS_REQUIREMENT[p] && (
             <div className={DISCLAIMER_CLASS} data-testid={`config-${p}-group-disclaimer`}>
-              <Info className="mt-px size-3.5 shrink-0 text-[#B54708]" aria-hidden />
               <p>{GROUP_ANALYTICS_REQUIREMENT[p]?.(groupSpec.key)}</p>
             </div>
           )}
@@ -445,7 +436,6 @@ export default function Config() {
       )}
       {debugSupported(p) && (
         <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-debug-row-${p}`}>
-          <Bug className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
           <div className="flex-1">
             <p className="text-xs font-medium">Debug mode</p>
           </div>
@@ -464,7 +454,6 @@ export default function Config() {
       )}
       {userDataSupported(p) && (
         <div className={`flex items-start gap-3 rounded-xl p-3 ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
-          <Fingerprint className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
           <div className="flex-1">
             <p className="text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">{USER_DATA_ROW_HINT[p]}</p>
@@ -484,7 +473,6 @@ export default function Config() {
       )}
       {EXPERIMENTATION_PLATFORMS.includes(p) && (
         <div className="flex items-start gap-3 rounded-xl border border-[#F2D492] bg-[#FFF7E6] p-3" data-testid={`config-simulated-row-${p}`}>
-          <FlaskConical className="mt-0.5 size-4 shrink-0 text-[#B54708]" />
           <div className="flex-1">
             <p className="text-xs font-medium text-[#7A4A00]">Simulated A/B test</p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">Fills a fake preset ID and assigns <span className="font-mono">hero_cta_v1</span> and <span className="font-mono">free_express_threshold_v1</span> locally. No real experiment needed, and no vendor script is loaded.</p>
@@ -541,7 +529,6 @@ export default function Config() {
       )}
       {p in REPLAY_DEFAULT && (
         <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-replay-row-${p}`}>
-          <Video className="mt-0.5 size-4 shrink-0 text-[#1D1D1F]" />
           <div className="flex-1">
             <p className="text-xs font-medium">Session replay</p>
           </div>
@@ -588,7 +575,6 @@ export default function Config() {
       )}
       {autocaptureSupported(p) && (
         <div className="flex items-center gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-autocapture-row-${p}`}>
-          <MousePointerClick className="size-4 shrink-0 text-[#1D1D1F]" />
           <p className="min-w-0 flex-1 truncate text-xs font-medium">Autocapture</p>
           <DropdownMenu>
             <DropdownMenuTrigger
@@ -716,7 +702,6 @@ export default function Config() {
                       <span className="font-mono text-[11px] text-[#86868B]">{pricingCounts[tier]}</span>
                     </span>
                   ))}
-                  <span className="text-[11px] text-[#86868B]">Simplified guide — check vendor pricing.</span>
                 </div>
               </div>
               <Button
@@ -789,7 +774,7 @@ export default function Config() {
               return (
                 <label
                   key={p}
-                  title={`${meta.label} — ${meta.description} · ${tierMeta.label}`}
+                  title={`${meta.label}: ${meta.description} · ${tierMeta.label}`}
                   className={`relative flex cursor-pointer items-center gap-2.5 rounded-xl border bg-white px-3 py-2.5 transition-[border-color,box-shadow] duration-150 ${on ? "border-[#0071E3] shadow-[0_0_0_3px_rgba(0,113,227,0.12)]" : "border-[#E5E5EA] hover:border-[#C7C7CC]"}`}
                   data-testid={`config-platform-option-${p}`}
                 >
@@ -818,47 +803,12 @@ export default function Config() {
               <p className="rounded-xl border border-dashed border-[#D2D2D7] px-3 py-4 text-center text-sm text-[#86868B]" data-testid="config-platform-no-results">No platforms match your filters.</p>
             )}
           </fieldset>
-          {focusedPlatform && (
-          <section id="config-configure-section" className="scroll-mt-24 rounded-2xl border border-[#E5E5EA] bg-white p-5" data-testid="config-configure-section" aria-label="Configure selected platform">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <h2 className="flex items-center gap-2 text-lg font-semibold"><span className={`flex size-8 shrink-0 items-center justify-center rounded-lg ${focusedTierMeta?.iconBgClass ?? "bg-[#F5F5F7]"}`}><PlatformIcon platform={focusedPlatform} size={18} /></span>Configure selected</h2>
-              <span className="text-sm font-medium text-[#424245]">{PLATFORM_META[focusedPlatform].label}</span>
-              {focusedTierMeta && (
-                <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${focusedTierMeta.badgeClass}`} data-testid={`config-pricing-badge-${focusedPlatform}`} title={focusedTierMeta.description}>
-                  <span className={`size-1.5 rounded-full ${focusedTierMeta.dotClass}`} aria-hidden="true" />
-                  {focusedTierMeta.label}
-                </span>
-              )}
-              <a href={PLATFORM_META[focusedPlatform].website} target="_blank" rel="noopener noreferrer" data-testid={`config-platform-website-${focusedPlatform}`} className="ml-auto inline-flex items-center gap-1 rounded-sm text-xs font-medium text-[#0066CC] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40">
-                Visit {PLATFORM_META[focusedPlatform].short}
-                <ArrowUpRight className="size-3" aria-hidden />
-              </a>
-            </div>
-            <p className="mt-2 font-mono text-[11px] leading-snug text-[#6E6E73]">{PLATFORM_META[focusedPlatform].description}</p>
-            <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Enabled platforms to configure">
-              {enabled.map((p) => (
-                <button key={p} type="button" role="tab" aria-selected={p === focusedPlatform} onClick={() => { setFocusPlatform(p); setPreview(p); }} data-testid={`config-configure-tab-${p}`} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${p === focusedPlatform ? "border-[#1D1D1F] bg-[#1D1D1F] text-white" : "border-[#E5E5EA] bg-[#F5F5F7] text-[#424245] hover:border-[#C7C7CC]"}`}>
-                  <PlatformIcon platform={p} size={12} light={p === focusedPlatform} /> {PLATFORM_META[p].short}
-                  <span className={`size-1.5 shrink-0 rounded-full ${PRICING_TIERS[pricingTier(p)].dotClass}`} title={PRICING_TIERS[pricingTier(p)].label} aria-hidden="true" />
-                  {invalid.includes(p) && <span className="inline-flex items-center gap-1 text-[#FF9F0A]"><span className="size-1.5 rounded-full bg-[#FF9F0A]" aria-hidden="true" />ID missing</span>}
-                </button>
-              ))}
-            </div>
-            {renderPlatformFields(focusedPlatform)}
-          </section>
-          )}
-
-
           <section className="rounded-2xl border border-[#E5E5EA] bg-white p-5 sm:p-6" data-testid="config-event-user-data-section">
             <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F7] text-[#1D1D1F] ring-1 ring-[#E5E5EA]"><Braces className="size-4" /></span>
               <div className="min-w-0 flex-1">
                 <h2 className="text-lg font-semibold leading-tight">Event &amp; user data</h2>
                 <p className="mt-0.5 text-sm text-[#86868B]">Parameters and identity traits sent to enabled platforms.</p>
               </div>
-              <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#F5F5F7] px-2.5 py-1 font-mono text-[11px] font-medium text-[#6E6E73] ring-1 ring-[#E5E5EA]" data-testid="config-event-user-data-summary">
-                {custom.filter((c) => c.key.trim()).length} params · {trimmedUserId ? "user_id set" : "no user_id"} · {propertyRows.length} properties
-              </span>
             </div>
             <div className="mt-5 divide-y divide-[#F0F0F2]">
               <div className="pb-6">
@@ -868,9 +818,8 @@ export default function Config() {
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-white text-[#1D1D1F] ring-1 ring-[#E5E5EA]"><User className="size-4" /></span>
                   <h3 className="text-[15px] font-semibold leading-tight">User ID</h3>
-                  <span className="ml-auto shrink-0 font-mono text-[11px] text-[#86868B]">identify(user_id) on load</span>
+                  <span className="text-xs leading-relaxed text-[#86868B]">Stable identity attached to every event for the identified user.</span>
                 </div>
-                <p className="mt-1.5 text-xs leading-relaxed text-[#86868B]">Stable identity attached to every event for the identified user.</p>
                 <Input id="user-id" aria-label="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="mt-3 h-10 w-full border-[#E5E5EA] bg-white font-mono text-[13px] md:text-[13px]" data-testid="config-user-id-input" />
               </section>
               <div className="pt-6">
@@ -879,7 +828,7 @@ export default function Config() {
             </div>
           </section>
           <section className="rounded-2xl border border-[#D6E2EE] bg-[#F4F8FB] p-6" data-testid="config-match-data-section">
-            <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap, X — when toggled on" title="Meta · TikTok · OpenAI · Snap · X, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><PlatformIcon platform="xpixel" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 titleLevel={2} staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country) — em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
+            <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap, X: when toggled on" title="Meta · TikTok · OpenAI · Snap · X, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><PlatformIcon platform="xpixel" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 titleLevel={2} staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country): em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
           </section>
 
           <details className="group overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7] shadow-sm" data-testid="config-install-snippet-accordion">
@@ -921,19 +870,33 @@ export default function Config() {
                   {!enabled.length ? "No platforms" : invalid.length > 0 || invalidGatewayUrl ? "Needs input" : "Ready"}
                 </span>
               </div>
-              {enabled.length > 0 && (
-                <div className="mt-3 flex flex-wrap items-center gap-1.5" data-testid="config-launch-stacks" aria-label="Enabled platforms">
-                  {enabled.slice(0, 10).map((p) => (
-                    <span key={p} title={`${PLATFORM_META[p].label} — ${PRICING_TIERS[pricingTier(p)].label}`} className={`flex size-7 items-center justify-center rounded-lg ring-1 ring-[#E5E5EA] ${PRICING_TIERS[pricingTier(p)].iconBgClass}`}><PlatformIcon platform={p} size={15} /></span>
-                  ))}
-                  {enabled.length > 10 && <span className="inline-flex h-7 items-center rounded-lg bg-[#F5F5F7] px-2 font-mono text-[11px] font-medium text-[#6E6E73] ring-1 ring-[#E5E5EA]">+{enabled.length - 10}</span>}
-                </div>
-              )}
             </section>
+
+            {focusedPlatform && (
+            <section id="config-configure-section" className="scroll-mt-24 border-t border-[#F0F0F2] p-5" data-testid="config-configure-section" aria-label="Configure selected platform">
+              <div className="flex items-start justify-between gap-3">
+                <h2 className="text-lg font-semibold" data-testid="config-configure-title">Configure selected</h2>
+                <a href={PLATFORM_META[focusedPlatform].website} target="_blank" rel="noopener noreferrer" data-testid={`config-platform-website-${focusedPlatform}`} className="inline-flex shrink-0 items-center gap-1 rounded-sm pt-1 text-xs font-medium text-[#0066CC] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40">
+                  Visit {PLATFORM_META[focusedPlatform].short}
+                  <ArrowUpRight className="size-3" aria-hidden />
+                </a>
+              </div>
+              <p className="mt-1 text-sm font-medium text-[#424245]" data-testid="config-configure-platform-label">{PLATFORM_META[focusedPlatform].label}</p>
+              <p className="mt-2 font-mono text-[11px] leading-snug text-[#6E6E73]">{PLATFORM_META[focusedPlatform].description}</p>
+              <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Enabled platforms to configure">
+                {enabled.map((p) => (
+                  <button key={p} type="button" role="tab" aria-selected={p === focusedPlatform} onClick={() => { setFocusPlatform(p); setPreview(p); }} data-testid={`config-configure-tab-${p}`} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${p === focusedPlatform ? "border-[#1D1D1F] bg-[#1D1D1F] text-white" : "border-[#E5E5EA] bg-[#F5F5F7] text-[#424245] hover:border-[#C7C7CC]"}`}>
+                    {PLATFORM_META[p].short}
+                    {invalid.includes(p) && <span className="inline-flex items-center gap-1 text-[#FF9F0A]"><span className="size-1.5 rounded-full bg-[#FF9F0A]" aria-hidden="true" />ID missing</span>}
+                  </button>
+                ))}
+              </div>
+              {renderPlatformFields(focusedPlatform)}
+            </section>
+            )}
 
                         <section className="border-t border-[#F0F0F2] p-5" data-testid="config-google-tag-gateway-section">
               <div className="flex items-center gap-2">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7] ring-1 ring-[#E5E5EA]"><SiGoogle size={15} color="#4285F4" aria-hidden="true" /></span>
                 <h2 className="text-sm font-semibold text-[#1D1D1F]">Google Tag Gateway</h2>
                 <button
                   type="button"
@@ -984,7 +947,7 @@ export default function Config() {
                     </Button>
                     {gatewayValidation && (
                       <span className={`text-xs font-medium ${gatewayValidation.healthy.ok && gatewayValidation.geo.ok ? "text-[#248A3D]" : "text-[#D32F2F]"}`} data-testid="config-google-tag-gateway-validation-summary">
-                        {gatewayValidation.healthy.ok && gatewayValidation.geo.ok ? "Gateway healthy — geo headers passing" : "Gateway validation failed"}
+                        {gatewayValidation.healthy.ok && gatewayValidation.geo.ok ? "Gateway healthy: geo headers passing" : "Gateway validation failed"}
                       </span>
                     )}
                   </div>
@@ -1010,7 +973,6 @@ export default function Config() {
 
             <section className="border-t border-[#F0F0F2] p-5" data-testid="config-consent-section">
               <div className="flex items-center gap-2">
-                <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-[#F5F5F7] ring-1 ring-[#E5E5EA]"><Cookie className="size-3.5 text-[#1D1D1F]" aria-hidden /></span>
                 <h2 className="text-sm font-semibold text-[#1D1D1F]">Cookie consent banner</h2>
                 <button
                   type="button"
@@ -1024,11 +986,10 @@ export default function Config() {
                   <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${requireConsent ? "translate-x-[18px]" : "translate-x-0.5"}`} />
                 </button>
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73]">
-                Tags wait for the visitor’s consent before firing; Google tags load right away but stay quiet until consent is given.
-              </p>
-              <p className="mt-2 text-[11px] font-medium text-[#86868B]">
-                Status: <span className={requireConsent ? "text-[#248A3D]" : "text-[#86868B]"}>{requireConsent ? "banner required before tags fire" : "no banner — tags fire immediately"}</span>
+              <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-require-consent-description">
+                {requireConsent
+                  ? "Tags wait for the visitor’s consent before firing; Google tags load right away but stay quiet until consent is given."
+                  : "No banner. Tags fire immediately."}
               </p>
             </section>
 
@@ -1050,7 +1011,7 @@ export default function Config() {
               </button>
               {warningsOpen && (
               <div id="config-conflict-details" className="px-5 pt-1 pb-4">
-                <p className="py-2 text-[11px] leading-relaxed text-[#86868B]">Review these overlaps before activating — some results may be double-counted.</p>
+                <p className="py-2 text-[11px] leading-relaxed text-[#86868B]">Review these overlaps before activating: some results may be double-counted.</p>
                 <ul className="divide-y divide-[#F0F0F2]">
                   {conflicts.map((c) => (
                     <li key={c.id} className="py-3 first:pt-2 last:pb-0" data-testid={`config-conflict-${c.id}`}>

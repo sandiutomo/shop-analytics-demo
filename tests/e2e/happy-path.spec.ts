@@ -10,7 +10,7 @@ test('purchase journey completes and shows an order receipt', async ({ page }) =
   await waitForAppReady(page);
 
   // Fresh profile: consent banner appears (require_consent) once config loads.
-  // Wait for it properly — an early isVisible() check races the render and the
+  // Wait for it properly: an early isVisible() check races the render and the
   // fixed banner then intercepts clicks on the checkout column below.
   const accept = page.getByTestId('consent-accept-button');
   await accept.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});

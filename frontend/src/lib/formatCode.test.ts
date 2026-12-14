@@ -31,7 +31,7 @@ describe("formatCode", () => {
   });
 
   it("wraps long line comments with a single // prefix per continuation line", () => {
-    const raw = `<script>\n  // Enhanced conversions (user-provided data): add user_data to purchase events, only with consent. Plain values shown for readability — the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890' } });\n</script>`;
+    const raw = `<script>\n  // Enhanced conversions (user-provided data): add user_data to purchase events, only with consent. Plain values shown for readability: the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890' } });\n</script>`;
     const out = formatCode(raw);
     expect(out).not.toContain("////");
     const commentLines = out.split("\n").filter((l) => l.trimStart().startsWith("//"));

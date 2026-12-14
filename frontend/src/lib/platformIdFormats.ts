@@ -1,7 +1,7 @@
 import type { Platform } from "@/lib/types";
 
 /**
- * Non-blocking ID format hints for Config. These only ever *suggest* a shape —
+ * Non-blocking ID format hints for Config. These only ever *suggest* a shape:
  * they are deliberately disjoint from the hard-validated fields in Config
  * (Statsig client- prefix, Bing/AB Tasty/Piano numeric IDs, HTTPS script URLs,
  * Google Ads AW-…), which keep their existing blocking messages. A value that
@@ -52,7 +52,7 @@ export const PLATFORM_ID_FORMATS: Partial<Record<Platform, IdFormatHint>> = {
 /**
  * Returns the expected-format example when `value` is present but doesn't
  * match the platform's usual ID shape; null when valid, empty, or the
- * platform has no hint. Never blocks anything — display only.
+ * platform has no hint. Never blocks anything: display only.
  */
 export function idFormatHint(platform: Platform, value: string): string | null {
   const format = PLATFORM_ID_FORMATS[platform];

@@ -258,7 +258,7 @@ export function readAbTastyVisitorIdCookie(cookieString: string): CookieIdentity
 }
 
 /**
- * Klaviyo: `__kla_id` stores Base64(UTF-8 JSON.stringify(identity)) — never a raw ID.
+ * Klaviyo: `__kla_id` stores Base64(UTF-8 JSON.stringify(identity)): never a raw ID.
  * The identity object carries $exchange_id / id / $id / $kid / $anonymous / cid.
  */
 export function readKlaviyoIdCookie(cookieString: string): CookieIdentityDetail | null {
@@ -271,7 +271,7 @@ export function readKlaviyoIdCookie(cookieString: string): CookieIdentityDetail 
   const base64Text = base64DecodeUtf8(decoded);
   const base64Object = base64Text ? parseJsonObject(base64Text) : null;
   const fromBase64 = base64Object ? objectFieldText(base64Object, fields) : null;
-  // A JSON identity object without any ID field is still an identity blob — never surface it raw.
+  // A JSON identity object without any ID field is still an identity blob: never surface it raw.
   if (plain || base64Object) return fromPlain ?? fromBase64 ? { name: cookie.name, value: (fromPlain ?? fromBase64) as string } : null;
   const value = /^[A-Za-z0-9._-]+$/.test(decoded) ? decoded : null;
   return value ? { name: cookie.name, value } : null;
@@ -313,7 +313,7 @@ export function readAdobeVisitorId(cookieString: string, orgId?: string | null):
 
 /**
  * Google Ads: the tag mints `_gcl_au` = `1.<domain-hash>.<random>.<timestamp>`
- * (Cv() = `<random>.<ts>`, Ov() prefixes `1.<hash>.`) — the persistent Ads
+ * (Cv() = `<random>.<ts>`, Ov() prefixes `1.<hash>.`): the persistent Ads
  * browser ID. Surface `<random>.<timestamp>` like GA4's `_ga` client_id.
  */
 export function readGclAuBrowserIdCookie(cookieString: string): CookieIdentityDetail | null {
@@ -343,7 +343,7 @@ export function readContentsquareVisitorIdCookie(cookieString: string): CookieId
   return readContentsquareVisitorId(cookie?.value ?? null);
 }
 
-/** Google Ads: `_gcl_aw` = `GCL.<timestamp>.<gclid>` — the click ID is the last segment. */
+/** Google Ads: `_gcl_aw` = `GCL.<timestamp>.<gclid>`: the click ID is the last segment. */
 export function readGclAwClickIdCookie(cookieString: string): CookieIdentityDetail | null {
   const cookie = cookieEntries(cookieString).find((entry) => entry.name === "_gcl_aw");
   if (!cookie?.value) return null;

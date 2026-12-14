@@ -90,12 +90,12 @@ export const DEMO_SCRIPTS: DemoScript[] = [
     steps: [
       {
         title: "Consent starts denied",
-        body: "Preset to reject-all. Google tags still load and send cookieless pings (gcs G100). Mixpanel and Meta never load — their events sit in the log as held.",
+        body: "Preset to reject-all. Google tags still load and send cookieless pings (gcs G100). Mixpanel and Meta never load: their events sit in the log as held.",
         dockPanel: "consent",
       },
       {
         title: "Run the funnel",
-        body: "Open the mascara product, add it to the bag, and check out. GA4 rows turn green as cookieless pings; Mixpanel and Meta rows stay grey — held, not sent.",
+        body: "Open the mascara product, add it to the bag, and check out. GA4 rows turn green as cookieless pings; Mixpanel and Meta rows stay grey: held, not sent.",
         scrollTestId: "nav-consent-button",
       },
       {
@@ -109,7 +109,7 @@ export const DEMO_SCRIPTS: DemoScript[] = [
     id: "adblock-loss",
     name: "Ad blocker loss",
     blurb: "Consent granted, but Meta + TikTok requests blocked before sending.",
-    outcome: "Same funnel: GA4 green, Meta/TikTok red “blocked” — delivery ≠ consent.",
+    outcome: "Same funnel: GA4 green, Meta/TikTok red “blocked”: delivery ≠ consent.",
     startPath: "/shop",
     consent: ALL_GRANTED,
     blocked: ["fbpixel", "tiktok"],
@@ -126,11 +126,11 @@ export const DEMO_SCRIPTS: DemoScript[] = [
       },
       {
         title: "Run the funnel",
-        body: "Browse the product, add to bag, complete a purchase. GA4 rows go green; Meta and TikTok rows go red — requests rejected by the “blocker” before leaving the browser.",
+        body: "Browse the product, add to bag, complete a purchase. GA4 rows go green; Meta and TikTok rows go red: requests rejected by the “blocker” before leaving the browser.",
       },
       {
         title: "Unblock Meta only",
-        body: "Switch Meta back on in the Ad blocker panel, then fire another event (e.g. add to bag again). Meta turns green, TikTok stays red. Consent never changed — this is delivery loss, not consent loss.",
+        body: "Switch Meta back on in the Ad blocker panel, then fire another event (e.g. add to bag again). Meta turns green, TikTok stays red. Consent never changed: this is delivery loss, not consent loss.",
         dockPanel: "adblock",
       },
     ],
@@ -139,7 +139,7 @@ export const DEMO_SCRIPTS: DemoScript[] = [
     id: "gtg-proxy",
     name: "GTG proxy run",
     blurb: "GA4, Ads and GTM load via the first-party /metrics gateway.",
-    outcome: "Same Google hits, first-party path — Event Log rows badge “Via GTG”.",
+    outcome: "Same Google hits, first-party path: Event Log rows badge “Via GTG”.",
     startPath: "/",
     consent: ALL_GRANTED,
     blocked: [],
@@ -157,12 +157,12 @@ export const DEMO_SCRIPTS: DemoScript[] = [
       },
       {
         title: "Validate the gateway",
-        body: "Run Validate gateway — a health check plus a geo-header probe against the endpoint. Healthy means the proxy serves the Google tags and passes geo headers through.",
+        body: "Run Validate gateway: a health check plus a geo-header probe against the endpoint. Healthy means the proxy serves the Google tags and passes geo headers through.",
         scrollTestId: "config-google-tag-gateway-validate-button",
       },
       {
         title: "Activate and watch the proxy",
-        body: "Click “Activate & open the store”. On the shop, GA4/Ads/GTM rows in the Event Log carry a “Via GTG” badge — same hits, first-party path. Flip the gateway off in Config and re-activate to compare direct loading.",
+        body: "Click “Activate & open the store”. On the shop, GA4/Ads/GTM rows in the Event Log carry a “Via GTG” badge: same hits, first-party path. Flip the gateway off in Config and re-activate to compare direct loading.",
         scrollTestId: "config-confirm-button",
       },
     ],
@@ -171,7 +171,7 @@ export const DEMO_SCRIPTS: DemoScript[] = [
     id: "ec-purchase",
     name: "Enhanced conversions purchase",
     blurb: "Consented user data trails a GA4 + Google Ads purchase.",
-    outcome: "EC header pill on checkout events — green when Google's em lands, amber on placeholders.",
+    outcome: "EC header pill on checkout events: green when Google's em lands, amber on placeholders.",
     startPath: "/shop",
     consent: ALL_GRANTED,
     blocked: [],
@@ -182,16 +182,16 @@ export const DEMO_SCRIPTS: DemoScript[] = [
     steps: [
       {
         title: "Consent unlocks user data",
-        body: "Analytics + advertising consent are pre-granted — that pair gates Enhanced Conversions. Checkout builds user_data (email, phone, address) only under consent; deny advertising in the Consent playground and the Ads side switches off.",
+        body: "Analytics + advertising consent are pre-granted: that pair gates Enhanced Conversions. Checkout builds user_data (email, phone, address) only under consent; deny advertising in the Consent playground and the Ads side switches off.",
         dockPanel: "consent",
       },
       {
         title: "Buy with prefilled checkout",
-        body: "Open the mascara, add to bag, and place the order. Shipping is prefilled with the demo persona, so the purchase carries Google-matched identifiers as a side channel — never inside the shared event payload the other platforms receive.",
+        body: "Open the mascara, add to bag, and place the order. Shipping is prefilled with the demo persona, so the purchase carries Google-matched identifiers as a side channel: never inside the shared event payload the other platforms receive.",
       },
       {
         title: "Read the EC pill",
-        body: "Find the EC pill beside the event name in the Event Log (next to any Via GTG pill) — it appears on every checkout event while EC is active, from begin_checkout on. Green “EC sent” when Google's em parameter lands on the hit; amber “EC no em” on this placeholder property, because gtag strips user_data until UPD is enabled in GA4 Admin.",
+        body: "Find the EC pill beside the event name in the Event Log (next to any Via GTG pill): it appears on every checkout event while EC is active, from begin_checkout on. Green “EC sent” when Google's em parameter lands on the hit; amber “EC no em” on this placeholder property, because gtag strips user_data until UPD is enabled in GA4 Admin.",
         dockPanel: "identity",
       },
     ],

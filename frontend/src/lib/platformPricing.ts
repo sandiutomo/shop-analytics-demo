@@ -4,9 +4,9 @@ import type { Platform } from "@/lib/types";
  * Simplified commercial pricing model per platform, shown in the Config picker.
  * - "free": no license cost for normal use. Ad platforms are free to use; ad spend is separate.
  * - "free_limited": an ongoing free plan/tier, a free self-hosted open-source option, or a
- *   trial with usage/feature limits — a paid license is needed beyond those limits.
+ *   trial with usage/feature limits: a paid license is needed beyond those limits.
  * - "paid": a paid subscription/license is required; at most a time-limited trial or demo.
- * Plans change over time; this is a teaching guide, not a quote — check vendor pricing.
+ * Plans change over time; this is a teaching guide, not a quote: check vendor pricing.
  */
 export type PricingTier = "free" | "free_limited" | "paid";
 
@@ -52,7 +52,7 @@ export const PRICING_TIERS: Record<PricingTier, PricingTierMeta> = {
   },
 };
 
-/** Exhaustive by construction (Record<Platform, …>) — adding a platform breaks the build until priced. */
+/** Exhaustive by construction (Record<Platform, …>): adding a platform breaks the build until priced. */
 export const PLATFORM_PRICING: Record<Platform, PricingTier> = {
   // Tag management, CDP & data pipelines
   gtm: "free",

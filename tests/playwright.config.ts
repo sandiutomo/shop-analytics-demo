@@ -1,6 +1,6 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Pre-scaffolded canonical config — edit the marked lines only; do not re-create.
+// Pre-scaffolded canonical config: edit the marked lines only; do not re-create.
 // One worker, one project: 2 workers x desktop+mobile Chromium OOM-kills the 2 GiB pod.
 // Resolved once in the runner; workers reload this file without CLI args, so they read PW_PROJECTS.
 const argv = process.argv;
@@ -24,7 +24,7 @@ export default defineConfig({
     ['json', { outputFile: './test-results/results.json' }],
   ],
   use: {
-    // farm-ts: localhost — Vite proxies /api to FastAPI; the external preview host is not in-pod routable.
+    // farm-ts: localhost: Vite proxies /api to FastAPI; the external preview host is not in-pod routable.
     baseURL: 'http://localhost:3000',
     screenshot: 'on',
     trace: 'on-first-retry',
@@ -32,7 +32,7 @@ export default defineConfig({
     ignoreHTTPSErrors: true,
   },
   // Desktop by default; mobile-first briefs run `PW_MOBILE=1 npx playwright test` (or --project=mobile).
-  // Only chromium is installed — never switch to iPhone/webkit device descriptors.
+  // Only chromium is installed: never switch to iPhone/webkit device descriptors.
   projects: [
     {
       name: 'desktop',

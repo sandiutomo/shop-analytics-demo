@@ -62,7 +62,7 @@ export default function ConsentBanner() {
                 </h2>
                 <p className="mt-1 text-sm text-[#6E6E73]" data-testid="consent-banner-body">
                   {scenario.bannerVariant === "ccpa"
-                    ? "Analytics runs by default. We may sell or share your information for advertising — that stays off unless you allow it. “Do not sell or share” records your opt-out; you can change your mind anytime."
+                    ? "Analytics runs by default. We may sell or share your information for advertising: that stays off unless you allow it. “Do not sell or share” records your opt-out; you can change your mind anytime."
                     : "Choose which purposes may run. Necessary storage is always on; other integrations follow these choices. Google tags receive Consent Mode v2 signals while other SDKs wait for permission."}
                 </p>
               </div>

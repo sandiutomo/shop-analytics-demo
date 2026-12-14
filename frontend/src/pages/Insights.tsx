@@ -41,14 +41,14 @@ type RegionalRegime = {
   flagTint: string;
 };
 
-/** Educational simplification — not legal advice. Aggregated: EU+UK share GDPR-style opt-in; USA = California CCPA/CPRA + other state opt-out laws. EU/US-CA/global purposes mirror lib/consentScenarios defaults. */
+/** Educational simplification: not legal advice. Aggregated: EU+UK share GDPR-style opt-in; USA = California CCPA/CPRA + other state opt-out laws. EU/US-CA/global purposes mirror lib/consentScenarios defaults. */
 const REGIONAL_REGIMES: RegionalRegime[] = [
   {
     id: "eu-uk",
     region: "EU & UK",
     law: "GDPR + UK GDPR",
     model: "Opt-in",
-    banner: "Banner first — nothing runs yet",
+    banner: "Banner first: nothing runs yet",
     teach: "Default before you answer: analytics, ads & personalization all OFF.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#003399 0 38%,#FFCC00 38% 50%,#012169 50% 82%,#C8102E 82%)",
@@ -59,7 +59,7 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     region: "United States",
     law: "CCPA/CPRA + state laws",
     model: "Opt-out",
-    banner: "No pop-up — just a footer link",
+    banner: "No pop-up: just a footer link",
     teach: "Default before you answer: analytics already ON, ads & personalization OFF.",
     purposes: { analytics: true, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#3C3B6E 55%,#B22234 55%)",
@@ -71,7 +71,7 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     law: "LGPD (Brazil)",
     model: "Opt-in",
     banner: "Banner first, usually",
-    teach: "Default before you answer: optional tracking OFF — consent is the usual basis for it.",
+    teach: "Default before you answer: optional tracking OFF: consent is the usual basis for it.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#009739 40%,#FEDD00 40% 72%,#012169 72%)",
     flagTint: "#009739",
@@ -93,7 +93,7 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     law: "DPDP Act 2023",
     model: "Opt-in",
     banner: "Clear notice first, in your language",
-    teach: "Default before you answer: everything optional OFF until consent — which can be withdrawn.",
+    teach: "Default before you answer: everything optional OFF until consent: which can be withdrawn.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#FF9933 38%,#FFFFFF 38% 64%,#138808 64%)",
     flagTint: "#138808",
@@ -114,7 +114,7 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     region: "Thailand",
     law: "PDPA (Thailand)",
     model: "Opt-in",
-    banner: "Banner first — explicit for sensitive data",
+    banner: "Banner first: explicit for sensitive data",
     teach: "Default before you answer: everything optional OFF; sensitive data needs an explicit yes.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#A51931 20%,#FFFFFF 20% 40%,#2D2A4A 40% 60%,#FFFFFF 60% 80%,#A51931 80%)",
@@ -126,7 +126,7 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
     law: "PIPEDA + Quebec Law 25",
     model: "Opt-in",
     banner: "Consent explained before collection",
-    teach: "Default before you answer: optional use OFF until meaningful consent — Quebec is stricter.",
+    teach: "Default before you answer: optional use OFF until meaningful consent: Quebec is stricter.",
     purposes: { analytics: false, advertising: false, personalization: false },
     flagBar: "linear-gradient(90deg,#D80621 30%,#FFFFFF 30% 70%,#D80621 70%)",
     flagTint: "#D80621",
@@ -144,7 +144,7 @@ const REGIONAL_REGIMES: RegionalRegime[] = [
   },
 ];
 
-/** Miniature simplified flags (36x24, decorative — region name sits beside each). */
+/** Miniature simplified flags (36x24, decorative: region name sits beside each). */
 function RegionalFlag({ id }: { id: string }) {
   const star = (cx: number, cy: number, r: number) => {
     const pts = Array.from({ length: 10 }, (_, i) => {
@@ -348,7 +348,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "Cookie", name: "_clsk", platform: "Microsoft Clarity", usage: "Connects page views into a Clarity session." },
   { type: "Cookie", name: "CLID", platform: "Microsoft Clarity", usage: "Clarity ID cookie set on Microsoft domains for cross-site tracking." },
 
-  // Mixpanel — persistence name is mp_<token>_mixpanel (or a custom persistence_name),
+  // Mixpanel: persistence name is mp_<token>_mixpanel (or a custom persistence_name),
   // stored as a cookie or in localStorage depending on config.persistence.
   { type: "Cookie", name: "mp_<project-token>_mixpanel", platform: "Mixpanel", usage: "Persists a Mixpanel distinct ID and analytics state when cookie persistence is used." },
   { type: "localStorage", name: "mp_<project-token>_mixpanel", platform: "Mixpanel", usage: "Same persistence store in localStorage when config.persistence is localStorage." },
@@ -357,7 +357,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "sessionStorage", name: "mp_tab_id_<instance-name><token>", platform: "Mixpanel", usage: "Per-tab identifier used to keep a tab's session consistent." },
   { type: "sessionStorage", name: "mp_gen_new_tab_id_<instance-name><token>", platform: "Mixpanel", usage: "One-shot flag forcing a new tab ID to be generated." },
 
-  // Amplitude — storage key is AMP[_<postKey>]_<first-10-apiKey> (and AMP_MKTG_… for marketing),
+  // Amplitude: storage key is AMP[_<postKey>]_<first-10-apiKey> (and AMP_MKTG_… for marketing),
   // reused across cookie, localStorage, and sessionStorage depending on identityStorage.
   { type: "Cookie", name: "AMP[_<post-key>]_<first-10-api-key>", platform: "Amplitude", usage: "Stores device ID, user ID, session state, and opt-out state when identityStorage is set to cookie (the SDK default)." },
   { type: "Cookie", name: "amp_<first-6-api-key-chars> (legacy)", platform: "Amplitude", usage: "Legacy cookie name used before the AMP[_<post-key>]_<first-10-api-key> format." },
@@ -366,7 +366,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "sessionStorage", name: "AMP[_<post-key>]_<first-10-api-key>", platform: "Amplitude", usage: "Same identity key in sessionStorage when identityStorage is sessionStorage." },
   { type: "localStorage", name: "AMP_unsent…", platform: "Amplitude", usage: "Prefix for the Amplitude unsent event queue held in browser storage." },
 
-  // PostHog — persistence name is ph_<token>_posthog (or a custom persistence_name),
+  // PostHog: persistence name is ph_<token>_posthog (or a custom persistence_name),
   // mirrored in localStorage + cookie by default.
   { type: "Cookie", name: "ph_<project-token>_posthog", platform: "PostHog", usage: "Persists a PostHog distinct ID and session state (default persistence: localStorage+cookie)." },
   { type: "localStorage", name: "ph_<project-token>_posthog", platform: "PostHog", usage: "LocalStorage store for distinct_id, person properties, and feature flags." },
@@ -415,7 +415,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "Cookie", name: "_cookie_test", platform: "Piano Analytics", usage: "Temporary cookie-support probe used by the Piano cookie store." },
   { type: "localStorage", name: "_ls_ttl", platform: "Piano Analytics", usage: "TTL index for Piano keys held in local-storage-backed storage." },
 
-  // MoEngage (consolidated) — current SDK keeps identity in localStorage MOE_DATA; moe_* cookies are cross-subdomain sharing.
+  // MoEngage (consolidated): current SDK keeps identity in localStorage MOE_DATA; moe_* cookies are cross-subdomain sharing.
   { type: "localStorage", name: "MOE_DATA", platform: "MoEngage", usage: "SDK storage: USER_DATA.deviceUuid (device ID) and DEVICE_DATA.deviceUniqueId." },
   { type: "Cookie", name: "moe_uuid", platform: "MoEngage", usage: "Stores the MoEngage device ID; also used for AMP integrations." },
   { type: "Cookie", name: "moe_u_d", platform: "MoEngage", usage: "Stores user details such as device ID and device-added status (cross-subdomain)." },
@@ -431,7 +431,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "Cookie", name: "moe_dis", platform: "MoEngage", usage: "Indicates whether the SDK is disabled (cross-subdomain)." },
   { type: "Cookie", name: "moe_dt_d", platform: "MoEngage", usage: "Indicates whether data tracking is disabled (cross-subdomain)." },
 
-  // Heap — _hp5_* keys are cookies by default (localStorage when storageType=localstorage);
+  // Heap: _hp5_* keys are cookies by default (localStorage when storageType=localstorage);
   // the legacy _hp2_* family is still read by the SDK.
   { type: "Cookie", name: "_hp5_meta.<env-id>", platform: "Heap", usage: "Stores Heap's visitor identity and session metadata in the current Heap SDK cookie format." },
   { type: "Cookie", name: "_hp5_event_props.<env-id>", platform: "Heap", usage: "Stores Heap event properties for the current visitor." },
@@ -471,7 +471,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
 
   // Adobe Experience Platform Tags is a tag manager and sets no visitor cookie of its own; any
   // storage comes from the tags/rules configured in the Tags property. Customer Journey
-  // Analytics and Journey Optimizer likewise set no cookie of their own — their Alloy
+  // Analytics and Journey Optimizer likewise set no cookie of their own: their Alloy
   // ECID/AMCV cookies are the Experience Cloud ID rows listed under Adobe Analytics above.
 
   // Fathom Analytics (cookieless - opt-out preference only)
@@ -487,24 +487,24 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "sessionStorage", name: "aura.identify.mark", platform: "Storefront demo", usage: "Prevents duplicate user-identification events in the current tab." },
   { type: "sessionStorage", name: "aura.replay.<platform>", platform: "Storefront demo", usage: "Keeps a replay sampling decision consistent for a platform during the session." },
 
-  // Plausible — cookieless by default; the script only writes an opt-out flag.
+  // Plausible: cookieless by default; the script only writes an opt-out flag.
   { type: "localStorage", name: "plausible_ignore", platform: "Plausible", usage: "Opt-out flag; when set, Plausible ignores this browser (used for testing/internal traffic)." },
 
-  // Simple Analytics — cookieless; its script writes no cookie/localStorage/sessionStorage key.
+  // Simple Analytics: cookieless; its script writes no cookie/localStorage/sessionStorage key.
 
-  // Rybbit — keys are namespaced by the configured namespace (default "rybbit").
+  // Rybbit: keys are namespaced by the configured namespace (default "rybbit").
   { type: "localStorage", name: "<namespace>-visitor-id", platform: "Rybbit", usage: "Persistent visitor identifier (default key: rybbit-visitor-id)." },
   { type: "localStorage", name: "<namespace>-user-id", platform: "Rybbit", usage: "Identified user ID after identify()." },
   { type: "localStorage", name: "disable-<namespace>", platform: "Rybbit", usage: "Opt-out flag; when set, Rybbit stops tracking this browser." },
   { type: "sessionStorage", name: "rybbit-replay-sampled", platform: "Rybbit", usage: "Marks whether this session was sampled for session replay." },
 
-  // Umami — cookieless; the script only writes an opt-out flag.
+  // Umami: cookieless; the script only writes an opt-out flag.
   { type: "localStorage", name: "umami.disabled", platform: "Umami", usage: "Opt-out flag; when set, Umami stops tracking this browser." },
 
-  // GoatCounter — cookieless; the script only writes an opt-out toggle.
+  // GoatCounter: cookieless; the script only writes an opt-out toggle.
   { type: "localStorage", name: "skipgc", platform: "GoatCounter", usage: "Opt-out toggle; when set, GoatCounter skips this browser." },
 
-  // OpenPanel — no visitor/session cookie in the script; only a pending-revenue queue.
+  // OpenPanel: no visitor/session cookie in the script; only a pending-revenue queue.
   { type: "sessionStorage", name: "openpanel-pending-revenues", platform: "OpenPanel", usage: "Revenue events queued in session storage awaiting delivery." },
 
   // Segment (analytics.js)
@@ -514,7 +514,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "ajs_user_traits", platform: "Segment", usage: "Stored user traits after identify() when localStorage persistence is used." },
   { type: "localStorage", name: "ajs_group_properties", platform: "Segment", usage: "Stored group properties after group() when localStorage persistence is used." },
 
-  // Braze — Web SDK storage keys live under the ab.storage.* namespace in localStorage.
+  // Braze: Web SDK storage keys live under the ab.storage.* namespace in localStorage.
   { type: "localStorage", name: "ab.storage.deviceId", platform: "Braze", usage: "Braze device identifier for the current browser." },
   { type: "localStorage", name: "ab.storage.userId", platform: "Braze", usage: "Braze user ID once a user is identified." },
   { type: "localStorage", name: "ab.storage.sessionId", platform: "Braze", usage: "Session identifier for Braze session tracking." },
@@ -525,7 +525,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "ab.storage.sdk_metadata", platform: "Braze", usage: "SDK version and platform metadata." },
   { type: "localStorage", name: "ab.storage.pushToken", platform: "Braze", usage: "Web push subscription token when push is enabled." },
 
-  // OneSignal — page SDK keys verified in OneSignalSDK.page.es6.js; the subscription and
+  // OneSignal: page SDK keys verified in OneSignalSDK.page.es6.js; the subscription and
   // identity records themselves live in IndexedDB, not in these Web Storage keys.
   { type: "localStorage", name: "os_feature_flags", platform: "OneSignal", usage: "Cached OneSignal feature flags returned by the server." },
   { type: "localStorage", name: "os_feature_overrides", platform: "OneSignal", usage: "Developer-forced feature-flag overrides." },
@@ -546,7 +546,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "STATSIG_LOCAL_STORAGE_INTERNAL_STORE_OVERRIDES_V3", platform: "Statsig", usage: "Locally overridden gate/experiment values (debug tooling)." },
   { type: "localStorage", name: "STATSIG_LOCAL_STORAGE_LOGGING_REQUEST", platform: "Statsig", usage: "Exposure/event log requests queued for delivery." },
 
-  // Optimizely (Web Experimentation snippet) — localStorage keys for bucketing, end-user ID, and segments.
+  // Optimizely (Web Experimentation snippet): localStorage keys for bucketing, end-user ID, and segments.
   { type: "localStorage", name: "optimizelyBuckets", platform: "Optimizely", usage: "Bucketing decisions for this visitor across Optimizely experiments and flags." },
   { type: "localStorage", name: "optimizelyEndUserId", platform: "Optimizely", usage: "End-user (visitor) ID persisted across visits so bucketing stays consistent." },
   { type: "localStorage", name: "optimizelySegments", platform: "Optimizely", usage: "Cached audience segment memberships used for targeting decisions." },
@@ -565,7 +565,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "sessionStorage", name: "ABTastyEngagementLevel", platform: "AB Tasty", usage: "Engagement-level cluster for the current session." },
   { type: "sessionStorage", name: "ABTIsDatalayerChecked", platform: "AB Tasty", usage: "Marks that the tag/connector has read the site data layer." },
 
-  // Snowplow — default cookieName "_sp_" + "id."/"ses." + domain hash; the same keys are
+  // Snowplow: default cookieName "_sp_" + "id."/"ses." + domain hash; the same keys are
   // mirrored in localStorage by the default cookieAndLocalStorage strategy.
   { type: "Cookie", name: "_sp_id.<domain-hash>", platform: "Snowplow", usage: "Domain user ID for Snowplow cross-domain identification." },
   { type: "Cookie", name: "_sp_ses.<domain-hash>", platform: "Snowplow", usage: "Snowplow session identifier and visit count." },
@@ -574,7 +574,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "snowplowOutQueue_<namespace>_<get|post2>", platform: "Snowplow", usage: "Outbound event queue for the tracker namespace (GET or POST2 emitter)." },
   { type: "sessionStorage", name: "_sp_tab_id", platform: "Snowplow", usage: "Per-tab identifier for the current browser tab." },
 
-  // Tealium — utag_main holds v_id/ses_id counters; split-cookie mode uses utag_main_<part>.
+  // Tealium: utag_main holds v_id/ses_id counters; split-cookie mode uses utag_main_<part>.
   { type: "Cookie", name: "utag_main", platform: "Tealium", usage: "Universal Tag main cookie: visitor ID (v_id), session ID, and visit counters." },
   { type: "Cookie", name: "utag_main_<part>", platform: "Tealium", usage: "Split-cookie variant of utag_main when split_cookie is enabled." },
 
@@ -588,15 +588,15 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "td_consent_preferences", platform: "Treasure Data", usage: "Stored consent-manager preferences." },
   { type: "Cookie", name: "_td_domain_<domain>", platform: "Treasure Data", usage: "Temporary domain-discovery probe cookie." },
 
-  // Fullstory — fs_uid / fs_cid cookies (and _-prefixed legacy variants), namespaced by org ID.
+  // Fullstory: fs_uid / fs_cid cookies (and _-prefixed legacy variants), namespaced by org ID.
   { type: "Cookie", name: "fs_uid_<org-id>", platform: "Fullstory", usage: "Fullstory user identifier for this org (legacy variant: _fs_uid)." },
   { type: "Cookie", name: "fs_cid_<org-id>", platform: "Fullstory", usage: "Fullstory session/client identifier for this org (legacy variant: _fs_cid)." },
   { type: "localStorage", name: "fs_uid_<org-id>", platform: "Fullstory", usage: "User identifier mirrored in localStorage (legacy variant: _fs_uid)." },
   { type: "localStorage", name: "fs_cid_<org-id>", platform: "Fullstory", usage: "Session identifier mirrored in localStorage (legacy variant: _fs_cid)." },
   { type: "sessionStorage", name: "_fs_tab_id", platform: "Fullstory", usage: "Per-tab identifier for session replay." },
 
-  // Contentsquare — first-party tag cookies (cookieless projects move them to web storage under the same names).
-  { type: "Cookie", name: "_cs_id", platform: "Contentsquare", usage: "Visitor identity: <user UUID>.<created>.<visits>.<last pageview>.<last visit>.<drawn>.<expires> — first segment is the visitor ID." },
+  // Contentsquare: first-party tag cookies (cookieless projects move them to web storage under the same names).
+  { type: "Cookie", name: "_cs_id", platform: "Contentsquare", usage: "Visitor identity: <user UUID>.<created>.<visits>.<last pageview>.<last visit>.<drawn>.<expires>: first segment is the visitor ID." },
   { type: "Cookie", name: "_cs_s", platform: "Contentsquare", usage: "Session state: page count, collection state (5/6/8 = Session Replay collected), replay consent, ETR status, expiry." },
   { type: "Cookie", name: "_cs_c", platform: "Contentsquare", usage: "Replay masking consent: 1 = not expressed (fully masked), 2 = granted, 3 = withdrawn, 0 = masking not required." },
   { type: "Cookie", name: "_cs_i", platform: "Contentsquare", usage: "Encrypted result of the identify() identity string (Product Analytics)." },
@@ -626,7 +626,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "user_hashed_phone_number", platform: "Spotify Pixel", usage: "Hashed phone number used for advanced matching." },
   { type: "localStorage", name: "partner_user_id", platform: "Spotify Pixel", usage: "Partner-supplied user identifier." },
 
-  // X (Twitter) Pixel — personalization/guest identifiers are X-domain cookies associated with X advertising.
+  // X (Twitter) Pixel: personalization/guest identifiers are X-domain cookies associated with X advertising.
   { type: "Cookie", name: "personalization_id", platform: "X (Twitter) Pixel", usage: "X personalization identifier cookie associated with X advertising and measurement on X domains." },
   { type: "Cookie", name: "guest_id", platform: "X (Twitter) Pixel", usage: "X guest identifier cookie set on X/Twitter domains for logged-out visitors." },
 
@@ -647,8 +647,8 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "extendedIdIdentifiers", platform: "Klaviyo", usage: "Extended identifiers merged into Klaviyo client identity." },
   { type: "sessionStorage", name: "_kla_session_test", platform: "Klaviyo", usage: "Temporary sessionStorage availability probe." },
 
-  // CleverTap — WZRK_* keys prefer localStorage with a cookie fallback; campaign data also uses sessionStorage.
-  { type: "localStorage", name: "WZRK_G", platform: "CleverTap", usage: "CleverTap device GUID — the ID returned by clevertap.getCleverTapID() (URL-encoded JSON string)." },
+  // CleverTap: WZRK_* keys prefer localStorage with a cookie fallback; campaign data also uses sessionStorage.
+  { type: "localStorage", name: "WZRK_G", platform: "CleverTap", usage: "CleverTap device GUID: the ID returned by clevertap.getCleverTapID() (URL-encoded JSON string)." },
   { type: "localStorage", name: "WZRK_K", platform: "CleverTap", usage: "CleverTap account/device keys." },
   { type: "localStorage", name: "WZRK_PR", platform: "CleverTap", usage: "Cached profile properties." },
   { type: "localStorage", name: "WZRK_EV", platform: "CleverTap", usage: "Queued events awaiting delivery." },
@@ -671,7 +671,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "cisession_dd", platform: "Microsoft D365", usage: "Session identifier and timing for web-tracking session grouping." },
   { type: "localStorage", name: "cisession_previous", platform: "Microsoft D365", usage: "Last tracked page URL, used as the previous page in web interactions." },
 
-  // Countly (countly-sdk-web 26.8.1) — keys are "<app-key>/cly_<name>" (prefixed with
+  // Countly (countly-sdk-web 26.8.1): keys are "<app-key>/cly_<name>" (prefixed with
   // "<namespace>/" when init.namespace is set), in localStorage by default with a 30-day
   // cookie fallback; values are serialized except cly_id, which is the raw device ID.
   { type: "localStorage", name: "<app-key>/cly_id", platform: "Countly", usage: "Countly device ID (raw string); the offline temporary ID [CLY]_temp_id is stored here too." },
@@ -690,7 +690,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "sessionStorage", name: "<app-key>/cly_event", platform: "Countly", usage: "Queued custom events for this tab, awaiting delivery (same fallbacks as cly_queue)." },
   { type: "Cookie", name: "<app-key>/cly_*", platform: "Countly", usage: "Cookie fallback copies (30-day expiry) of the cly_* keys, written when localStorage is unavailable." },
 
-  // Pug (pug.min.js) — layered storage: localStorage primary, cookie mirror/authoritative when a
+  // Pug (pug.min.js): layered storage: localStorage primary, cookie mirror/authoritative when a
   // cross-subdomain cookie domain is configured; values are expiry-prefixed ("<expiresAt-ms>|<value>").
   // Project keys are __pug_<project-id>_<suffix>__.
   { type: "localStorage", name: "pug_device_id", platform: "Pug", usage: "Push device ID; identify() reads it from localStorage to link the device (this web bundle reads but does not write it)." },
@@ -702,7 +702,7 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "localStorage", name: "__pug_<project-id>_consent__", platform: "Pug", usage: "Persisted tracking-consent choice (only when trackingConsent.persist is true)." },
   { type: "Cookie", name: "__pug_probe_<random>__", platform: "Pug", usage: "Transient cross-subdomain discovery probe cookie (parent-domain writability check, deleted immediately after the check)." },
 
-  // LaunchDarkly (launchdarkly-js-client-sdk v3) — localStorage only; events are queued in memory,
+  // LaunchDarkly (launchdarkly-js-client-sdk v3): localStorage only; events are queued in memory,
   // and only flag/context/diagnostic state persists.
   { type: "localStorage", name: "ld:<client-side-id>:<context>", platform: "LaunchDarkly", usage: "Cached flag evaluations for the current context (suffix is the context key/hash, or the base64-encoded context)." },
   { type: "localStorage", name: "ld:<client-side-id>:$diagnostics", platform: "LaunchDarkly", usage: "Persisted diagnostics accumulator state (stream init/ping stats)." },
@@ -796,11 +796,11 @@ export default function Insights() {
       (pair.update === "granted" && pair.default === "denied") ||
       (pair.update === "denied" && pair.default === "granted");
     const base = pair.effective === "granted" ? "Allowed" : pair.effective === "denied" ? "Off" : "Not set yet";
-    return changed ? `${base} — changed` : base;
+    return changed ? `${base}: changed` : base;
   };
   const guideGcdLetterPair = (char: string) => decodeGcd(`13${char}3${char}3${char}3${char}5l1`)?.types[0];
   const guideGcdScenarios = [
-    { id: "default-off", label: "Nothing chosen yet — everything off by default", value: "13p3p3p3p5l1" },
+    { id: "default-off", label: "Nothing chosen yet: everything off by default", value: "13p3p3p3p5l1" },
     { id: "allowed-all", label: "Visitor allowed all", value: "13r3r3r3r5l1" },
     { id: "analytics-only", label: "Visitor allowed analytics only", value: "13q3r3q3q5l1" },
     { id: "allowed-from-start", label: "Everything allowed from the start", value: "13t3t3t3t5l1" },
@@ -937,7 +937,7 @@ export default function Insights() {
       <section id="insights-regional-regimes" className="scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:p-6" data-testid="regional-consent-regimes" aria-label="Regional consent regimes">
         <div className="flex items-center gap-2">
           <Globe className="size-5 text-[#0071E3]" />
-          <h2 className="text-lg font-semibold">Regional consent regimes — same visitor, different rules</h2>
+          <h2 className="text-lg font-semibold">Regional consent regimes: same visitor, different rules</h2>
         </div>
         <div className="mt-3 space-y-3" data-testid="regional-regimes-intro">
           <p className="text-sm leading-relaxed text-[#6E6E73]">
@@ -1015,7 +1015,7 @@ export default function Insights() {
           ))}
         </div>
         <p className="mt-3 text-xs leading-snug text-[#86868B]">
-          Also shaping the map: Japan (APPI) · South Korea (PIPA) — each with its own consent and transfer rules.
+          Also shaping the map: Japan (APPI) · South Korea (PIPA): each with its own consent and transfer rules.
           Demo simulates EU · California · Global (Event Dock → Consent scenario, top of consent panel).
         </p>
       </section>
@@ -1023,7 +1023,7 @@ export default function Insights() {
                         <section id="insights-consent-library" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="consent-library" aria-label="Consent library">
         <div className="flex items-center gap-2">
           <ShieldCheck className="size-5 text-[#0071E3]" />
-          <h2 className="text-lg font-semibold">Consent library — follow consent from the visitor’s choice to the codes on every hit</h2>
+          <h2 className="text-lg font-semibold">Consent library: follow consent from the visitor’s choice to the codes on every hit</h2>
         </div>
         <Tabs value={consentTab} onValueChange={changeConsentTab} className="mt-4" data-testid="consent-library-tabs">
           <div className="w-full">
@@ -1150,7 +1150,7 @@ export default function Insights() {
                     analytics_storage · ad_user_data · ad_personalization.)
                   </li>
                   <li>
-                    <span className="font-bold text-[#424245]">Each type gates a different thing, independently</span> — analytics
+                    <span className="font-bold text-[#424245]">Each type gates a different thing, independently</span>: analytics
                     storage, advertising storage, sending user data for ads, personalized advertising, personalization storage,
                     functionality storage, or security storage.
                   </li>
@@ -1171,7 +1171,7 @@ export default function Insights() {
               Every Google hit carries consent codes: <span className="font-mono font-semibold text-[#424245]">gcs</span> is the 30-second
               headline, <span className="font-mono font-semibold text-[#424245]">gcd</span> the full history,{" "}
               <span className="font-mono font-semibold text-[#424245]">gcu</span> a &ldquo;something just changed&rdquo; flag. Five short
-              tabs — start with the four consent types, follow how a hit gets its codes, learn to read them, then decode one yourself.
+              tabs: start with the four consent types, follow how a hit gets its codes, learn to read them, then decode one yourself.
             </p>
 
 <article className="mt-4 rounded-xl bg-[#F5F5F7] p-4" data-testid="consent-workflow" aria-label="How consent codes are produced">
@@ -1185,7 +1185,7 @@ export default function Insights() {
                 >
                   <title id="consent-workflow-illustration-title">Banner click sends a consent update, shown on the next Google hit</title>
                   <desc id="consent-workflow-illustration-desc">
-                    A web page shows a privacy banner, starting from the default consent state gcs G100 and gcd 13p3p3p3p5l1 —
+                    A web page shows a privacy banner, starting from the default consent state gcs G100 and gcd 13p3p3p3p5l1:
                     everything off. The visitor clicks Allow all, sending this code:
                     gtag(&apos;consent&apos;, &apos;update&apos;, {"{"} analytics_storage, ad_storage, ad_user_data and ad_personalization all
                     &apos;granted&apos; {"}"}). The next Google hit carries short codes describing the choice, and gcu=1 flags that a choice
@@ -1213,7 +1213,7 @@ export default function Insights() {
                     <text x="178" y="189" textAnchor="middle" fontSize="10" fontWeight="700" fill="#0058B0">Analytics only</text>
                     <circle cx="256" cy="148" r="9" fill="#30D158" stroke="#FFFFFF" strokeWidth="2" />
                     <path d="M252 148 l3 3 l5 -6" fill="none" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    <text x="142" y="238" textAnchor="middle" fontSize="11" fill="#86868B">Default — everything off</text>
+                    <text x="142" y="238" textAnchor="middle" fontSize="11" fill="#86868B">Default: everything off</text>
 
                     <rect x="304" y="24" width="252" height="192" rx="12" fill="#FFFFFF" stroke="#D6D6DB" />
                     <text x="320" y="53" fontSize="13" fontWeight="700" fill="#424245">Visitor grants</text>
@@ -1257,8 +1257,8 @@ export default function Insights() {
                   </g>
                 </svg>
                 <figcaption className="mt-2 text-xs leading-relaxed text-[#6E6E73]">
-                  Consent starts off by default (<span className="font-mono font-semibold">G100</span> — everything off). The visitor
-                  grants a choice, a consent update sends it, and the next Google hit carries codes describing it —{" "}
+                  Consent starts off by default (<span className="font-mono font-semibold">G100</span>: everything off). The visitor
+                  grants a choice, a consent update sends it, and the next Google hit carries codes describing it:{" "}
                   <span className="font-mono font-semibold">gcu=1</span> flags a choice that just changed.
                 </figcaption>
               </figure>
@@ -1267,7 +1267,7 @@ export default function Insights() {
                 onClick={() => changeConsentTab("guide")}
                 className="mt-3 inline-flex items-center gap-1.5 text-xs font-semibold text-[#0058B0] hover:underline"
               >
-                Next: read what those codes mean — tab 3 · Read the codes <ArrowRight className="size-3.5" />
+                Next: read what those codes mean: tab 3 · Read the codes <ArrowRight className="size-3.5" />
               </button>
 
               </article>
@@ -1277,12 +1277,12 @@ export default function Insights() {
             <div className="space-y-4">
               <GoogleSpecificBadge testId="consent-google-badge-guide" />
               <p className="max-w-3xl text-sm leading-relaxed text-[#6E6E73]" data-testid="consent-guide-intro">
-                Two codes, two zoom levels. <span className="font-mono font-semibold text-[#424245]">gcs</span> is the quick headline —
+                Two codes, two zoom levels. <span className="font-mono font-semibold text-[#424245]">gcs</span> is the quick headline:
                 read it from the table. <span className="font-mono font-semibold text-[#424245]">gcd</span> gives the history for all
-                four consent types — read the second letter of each pair.
+                four consent types: read the second letter of each pair.
               </p>
               <article className="rounded-xl bg-[#F5F5F7] p-4" data-testid="consent-gcs">
-                <h3 className="font-mono text-sm font-bold">gcs — the quick headline</h3>
+                <h3 className="font-mono text-sm font-bold">gcs: the quick headline</h3>
                 <figure className="mx-auto mt-3 w-full max-w-2xl" data-testid="consent-gcs-format-illustration">
                   <svg
                     viewBox="0 0 640 176"
@@ -1343,7 +1343,7 @@ export default function Insights() {
               </article>
 
 <article className="rounded-xl bg-[#F5F5F7] p-4" data-testid="consent-gcd">
-                <h3 className="font-mono text-sm font-bold">gcd — the full story, type by type</h3>
+                <h3 className="font-mono text-sm font-bold">gcd: the full story, type by type</h3>
                 <p className="mt-1 max-w-3xl text-xs leading-relaxed text-[#6E6E73]">
                   <span className="font-mono font-semibold text-[#424245]">gcd</span> asks the same question four times, once per
                   consent type: <strong>What was the starting state, and did the visitor change it?</strong> The answer is in the{" "}
@@ -1396,7 +1396,7 @@ export default function Insights() {
                     <span className="font-mono font-semibold text-[#0058B0]">r</span>{" "}
                     <span className="font-mono font-semibold text-[#0058B0]">r</span>{" "}
                     <span className="font-mono font-semibold text-[#0058B0]">r</span>{" "}
-                    <span className="font-mono font-semibold text-[#0058B0]">r</span> — the same history for all four types.
+                    <span className="font-mono font-semibold text-[#0058B0]">r</span>: the same history for all four types.
                   </figcaption>
                 </figure>
 
@@ -1504,7 +1504,7 @@ export default function Insights() {
                 onClick={() => changeConsentTab("decode")}
                 className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0058B0] hover:underline"
               >
-                Next: try decoding one yourself — tab 4 · Decode <ArrowRight className="size-3.5" />
+                Next: try decoding one yourself: tab 4 · Decode <ArrowRight className="size-3.5" />
               </button>
             </div>
           </TabsContent>
@@ -1517,10 +1517,10 @@ export default function Insights() {
                 <GoogleSpecificBadge testId="consent-google-badge-decode" />
               </div>
               <p className="mt-1 max-w-2xl text-xs leading-relaxed text-[#33506E]">
-                You have seen how hits get their codes (tab 2) and how to read them (tab 3) — now try it. Paste a{" "}
+                You have seen how hits get their codes (tab 2) and how to read them (tab 3): now try it. Paste a{" "}
                 <span className="font-mono font-semibold">gcs</span> or <span className="font-mono font-semibold">gcd</span> value,
                 or a full collect URL from DevTools → Network (it finds <span className="font-mono font-semibold">gcs=</span>/
-                <span className="font-mono font-semibold">gcd=</span> for you) — or tap an example:
+                <span className="font-mono font-semibold">gcd=</span> for you): or tap an example:
               </p>
               <div className="mt-3 flex flex-wrap gap-1.5">
                 {DECODER_EXAMPLES.map((value) => (
@@ -1554,7 +1554,7 @@ export default function Insights() {
                 ) : decodedConsentParam.kind === "gcs" ? (
                   <div className="space-y-1.5 text-xs leading-relaxed text-[#6E6E73]">
                     <p>
-                      <span className="font-mono font-semibold text-[#424245]">{decodedConsentParam.raw}</span> — version char{" "}
+                      <span className="font-mono font-semibold text-[#424245]">{decodedConsentParam.raw}</span>: version char{" "}
                       <span className="font-mono">{decodedConsentParam.versionChar}</span> (gtag.js sends{" "}
                       <span className="font-mono">1</span>), then:
                     </p>
@@ -1568,7 +1568,7 @@ export default function Insights() {
                 ) : (
                   <div className="space-y-3">
                     <p className="text-xs leading-relaxed text-[#6E6E73]">
-                      <span className="font-mono font-semibold text-[#424245]">{decodedConsentParam.raw}</span> — prefix{" "}
+                      <span className="font-mono font-semibold text-[#424245]">{decodedConsentParam.raw}</span>: prefix{" "}
                       <span className="font-mono">{decodedConsentParam.prefixChar}</span>, four type pairs, trailer{" "}
                       <span className="font-mono">
                         {decodedConsentParam.trailer.flagsChar}
@@ -1752,7 +1752,7 @@ export default function Insights() {
       <section id="insights-cmp-interoperability" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cmp-interoperability" aria-label="CMP interoperability">
         <div className="flex items-center gap-2">
           <ArrowLeftRight className="size-5 text-[#0071E3]" />
-          <h2 className="text-lg font-semibold">CMP interoperability — how a consent banner talks to your tags</h2>
+          <h2 className="text-lg font-semibold">CMP interoperability: how a consent banner talks to your tags</h2>
         </div>
         <p className="mt-1 text-sm leading-relaxed text-[#6E6E73]">
           Most websites use a Consent Management Platform (CMP) to collect and store consent choices, instead of
@@ -1839,14 +1839,14 @@ export default function Insights() {
           </svg>
           <figcaption className="mt-2 text-xs leading-relaxed text-[#6E6E73]">
             One answer, four stops: the visitor decides in the CMP banner, the CMP captures and stamps that signal,
-            broadcasts it on the page for any tag to read, and Google Consent Mode translates the mapped purposes —
+            broadcasts it on the page for any tag to read, and Google Consent Mode translates the mapped purposes:
             so the codes on later Google hits tell the same story.
           </figcaption>
         </figure>
         <article className="mt-4 rounded-xl bg-[#F5F5F7] p-4 ring-1 ring-[#E5E5EA]" data-testid="cmp-consents-table">
           <h3 className="text-sm font-bold">Reading the <span className="font-mono">consents</span> object</h3>
           <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
-            The CMP publishes one true/false per TCF purpose — <span className="font-mono font-semibold text-[#424245]">true</span> means
+            The CMP publishes one true/false per TCF purpose: <span className="font-mono font-semibold text-[#424245]">true</span> means
             the visitor allowed that purpose, <span className="font-mono font-semibold text-[#424245]">false</span> (or missing) means they
             did not. These are the six purposes this demo uses:
           </p>
@@ -1862,11 +1862,11 @@ export default function Insights() {
               <tbody>
                 {[
                   ["1", "Store or access information on a device", "Saving or reading cookies and local storage on the visitor’s device.", "Advertising*"],
-                  ["2", "Select basic ads", "Choosing which ad to show from the page context — not from a profile of the person.", "Advertising*"],
+                  ["2", "Select basic ads", "Choosing which ad to show from the page context: not from a profile of the person.", "Advertising*"],
                   ["3", "Create profiles for personalized ads", "Building a profile of the visitor’s interests from browsing behaviour.", "Personalization†"],
                   ["4", "Select personalized ads", "Choosing ads matched to that profile.", "Personalization†"],
                   ["7", "Measure advertising performance", "Counting ad views and clicks so advertisers can tell whether ads worked.", "Advertising*"],
-                  ["9", "Understand audiences through statistics", "Aggregated audience measurement — how many people came and what content performed.", "Analytics"],
+                  ["9", "Understand audiences through statistics", "Aggregated audience measurement: how many people came and what content performed.", "Analytics"],
                 ].map(([num, label, covers, toward]) => (
                   <tr key={num} className="border-b border-[#E5E5EA] last:border-b-0 align-top">
                     <td className="whitespace-nowrap px-3 py-2">
@@ -1931,7 +1931,7 @@ export default function Insights() {
           <h2 className="text-lg font-semibold">Cookies &amp; browser storage</h2>
         </div>
         <p className="mt-1 text-sm text-[#6E6E73]">
-          Common analytics cookies and this demo's browser-storage keys. Cookie names and availability vary by SDK version, configuration, and enabled features; these are reference entries, not values detected in this tab. Fathom Analytics is cookieless — its only browser-storage entry is the local opt-out flag.
+          Common analytics cookies and this demo's browser-storage keys. Cookie names and availability vary by SDK version, configuration, and enabled features; these are reference entries, not values detected in this tab. Fathom Analytics is cookieless: its only browser-storage entry is the local opt-out flag.
         </p>
         <label htmlFor="browser-storage-search" className="sr-only">Search cookie or storage key name</label>
         <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-end sm:max-w-2xl">

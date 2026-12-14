@@ -59,7 +59,7 @@ export const DEMO_CUSTOMER = {
 } as const;
 
 /**
- * Predefined advanced-matching keys (Meta's parameter set — ad platforms only
+ * Predefined advanced-matching keys (Meta's parameter set: ad platforms only
  * accept these, so Config offers a dropdown instead of free-text keys).
  * Canonical stored keys are the short forms; `format` states the value shape
  * each platform expects (builders normalize plain values to it at send time).
@@ -169,7 +169,7 @@ export function saveLastShipping(shipping: ShippingInfo): void {
   try {
     localStorage.setItem(LAST_SHIPPING_KEY, JSON.stringify(shipping));
   } catch {
-    // storage unavailable (private mode quota etc.) — demo continues without it
+    // storage unavailable (private mode quota etc.): demo continues without it
   }
 }
 
@@ -191,7 +191,7 @@ export function clearLastShipping(): void {
   try {
     localStorage.removeItem(LAST_SHIPPING_KEY);
   } catch {
-    // storage unavailable — nothing to clear
+    // storage unavailable: nothing to clear
   }
 }
 
@@ -268,7 +268,7 @@ export function shippingDefaultsFromMatchData(rows: KeyValue[]): ShippingInfo {
   };
 }
 
-/** One-click demo stacks. IDs are placeholders — swap in real ones to see green lights. */
+/** One-click demo stacks. IDs are placeholders: swap in real ones to see green lights. */
 export const PRESETS: Preset[] = [
   {
     id: "commerce-measurement",

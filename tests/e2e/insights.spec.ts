@@ -62,9 +62,9 @@ test('section titles: regional first, consent library title is not Google-specif
     ids.map((id) => document.getElementById(id)?.querySelector('h2')?.textContent?.trim() ?? null),
     [...SECTION_IDS],
   );
-  expect(headings[0]).toBe('Regional consent regimes — same visitor, different rules');
+  expect(headings[0]).toBe('Regional consent regimes: same visitor, different rules');
   expect(headings[1]).toBe(
-    'Consent library — follow consent from the visitor’s choice to the codes on every hit',
+    'Consent library: follow consent from the visitor’s choice to the codes on every hit',
   );
   expect(headings[1]).not.toContain('Google');
   expect(headings[2]).toContain('CMP interoperability');
@@ -78,7 +78,7 @@ test('regional intro explains concrete differences without dashes or "same store
   expect(text).toContain('Across digital touchpoints');
   expect(text).toContain('Three things change by region');
   expect(text).not.toContain('same store');
-  expect(text).not.toContain('—');
+  expect(text).not.toContain('\u2014');
 });
 
 test('CMP try-in-demo copy is plain: no casual verbs, no TC-string certification jargon', async ({ page }) => {

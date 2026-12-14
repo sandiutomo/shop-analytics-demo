@@ -59,7 +59,7 @@ export default function Cart() {
   const items = cart.map((l) => toItem(l.product, l.quantity));
 
   // Shipping identity fields are READ-ONLY and reflect the effective Customer
-  // match data — last order's shipping (itself populated from Config), else
+  // match data: last order's shipping (itself populated from Config), else
   // saved Config match data (editing first_name in Config changes the
   // checkout name), else the demo persona. Editing happens in Config only,
   // so checkout user_data always matches the advanced-matching config.
@@ -194,7 +194,7 @@ export default function Cart() {
       // final order shipping (already published since checkout entry).
       stashEcUserDataForGtm(order.shipping);
       // No purchase track here: ThankYou fires it on mount, after its own
-      // page_view — so page_view always precedes purchase in the log.
+      // page_view: so page_view always precedes purchase in the log.
       clearCart();
       navigate(`/thank-you/${order.id}`);
     },
@@ -258,7 +258,7 @@ export default function Cart() {
           </section>
 
           <Section n={1} title="Shipping" done={shippingDone} active={!shippingDone}>
-            <p className="mb-4 text-xs leading-relaxed text-[#86868B]" data-testid="checkout-shipping-locked-note">Prefilled from Customer match data on the Config page and locked — edit it there to change these details.</p>
+            <p className="mb-4 text-xs leading-relaxed text-[#86868B]" data-testid="checkout-shipping-locked-note">Prefilled from Customer match data on the Config page and locked: edit it there to change these details.</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field id="name" label="Full name" value={shipping.full_name} onChange={setS("full_name")} testid="checkout-shipping-name-input" readOnly />
               <Field id="email" label="Email" type="email" value={shipping.email} onChange={setS("email")} testid="checkout-shipping-email-input" readOnly />
@@ -371,7 +371,7 @@ export default function Cart() {
                   {freeExpressEligible
                     ? shipping.shipping_tier === "Express"
                       ? "Express is Rp0 on this order. The server checks the discounted-subtotal threshold before waiving the fee."
-                      : "Threshold reached — choose Express and the Rp150.000 fee is waived."
+                      : "Threshold reached: choose Express and the Rp150.000 fee is waived."
                     : `Free Express applies at ${idr(FREE_EXPRESS_THRESHOLD_IDR)} discounted subtotal (after coupon, before tax).`}
                 </p>
               </div>

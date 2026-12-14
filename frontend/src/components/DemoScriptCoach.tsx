@@ -53,7 +53,7 @@ export default function DemoScriptCoach() {
     try {
       sessionStorage.removeItem(COACH_STORAGE_KEY);
     } catch {
-      /* storage unavailable — tour state is only in this tab anyway */
+      /* storage unavailable: tour state is only in this tab anyway */
     }
     setState(null);
   };

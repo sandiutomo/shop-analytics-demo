@@ -201,7 +201,7 @@ export interface HitInfo {
   viaGateway?: boolean;
 }
 
-/** A vendor-automatic hit observed on the wire (e.g. GA4 session_start) — never dispatched/logged by the demo. */
+/** A vendor-automatic hit observed on the wire (e.g. GA4 session_start): never dispatched/logged by the demo. */
 export interface AutoHit {
   name: string;
   platform: Platform;
@@ -222,7 +222,7 @@ export interface ConsentCodes {
 }
 
 /** Enhanced-conversions outcome for a dispatch whose code carried `user_data`. errors = decoded `em` codes;
- *  emPresent = the observed hit actually carried an `em` parameter (false until a hit is seen — e.g. a GTM
+ *  emPresent = the observed hit actually carried an `em` parameter (false until a hit is seen: e.g. a GTM
  *  container that never maps the pushed `user_data` into its tags). */
 export interface EcInfo {
   attached: boolean;

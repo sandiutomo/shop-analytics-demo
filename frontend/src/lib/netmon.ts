@@ -22,7 +22,7 @@ interface Expectation {
   heldTimer?: ReturnType<typeof setTimeout>;
 }
 
-/** Gateway-served gtag uses relative collect URLs (`/metrics/ga/g/c?…`) — absolutize before matching. */
+/** Gateway-served gtag uses relative collect URLs (`/metrics/ga/g/c?…`): absolutize before matching. */
 export const absUrl = (u: string): string => {
   try {
     return typeof location !== "undefined" ? new URL(u, location.href).href : u;
@@ -145,7 +145,7 @@ async function bodyToText(body: unknown): Promise<string> {
     if (body instanceof FormData) return [...body.entries()].map(([k, v]) => `${k}=${String(v)}`).join("&");
     if (body instanceof ArrayBuffer || ArrayBuffer.isView(body)) return new TextDecoder().decode(body as ArrayBuffer);
   } catch {
-    /* unreadable body — URL still counts */
+    /* unreadable body: URL still counts */
   }
   return "";
 }
@@ -207,7 +207,7 @@ function emit(hit: RawHit) {
     if (!matchesPlatform(e.platform, hit.url) || hit.time < e.since - 50) return true;
     if (!e.tests.every((t) => t.test(hit.text))) return true;
     // GTG: Google tags often fire both a direct hit and a gateway hit for one event.
-    // Prefer the gateway hit — hold a direct match briefly for its gateway twin.
+    // Prefer the gateway hit: hold a direct match briefly for its gateway twin.
     if (googleGatewayPattern && GOOGLE_PLATFORMS.includes(e.platform) && !isGatewayUrl(hit.url)) {
       if (!e.heldHit) {
         e.heldHit = hit;
@@ -233,7 +233,7 @@ export function installNetMon() {
   installed = true;
 
   // Vendor SDKs (e.g. Adobe alloy) leave rejected promises when a request is blocked or an ID is
-  // invalid. Those are expected in this demo — keep them in the console, not as app crashes.
+  // invalid. Those are expected in this demo: keep them in the console, not as app crashes.
   window.addEventListener("error", (e) => {
     if (/Identity cookie not found|\[alloy\]/i.test(e.message ?? "")) {
       e.preventDefault();
@@ -253,7 +253,7 @@ export function installNetMon() {
     const url = absUrl(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     if (isBlocked(url)) {
       record(url, init?.body, Date.now(), null, false, "fetch");
-      return Promise.reject(new TypeError(`Failed to fetch — ${BLOCK_NOTE}`));
+      return Promise.reject(new TypeError(`Failed to fetch: ${BLOCK_NOTE}`));
     }
     const p = origFetch(input, init);
     if (matchesAny(url)) {

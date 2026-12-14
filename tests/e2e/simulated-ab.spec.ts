@@ -85,7 +85,7 @@ test('Config: Simulated A/B test toggle fills the fake preset and swaps the disc
     '30% of simulated visitors → control · 70% → treatment',
   );
 
-  // Nothing saved in this spec — draft-only.
+  // Nothing saved in this spec: draft-only.
   expect(errors).toEqual([]);
 });
 
@@ -129,7 +129,7 @@ for (const c of SIMULATED_CASES) {
     const vendorRequests: string[] = [];
     page.on('request', (req) => {
       const url = req.url();
-      // External vendor hosts only — localhost serves the app's own assets (logos, Vite deps).
+      // External vendor hosts only: localhost serves the app's own assets (logos, Vite deps).
       let host = '';
       try { host = new URL(url).hostname; } catch { return; }
       if (host === 'localhost' || host === '127.0.0.1') return;

@@ -39,7 +39,7 @@ export interface UserDataSource {
 // Platforms whose per-platform Config toggle (`user_data_enabled`) gates
 // sending customer match data: Google UPD/enhanced conversions for GA4 +
 // Google Ads, advanced matching for the ad pixels (Meta/TikTok/OpenAI/Snap/X).
-// GTM is deliberately NOT here: it has no toggle — checkout user_data is
+// GTM is deliberately NOT here: it has no toggle: checkout user_data is
 // always stashed in sessionStorage (consent-gated via userDataAllowed below)
 // for the container to read via a Custom JS variable.
 export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "googleads", "fbpixel", "tiktok", "openai", "snappixel", "xpixel"];
@@ -131,7 +131,7 @@ export function buildUserData(source: UserDataSource): UserDataObject | undefine
  * UPD is consented first-party data: GA4 attaches under analytics_storage;
  * Google Ads conversions and the ad pixels (Meta/TikTok/OpenAI/Snap/X) attach
  * under ad_user_data (the advertising purpose). GTM has no destination of
- * its own — its container may fire GA4 and/or Ads tags — so GTM requires
+ * its own: its container may fire GA4 and/or Ads tags: so GTM requires
  * BOTH analytics_storage and ad_user_data granted. Without a consent
  * requirement everything attaches. The GA4 debug-mode override (which
  * grants analytics_storage for DebugView) must NOT unlock user data, so
@@ -152,19 +152,19 @@ export function userDataAllowed(platform: Platform, consent: Consent | null, req
  * Google reports enhanced-conversions problems in the `em` parameter of the
  * outgoing hit (conversion ping / GA4 collect). Verified against gtag.js
  * source: every `em` value starts with the version marker `tv.1` (always
- * present, never an error — likewise `tvd.1` in the `emd` metadata param),
+ * present, never an error: likewise `tvd.1` in the `emd` metadata param),
  * followed by `~`-joined `<field>.<value>` tokens. A field that fails
  * carries an `eN` code instead of its hashed value (`em.e0`, `pn.e2`, …),
  * and a page-level failure is a single global token (`ec.e3`):
- *   e0 — formatting validation failed (invalid format or non-string value)
- *   e1 — SHA-256 hashing unavailable (no crypto.subtle, legacy browser)
- *   e2 — SHA-256 hashing failed
- *   e3 — page served over HTTP, not HTTPS (global `ec.e3` token)
+ *   e0: formatting validation failed (invalid format or non-string value)
+ *   e1: SHA-256 hashing unavailable (no crypto.subtle, legacy browser)
+ *   e2: SHA-256 hashing failed
+ *   e3: page served over HTTP, not HTTPS (global `ec.e3` token)
  * A clean `em` (tv.1 + hashed/plain field values) means EC data was accepted.
  */
 export const EC_EM_ERRORS: Record<string, string> = {
   e0: "failed formatting validation",
-  e1: "SHA-256 hashing unavailable (no crypto.subtle — legacy browser)",
+  e1: "SHA-256 hashing unavailable (no crypto.subtle: legacy browser)",
   e2: "SHA-256 hashing failed",
   e3: "page is served over HTTP, not HTTPS",
 };
@@ -200,7 +200,7 @@ export interface EcEmParse {
 
 /**
  * Parse an `em` value (may list several codes) into known EC errors. Only a
- * whole token value of exactly `e0`–`e3` counts — so the `tv.1` version
+ * whole token value of exactly `e0`–`e3` counts: so the `tv.1` version
  * marker, 43-char hashes containing "e0"-like substrings, and plain values
  * (city/postal_code/country are sent unhashed) never false-positive.
  */
@@ -217,7 +217,7 @@ export function parseEcEm(raw: string | null | undefined): EcEmParse {
     if (errors.some((e) => e.code === code)) continue;
     const errCode = fieldMatch ? fieldMatch[3] : token;
     const fieldName = fieldMatch ? EC_EM_FIELDS[fieldMatch[1]] : undefined;
-    errors.push({ code, label: fieldName ? `${fieldName} — ${EC_EM_ERRORS[errCode]}` : EC_EM_ERRORS[errCode] });
+    errors.push({ code, label: fieldName ? `${fieldName}: ${EC_EM_ERRORS[errCode]}` : EC_EM_ERRORS[errCode] });
   }
   return { present: true, errors };
 }

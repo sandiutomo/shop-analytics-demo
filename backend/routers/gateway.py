@@ -3,7 +3,7 @@
 Official self-service GTG ("gateway for advertisers") pattern: the public
 measurement path is preserved verbatim on Google's fps.goog origin, which
 identifies the tag from the subdomain (g-<id>.fps.goog / gtm-<id>.fps.goog /
-aw-<id>.fps.goog — never ALSO send X-Gtg-Tag-Id, fps rejects both). Visitor
+aw-<id>.fps.goog: never ALSO send X-Gtg-Tag-Id, fps rejects both). Visitor
 geo must be supplied via X-Forwarded-Country/Region/Geolocation headers;
 on Vercel those come from the x-vercel-ip-* request headers. Incoming
 client-supplied geo headers are stripped (spoof-proof), then ours are set.

@@ -86,11 +86,54 @@ test('pricing legend and per-platform pricing tiers are shown and searchable', a
   await search.fill('');
 });
 
+test('consent toggle description swaps and removed Config labels stay gone', async ({ page }) => {
+  const desc = page.getByTestId('config-require-consent-description');
+  const toggle = page.getByTestId('config-require-consent-switch');
+  await toggle.scrollIntoViewIfNeeded();
+  await expect(desc).toBeVisible();
+
+  const waitText = 'Tags wait for the visitor’s consent before firing; Google tags load right away but stay quiet until consent is given.';
+  const noBannerText = 'No banner. Tags fire immediately.';
+
+  if ((await toggle.getAttribute('aria-checked')) === 'true') {
+    await expect(desc).toHaveText(waitText);
+    await toggle.click();
+    await expect(desc).toHaveText(noBannerText);
+    await toggle.click();
+    await expect(desc).toHaveText(waitText);
+  } else {
+    await expect(desc).toHaveText(noBannerText);
+    await toggle.click();
+    await expect(desc).toHaveText(waitText);
+    await toggle.click();
+    await expect(desc).toHaveText(noBannerText);
+  }
+
+  // Removed clutter stays removed: summary pill, identify note, pricing
+  // footnote, and the consent Status line.
+  await expect(page.getByTestId('config-event-user-data-summary')).toHaveCount(0);
+  await expect(page.locator('body')).not.toContainText('identify(user_id) on load');
+  await expect(page.locator('body')).not.toContainText('Simplified guide: check vendor pricing.');
+  await expect(page.locator('body')).not.toContainText('Status:');
+});
+
 test('enabling Mixpanel reveals group extra field and autocapture dropdown', async ({ page }) => {
   await page.getByTestId('config-platform-search-input').fill('mixpanel');
   await page.getByTestId('config-platform-checkbox-mixpanel').check();
 
   await expect(page.getByTestId('config-configure-section')).toBeVisible();
+  // Configure selected merged into the Launch panel, with no pricing pill.
+  await expect(page.getByTestId('config-launch-panel').getByTestId('config-configure-section')).toBeVisible();
+  await expect(page.getByTestId('config-pricing-badge-mixpanel')).toHaveCount(0);
+  // Icon declutter: no Launch platform icon stack, text-only Configure tabs.
+  await expect(page.getByTestId('config-launch-stacks')).toHaveCount(0);
+  await expect(page.getByTestId('config-configure-tab-mixpanel').locator('img')).toHaveCount(0);
+  // Platform name sits below the "Configure selected" heading, not beside it.
+  const titleBox = await page.getByTestId('config-configure-title').boundingBox();
+  const labelBox = await page.getByTestId('config-configure-platform-label').boundingBox();
+  expect(titleBox).not.toBeNull();
+  expect(labelBox).not.toBeNull();
+  expect(labelBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
   await expect(page.getByTestId('config-extra-input-mixpanel')).toBeVisible();
   await expect(page.getByTestId('config-autocapture-switch-mixpanel')).toBeVisible();
 

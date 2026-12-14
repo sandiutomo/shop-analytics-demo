@@ -22,10 +22,10 @@ import type { TcfPurposeConsents } from "@/lib/consent";
 const STATE: Record<NetState, { color: string; label: string; pulse?: boolean }> = {
   sent: { color: "#30D158", label: "Request left the browser" },
   pending: { color: "#FFD60A", label: "Waiting for network request…", pulse: true },
-  held: { color: "#8E8E93", label: "Held — awaiting consent", pulse: true },
+  held: { color: "#8E8E93", label: "Held: awaiting consent", pulse: true },
   blocked: { color: "#FF453A", label: "Request failed / blocked" },
   not_seen: { color: "#FF453A", label: "No request seen" },
-  dropped: { color: "#FF453A", label: "Not sent — consent declined" },
+  dropped: { color: "#FF453A", label: "Not sent: consent declined" },
   na: { color: "#636366", label: "No request expected" },
 };
 
@@ -62,7 +62,7 @@ function decodeGcdTitle(gcd: string): string | undefined {
 function StatusBar({ d, index }: { d: Dispatch; index: number }) {
   const st = STATE[d.status];
   // EC badge lives in the row header beside the event name (aggregated across
-  // dispatches, like the GTG badge) — see EventRow.ecBadge.
+  // dispatches, like the GTG badge): see EventRow.ecBadge.
   const decodedGcs = d.consentCodes ? decodeGcs(d.consentCodes.gcs) : null;
   return (
     <div className="mb-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px]" data-testid={`event-log-item-${index}-net-${d.platform}`}>
@@ -79,7 +79,7 @@ function StatusBar({ d, index }: { d: Dispatch; index: number }) {
       {d.consentCodes && (
         <div className="mt-1.5" data-testid={`event-log-item-${index}-consent-codes-${d.platform}`}>
           <p className="flex flex-wrap items-center gap-1.5">
-            <span className="text-[#98989D]">Diagnostic — current:</span>
+            <span className="text-[#98989D]">Diagnostic: current:</span>
             <span className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 font-mono text-[10.5px] text-[#D1D1D6]">gcs {d.consentCodes.gcs}</span>
             <span className="rounded-md border border-white/10 bg-black/30 px-1.5 py-0.5 font-mono text-[10.5px] text-[#D1D1D6]" title={decodeGcdTitle(d.consentCodes.gcd)}>gcd {d.consentCodes.gcd}</span>
           </p>
@@ -112,7 +112,7 @@ function ReplayLink({ s, testid }: { s: ReplaySession; testid: string }) {
           toast.success(`${PLATFORM_META[s.platform].short} session ID copied`);
         }}
         className="max-w-40 truncate font-mono text-[11px] text-[#D1D1D6] hover:text-white"
-        title={`${s.id} — click to copy`}
+        title={`${s.id}: click to copy`}
         data-testid={testid}
       >
         {s.id}
@@ -126,7 +126,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
   const [tab, setTab] = useState<Platform | undefined>(evt.dispatches[0]?.platform);
   const [copied, setCopied] = useState(false);
   const current = evt.dispatches.find((d) => d.platform === tab) ?? evt.dispatches[0];
-  // GTG badge beside the event name: aggregates this event's Google dispatches —
+  // GTG badge beside the event name: aggregates this event's Google dispatches:
   // green when any Google hit left via the first-party gateway path and landed.
   const gtgBadge = (() => {
     if (!gtgEnabled) return null;
@@ -139,7 +139,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
     return { label: "GTG bypassed", color: "#FFD60A", title: "Gateway is enabled but this hit went directly to Google, not via the first-party path" };
   })();
   // EC badge beside the event name (side by side with GTG): aggregates this
-  // event's dispatches where Enhanced Conversions was active — green when a
+  // event's dispatches where Enhanced Conversions was active: green when a
   // hit carried a clean `em`, red with decoded codes when Google flagged
   // field problems, amber when EC was pushed but the hit carried no `em`.
   // Only shown once a hit is observed (pending/not-seen dispatches stay bare).
@@ -147,14 +147,14 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
     const attached = evt.dispatches.filter((d) => d.ec?.attached);
     if (!attached.length) return null;
     const detail = attached
-      .map((d) => `${PLATFORM_META[d.platform].short}: ${d.ec?.errors.length ? d.ec.errors.map((e) => `${e.code} — ${e.label}`).join("; ") : d.status === "sent" ? (d.ec?.emPresent ? "em on hit" : "no em on hit yet") : d.status}`)
+      .map((d) => `${PLATFORM_META[d.platform].short}: ${d.ec?.errors.length ? d.ec.errors.map((e) => `${e.code}: ${e.label}`).join("; ") : d.status === "sent" ? (d.ec?.emPresent ? "em on hit" : "no em on hit yet") : d.status}`)
       .join(" · ");
     if (attached.some((d) => d.ec?.errors.length))
-      return { label: "EC error", color: "#FF453A", title: `Enhanced conversions data error — ${detail}` };
+      return { label: "EC error", color: "#FF453A", title: `Enhanced conversions data error: ${detail}` };
     if (attached.some((d) => d.status === "sent" && d.ec?.emPresent))
-      return { label: "EC sent", color: "#30D158", title: `Enhanced conversions sent — Google received user_data (em on hit). ${detail}` };
+      return { label: "EC sent", color: "#30D158", title: `Enhanced conversions sent: Google received user_data (em on hit). ${detail}` };
     if (attached.some((d) => d.status === "sent"))
-      return { label: "EC no em", color: "#FF9F0A", title: `EC data pushed — no em on hit yet: Google didn’t receive user_data on this hit. ${detail}` };
+      return { label: "EC no em", color: "#FF9F0A", title: `EC data pushed: no em on hit yet: Google didn’t receive user_data on this hit. ${detail}` };
     return null;
   })();
 
@@ -319,7 +319,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
   );
 }
 
-/** Floating, draggable widget that overlays the page — it never takes layout space. */
+/** Floating, draggable widget that overlays the page: it never takes layout space. */
 export default function EventDock() {
   const { events, clearEvents, config, dockOpen, setDockOpen, blocked, toggleBlocked, recording, consent, setConsent, attribution, recordAttribution, clearAttribution, autoHits, clearAutoHits, consentScenario, setConsentScenario, consentExpiryDays, setConsentExpiryDays, expireConsentNow } = useShop();
   const platforms = useMemo(() => config?.configured ? config.platforms : [], [config]);
@@ -445,7 +445,7 @@ export default function EventDock() {
       return;
     }
     setConfirmResetDemo(false);
-    void resetDemo().catch(() => toast.error("Reset failed — could not clear the config. Is the backend up?"));
+    void resetDemo().catch(() => toast.error("Reset failed: could not clear the config. Is the backend up?"));
   };
   const drag = useDragControls();
   const bounds = useRef<HTMLDivElement>(null);
@@ -589,7 +589,7 @@ export default function EventDock() {
                 onClick={handleResetDemo}
                 className={`rounded-md transition-colors duration-150 ${confirmResetDemo ? "bg-[#FF453A] px-2 py-1.5 text-[10px] font-bold text-white" : "p-1.5 text-[#98989D] hover:bg-white/10 hover:text-white"}`}
                 aria-label="Reset demo"
-                title={confirmResetDemo ? "Click again to reset config, consent, log and storage" : "Reset demo — config, consent, log and storage"}
+                title={confirmResetDemo ? "Click again to reset config, consent, log and storage" : "Reset demo: config, consent, log and storage"}
                 data-testid="event-dock-reset-demo-button"
               >
                 {confirmResetDemo ? "Sure?" : <RotateCcw className="size-4" />}
@@ -637,13 +637,13 @@ export default function EventDock() {
                           {identity
                             ? identity.identifiers.length
                               ? identity.identifiers.map(({ name, value, source }) => (
-                                  <p key={name} className="truncate" title={`${name} · ${source}: ${value ?? "—"}`}>
-                                    {name} · {source}: <span className="text-[#D1D1D6]">{value ?? "—"}</span>
+                                  <p key={name} className="truncate" title={`${name} · ${source}: ${value ?? "None"}`}>
+                                    {name} · {source}: <span className="text-[#D1D1D6]">{value ?? "None"}</span>
                                   </p>
                                 ))
                               : (
                                   <p className="truncate" title={identity.unavailableReason}>
-                                    — <span className="text-[#D1D1D6]">{identity.unavailableReason ?? "no browser ID"}</span>
+                                    <span className="text-[#D1D1D6]">{identity.unavailableReason ?? "no browser ID"}</span>
                                   </p>
                                 )
                             : <p>…</p>}
@@ -660,7 +660,7 @@ export default function EventDock() {
             {panel && (
               <div className={`shrink-0 border-b border-[#27272A] bg-black/30 px-4 py-3 transition-shadow ${pulsedPanel === "adblock" ? "ring-2 ring-inset ring-[#0071E3]" : ""}`} data-testid="adblock-panel">
                 <p className="text-xs font-semibold text-white">Ad Blocker Simulator</p>
-                <p className="mt-0.5 text-[11px] text-[#98989D]">Blocks the platform's network requests like uBlock would — its lights turn red.</p>
+                <p className="mt-0.5 text-[11px] text-[#98989D]">Blocks the platform's network requests like uBlock would: its lights turn red.</p>
                 <div className="mt-2.5 flex flex-wrap gap-1.5">
                   {platforms.map((p) => {
                     const on = blocked.includes(p.platform);
@@ -707,7 +707,7 @@ export default function EventDock() {
                     </span>
                   </summary>
                   <p className="mt-1.5 text-[10px] leading-relaxed text-[#98989D]">
-                    Pretend the visitor is in this region — its rules decide what runs <b>before</b> they answer. Switching reloads the shop.
+                    Pretend the visitor is in this region: its rules decide what runs <b>before</b> they answer. Switching reloads the shop.
                   </p>
                   <div className="mt-2 grid grid-cols-3 gap-1.5">
                     {CONSENT_SCENARIOS.map((s) => (
@@ -891,13 +891,13 @@ export default function EventDock() {
                   {tcfDecoded && <p className="mt-1.5 text-[10px] text-[#D1D1D6]" data-testid="cmp-tcf-decode-result">{tcfDecoded}</p>}
                   <div className="mt-2 flex items-center justify-between gap-2">
                     <span className="text-[10px] text-[#98989D]">Maps to A:{tcfMappedConsent.analytics ? "✓" : "✕"} Ad:{tcfMappedConsent.advertising ? "✓" : "✕"} P:{tcfMappedConsent.personalization ? "✓" : "✕"}</span>
-                    <button type="button" disabled={!config?.configured || !config.require_consent} title={!config?.configured || !config.require_consent ? "Save a platform with “Require consent” on in Config first" : undefined} onClick={() => { setConsent(tcfMappedConsent, "tcf-v2.2-demo"); toast.success(`CMP signal applied — Analytics ${tcfMappedConsent.analytics ? "granted" : "denied"} · Advertising ${tcfMappedConsent.advertising ? "granted" : "denied"} · Personalization ${tcfMappedConsent.personalization ? "granted" : "denied"}`); }} className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1.5 text-[10px] font-medium text-white hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-40" data-testid="cmp-tcf-apply-button">
+                    <button type="button" disabled={!config?.configured || !config.require_consent} title={!config?.configured || !config.require_consent ? "Save a platform with “Require consent” on in Config first" : undefined} onClick={() => { setConsent(tcfMappedConsent, "tcf-v2.2-demo"); toast.success(`CMP signal applied: Analytics ${tcfMappedConsent.analytics ? "granted" : "denied"} · Advertising ${tcfMappedConsent.advertising ? "granted" : "denied"} · Personalization ${tcfMappedConsent.personalization ? "granted" : "denied"}`); }} className="shrink-0 rounded-full bg-[#0071E3] px-3 py-1.5 text-[10px] font-medium text-white hover:bg-[#0077ED] disabled:cursor-not-allowed disabled:opacity-40" data-testid="cmp-tcf-apply-button">
                       Apply mock signal
                     </button>
                   </div>
                   {(!config?.configured || !config.require_consent) && (
                     <p className="mt-1.5 text-[10px] text-[#98989D]" data-testid="cmp-apply-disabled-hint">
-                      Disabled until a platform is saved with “Require consent” on in Config — same gate as the purpose toggles above.
+                      Disabled until a platform is saved with “Require consent” on in Config: same gate as the purpose toggles above.
                     </p>
                   )}
                 </details>
@@ -972,7 +972,7 @@ export default function EventDock() {
               <div className="shrink-0 border-b border-[#27272A] bg-white/[0.02] px-4 py-2.5" data-testid="auto-events-panel">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[11px] font-semibold uppercase tracking-wide text-[#98989D]">
-                    Automatic events <span className="font-normal normal-case">— sent by gtag.js itself, not dispatched by this demo</span>
+                    Automatic events <span className="font-normal normal-case">sent by gtag.js itself, not dispatched by this demo</span>
                   </p>
                   <button type="button" onClick={clearAutoHits} className="shrink-0 text-[10px] text-[#98989D] hover:text-white hover:underline" data-testid="auto-events-clear-button">Clear</button>
                 </div>
@@ -994,7 +994,7 @@ export default function EventDock() {
             {events.length === 0 ? (
               <div className="px-6 py-10 text-center text-sm text-[#98989D]" data-testid="event-dock-empty">
                 {platforms.length
-                  ? "No events yet. Walk through the store — every funnel step appears here with the exact code sent to each platform."
+                  ? "No events yet. Walk through the store: every funnel step appears here with the exact code sent to each platform."
                   : "No platforms active. Pick at least one on the Config page."}
               </div>
             ) : (

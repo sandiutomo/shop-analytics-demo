@@ -35,7 +35,7 @@ describe("buildOpenAIUser", () => {
       city: "Jakarta Selatan",
       postal_code: "12190",
       country: "id",
-      loyalty_tier: "gold", // not a match key — ignored
+      loyalty_tier: "gold", // not a match key: ignored
     });
     expect(user).toEqual({
       email_sha256: "0b56f1259b38a335ddd59dde3b9e33ce84db52ca53b050c4d28e1fd0bb2b1525",

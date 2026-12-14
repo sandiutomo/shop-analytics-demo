@@ -8,7 +8,7 @@ import type { Dispatch, LoggedEvent, Platform } from "@/lib/types";
 type Cell = { label: string; cls: string };
 
 function cell(d: Dispatch | undefined): Cell {
-  if (!d) return { label: "—", cls: "text-[#C7C7CC]" };
+  if (!d) return { label: "None", cls: "text-[#C7C7CC]" };
   if (d.status === "sent" && d.released) return { label: "Released", cls: "bg-[#E8F8EC] text-[#1E7E34] ring-1 ring-[#1E7E34]/30" };
   if (d.status === "sent" && d.cookieless) return { label: "Cookieless ping", cls: "bg-[#E6F6F8] text-[#0E7490]" };
   switch (d.status) {
@@ -54,7 +54,7 @@ export default function ConsentReplay({ open, onOpenChange }: { open: boolean; o
         <DialogHeader className="border-b border-[#E5E5EA] px-6 pb-4 pt-6">
           <DialogTitle className="text-2xl font-semibold">Consent event replay</DialogTitle>
           <DialogDescription>
-            What each platform actually received, side by side — before the visitor answered the banner and after.
+            What each platform actually received, side by side: before the visitor answered the banner and after.
             “Released” means the event was held in the queue and delivered once consent was granted.
           </DialogDescription>
         </DialogHeader>
@@ -98,14 +98,14 @@ export default function ConsentReplay({ open, onOpenChange }: { open: boolean; o
                     {i === 0 && (
                       <tr>
                         <td colSpan={platforms.length + 1} className="bg-[#F5F5F7] px-4 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-[#6E6E73]">
-                          {!config?.require_consent ? "Consent banner is off — every event is sent immediately" : firstConsent === 0 ? "After consent" : "Before consent"}
+                          {!config?.require_consent ? "Consent banner is off: every event is sent immediately" : firstConsent === 0 ? "After consent" : "Before consent"}
                         </td>
                       </tr>
                     )}
                     {e.name === "consent_update" ? (
                       <tr data-testid="consent-replay-divider">
                         <td colSpan={platforms.length + 1} className="border-y-2 border-[#0071E3] bg-[#E8F0FE] px-4 py-2 text-[12px] font-medium text-[#0058B0]">
-                          {fmtTime(e.timestamp)} · Consent updated — Necessary ✓ · Analytics {e.payload.analytics ? "✓" : "✕"} · Advertising{" "}
+                          {fmtTime(e.timestamp)} · Consent updated: Necessary ✓ · Analytics {e.payload.analytics ? "✓" : "✕"} · Advertising{" "}
                           {(e.payload.advertising ?? e.payload.marketing) ? "✓" : "✕"} · Personalization{" "}
                           {(e.payload.personalization ?? e.payload.marketing) ? "✓" : "✕"} · {typeof e.payload.source === "string" ? e.payload.source : "saved choice"}
                         </td>

@@ -26,11 +26,11 @@ export function buildCookieExpiries(cookieString: string, hostname: string): str
 }
 
 /**
- * Full demo reset: delete the backend config (PUT can't save an empty stack —
- * platforms has min_length=1 — so reset goes through DELETE /config, which
+ * Full demo reset: delete the backend config (PUT can't save an empty stack:
+ * platforms has min_length=1: so reset goes through DELETE /config, which
  * returns Config to its never-configured defaults), wipe all local/session
  * storage (consent choice, ad-block sim, event log, cart, attribution, replay
- * rolls, coach state), expire every cookie on this origin — then reload at
+ * rolls, coach state), expire every cookie on this origin: then reload at
  * Config. Throws if the delete fails, so the caller can tell the presenter
  * the stack itself was *not* reset instead of silently reloading stale.
  */
@@ -42,7 +42,7 @@ export async function resetDemo(): Promise<void> {
   try {
     localStorage.clear();
   } catch {
-    /* storage unavailable (private mode) — reload still gives a clean boot */
+    /* storage unavailable (private mode): reload still gives a clean boot */
   }
   try {
     sessionStorage.clear();

@@ -22,7 +22,7 @@ type Item = { item_id: string; item_name: string; price: number; quantity: numbe
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const w = window as unknown as Record<string, any>;
 
-/** Platforms grouped by what they do — drives the Config page sections and the global ordering. */
+/** Platforms grouped by what they do: drives the Config page sections and the global ordering. */
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
   { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "adobelaunch", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
   { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "adobecja", "matomo", "piwikpro", "plausible", "piano", "fathom", "umami", "rybbit", "simpleanalytics", "goatcounter"] },
@@ -73,7 +73,7 @@ export interface PlatformIdentity {
 
 /** Last Adobe Alloy configure() rejection, surfaced in the identity panel instead of a silent blank. */
 let adobeConfigureError: string | null = null;
-/** Adobe Analytics / CJA / Journey Optimizer share one Alloy instance per page — inject + configure once per Datastream/org pair. */
+/** Adobe Analytics / CJA / Journey Optimizer share one Alloy instance per page: inject + configure once per Datastream/org pair. */
 let alloyInjected = false;
 let alloyConfiguredKey: string | null = null;
 
@@ -94,8 +94,8 @@ function decodeCookieValue(value: string | null): string | null {
 
 /**
  * Single deviceId shared by the Amplitude analytics SDK and the Session Replay plugin.
- * Amplitude warns when their device IDs differ, so resolve one ID up front — from the SDK's
- * own `AMP_<apiKey[0:10]>` identity cookie when present, else a persisted demo seed —
+ * Amplitude warns when their device IDs differ, so resolve one ID up front: from the SDK's
+ * own `AMP_<apiKey[0:10]>` identity cookie when present, else a persisted demo seed:
  * and pass it to both `amplitude.init({ deviceId })` and `sessionReplay.plugin({ deviceId })`.
  * Pinning also bypasses the SDK's legacy/marketing-cookie deviceId priority chain, which
  * can resurrect a stale ID that the replay plugin does not share.
@@ -212,8 +212,8 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
       return {
         identifiers: [],
         unavailableReason: failure
-          ? `ECID unavailable — Alloy failed: ${failure} (check Datastream ID + IMS Org ID in Config)`
-          : "ECID not minted yet — Alloy not configured or still loading (check Datastream ID + IMS Org ID)",
+          ? `ECID unavailable: Alloy failed: ${failure} (check Datastream ID + IMS Org ID in Config)`
+          : "ECID not minted yet: Alloy not configured or still loading (check Datastream ID + IMS Org ID)",
       };
     }
     case "piano": {
@@ -230,7 +230,7 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
     case "fathom":
       return { identifiers: [], unavailableReason: COOKIELESS_REASON };
     case "adobelaunch":
-      return { identifiers: [], unavailableReason: "Tag manager — IDs come from your configured tags." };
+      return { identifiers: [], unavailableReason: "Tag manager: IDs come from your configured tags." };
     case "clarity": {
       const metadata = await within(new Promise<{ userId?: string } | null>((resolve) => {
         if (typeof w.clarity !== "function") return resolve(null);
@@ -335,7 +335,7 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
     case "treasuredata":
       return { identifiers: [{ name: "global_id", value: readCookie("_td_global"), source: "_td_global cookie" }] };
     case "linkedin": {
-      // Insight Tag persists its ads/browser ID as li_adsId — localStorage first, 180-day cookie fallback
+      // Insight Tag persists its ads/browser ID as li_adsId: localStorage first, 180-day cookie fallback
       // (Bn() in insight.min.js). bcookie is set on LinkedIn's own domains, not by the tag on advertiser sites.
       const fromStorage = str(localStorage.getItem("li_adsId"));
       const fromCookie = fromStorage ? null : decodeCookieValue(readCookie("li_adsId"));
@@ -357,7 +357,7 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
       if (storedUser) {
         return { identifiers: [{ name: "user_id", value: storedUser, source: `localStorage ${userKey}` }] };
       }
-      return { identifiers: [], unavailableReason: "ephemeral per-load visitor ID — nothing persisted to read (no cookie)" };
+      return { identifiers: [], unavailableReason: "ephemeral per-load visitor ID: nothing persisted to read (no cookie)" };
     }
     case "snowplow": {
       const fromCookie = readSnowplowVisitorIdCookie(document.cookie);
@@ -462,23 +462,23 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
 
 /** Cookieless platforms surface no visitor ID in the browser: identity is hashed/handled
  *  server-side (or simply not exposed publicly), never via cookie/storage. */
-const COOKIELESS_REASON = "no browser visitor ID — cookieless, server-hashed / not surfaced";
+const COOKIELESS_REASON = "no browser visitor ID: cookieless, server-hashed / not surfaced";
 
 /** Where each platform without a readable window/cookie ID keeps its visitor ID instead. */
 const NO_ID_REASON: Partial<Record<Platform, string>> = {
-  gtm: "container — no own ID",
+  gtm: "container: no own ID",
   umami: COOKIELESS_REASON,
   plausible: COOKIELESS_REASON,
   simpleanalytics: COOKIELESS_REASON,
-  elevar: "data-layer forwarder — no own ID",
-  insider: "no public visitor-ID getter — ID kept in Insider SDK",
+  elevar: "data-layer forwarder: no own ID",
+  insider: "no public visitor-ID getter: ID kept in Insider SDK",
   openpanel: "IDs in SDK storage, no getter",
   countly: "device ID kept in Countly SDK storage, no public getter",
   pug: "IDs in Pug SDK storage, no getter",
-  salesforcedatacloud: "no public getter — ID internal to SalesforceInteractions",
-  salesforcemc: "no browser visitor ID surfaced — activity recorded server-side",
-  xpixel: "no public visitor-ID getter — identity kept in X pixel cookies (personalization_id/guest_id on X domains)",
-  adobetarget: "no public visitor-ID getter — identity via Experience Cloud ID (AMCV) cookie / mbox state",
+  salesforcedatacloud: "no public getter: ID internal to SalesforceInteractions",
+  salesforcemc: "no browser visitor ID surfaced: activity recorded server-side",
+  xpixel: "no public visitor-ID getter: identity kept in X pixel cookies (personalization_id/guest_id on X domains)",
+  adobetarget: "no public visitor-ID getter: identity via Experience Cloud ID (AMCV) cookie / mbox state",
 };
 
 async function sessionFor(p: Platform): Promise<Omit<ReplaySession, "platform">> {
@@ -538,8 +538,8 @@ export const PLATFORM_META: Record<
 > = {
   ga4: { label: "Google Analytics 4", short: "GA4", idLabel: "Measurement ID", placeholder: "G-XXXXXXX", description: "gtag.js", website: "https://marketingplatform.google.com/about/analytics/" },
   gtm: { label: "GA4 via Google Tag Manager", short: "GTM", idLabel: "Container ID", placeholder: "GTM-XXXXXXX", description: "gtm.js", website: "https://tagmanager.google.com/" },
-  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js", website: "https://mixpanel.com/", extraLabel: "Group Analytics — group key : group ID", extraPlaceholder: "company:aura_demo_company" },
-  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js", website: "https://amplitude.com/", extraLabel: "Group Analytics — group key : group ID", extraPlaceholder: "company:aura_demo_company" },
+  mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js", website: "https://mixpanel.com/", extraLabel: "Group Analytics: group key : group ID", extraPlaceholder: "company:aura_demo_company" },
+  amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js", website: "https://amplitude.com/", extraLabel: "Group Analytics: group key : group ID", extraPlaceholder: "company:aura_demo_company" },
   posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", website: "https://posthog.com/", extraLabel: "API host and/or Group Analytics", extraPlaceholder: "https://us.i.posthog.com|company:aura_demo_company" },
   umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "script.js", website: "https://umami.is/", extraLabel: "Script URL", extraPlaceholder: "https://cloud.umami.is/script.js" },
   fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js", website: "https://business.facebook.com/" },
@@ -556,7 +556,7 @@ export const PLATFORM_META: Record<
   piano: { label: "Piano Analytics", short: "Piano Analytics", idLabel: "Site ID", placeholder: "123456789", description: "piano-analytics.js", website: "https://piano.io/", extraLabel: "Collect domain", extraPlaceholder: "https://xxxxxxx.pa-cd.com" },
   braze: { label: "Braze", short: "Braze", idLabel: "Web SDK API Key", placeholder: "xxxxxxxx-xxxx-…", description: "braze.min.js", website: "https://www.braze.com/", extraLabel: "SDK endpoint", extraPlaceholder: "sdk.iad-01.braze.com" },
   moengage: { label: "MoEngage", short: "MoEngage", idLabel: "Workspace (App) ID", placeholder: "ABCD1234EFGH", description: "moe_webSdk.min.latest.js", website: "https://www.moengage.com/", extraLabel: "Data center", extraPlaceholder: "DC_1" },
-  segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.min.js", website: "https://segment.com/", extraLabel: "Group Analytics — group key : group ID", extraPlaceholder: "company:aura_demo_company" },
+  segment: { label: "Twilio Segment", short: "Segment", idLabel: "Write Key", placeholder: "aBcD1234…", description: "analytics.min.js", website: "https://segment.com/", extraLabel: "Group Analytics: group key : group ID", extraPlaceholder: "company:aura_demo_company" },
   clarity: { label: "Microsoft Clarity", short: "Clarity", idLabel: "Project ID", placeholder: "abcd1234ef", description: "clarity.js", website: "https://clarity.microsoft.com/" },
   fullstory: { label: "Fullstory", short: "Fullstory", idLabel: "Org ID", placeholder: "o-1ABC2D-na1", description: "fs.js", website: "https://www.fullstory.com/" },
   contentsquare: { label: "Contentsquare", short: "Contentsquare", idLabel: "Tag ID", placeholder: "769238b6e1309", description: "uxa/<id>.js", website: "https://contentsquare.com/" },
@@ -597,7 +597,7 @@ export const kvToObject = (kvs: KeyValue[]): Params =>
 /**
  * Build the first-party Google tag loader URL for a configured gateway base
  * path. Official GTG (fps.goog) serving: the tag is served at the measurement
- * path root — gtag.js needs no suffix/query (`/metrics/`), GTM takes `?id=`.
+ * path root: gtag.js needs no suffix/query (`/metrics/`), GTM takes `?id=`.
  * Tag identity comes from the gateway origin, not the URL.
  */
 export function googleTagScriptUrl(gatewayBase: string, script: "gtm.js" | "gtag/js", id: string): string {
@@ -644,7 +644,7 @@ async function checkGatewayUrl(url: string, fetcher: typeof fetch): Promise<Gate
     const ok = res.ok && body === "ok";
     return { url, ok, status: res.status, detail: ok ? "ok" : body ? `HTTP ${res.status}: ${body.slice(0, 80)}` : `HTTP ${res.status}` };
   } catch (err) {
-    return { url, ok: false, status: null, detail: err instanceof Error && err.name === "AbortError" ? "Timed out after 10s" : "Network error — gateway unreachable" };
+    return { url, ok: false, status: null, detail: err instanceof Error && err.name === "AbortError" ? "Timed out after 10s" : "Network error: gateway unreachable" };
   } finally {
     clearTimeout(timer);
   }
@@ -785,7 +785,7 @@ const X_KEYS: Record<string, string> = { user_id: "external_id", external_id: "e
 export const xUser = (user: Params) => {
   const out = mapKeys(user, X_KEYS);
   // X hashes these known keys in-browser, but only names are trimmed/lowercased
-  // by the pixel itself — normalize email/phone here or the hashes won't match.
+  // by the pixel itself: normalize email/phone here or the hashes won't match.
   if (typeof out.email_address === "string") {
     const email = out.email_address.trim().toLowerCase();
     if (email) out.email_address = email;
@@ -855,7 +855,7 @@ export function simulateExperimentVariant(visitorId: string, experimentKey: Expe
   return experimentBucket(visitorId, experimentKey) < pct ? "treatment" : "control";
 }
 
-/** First `aura-swap-<n>` visitor ID that buckets to the opposite variant — used by the shop
+/** First `aura-swap-<n>` visitor ID that buckets to the opposite variant: used by the shop
  *  "Swap variant" button so one click always flips control/treatment (simulated mode only). */
 export function swappedVisitorId(visitorId: string, experimentKey: ExperimentKey = "hero_cta_v1", treatmentPercent = 50): string {
   const current = simulateExperimentVariant(visitorId, experimentKey, treatmentPercent);
@@ -871,7 +871,7 @@ export function installCode(s: PlatformSetting, user: Params, consentMode = fals
   const base = installCodeBase(s, user, consentMode, gatewayUrl, match);
   const notes: string[] = [];
   if (REPLAY_DEFAULT[s.platform] !== undefined) {
-    notes.push(`<!-- session replay: ${replayOn(s) ? `ON · ${replaySample(s)}% of sessions` : "OFF"} — ${REPLAY_HINT[s.platform]} -->`);
+    notes.push(`<!-- session replay: ${replayOn(s) ? `ON · ${replaySample(s)}% of sessions` : "OFF"}: ${REPLAY_HINT[s.platform]} -->`);
   }
   if (autocaptureSupported(s.platform)) {
     const values = autocaptureValues(s);
@@ -889,16 +889,16 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   const uid = user.user_id as string | undefined;
   const matchSrc: Params = { ...user, ...match }; // advanced-matching source: match-data group wins over traits
   if (simulatedOn(s)) {
-    // Simulated A/B test: no vendor script is installed — the demo assigns both experiments locally.
+    // Simulated A/B test: no vendor script is installed: the demo assigns both experiments locally.
     return `<!-- Simulated A/B test is on for ${PLATFORM_META[s.platform].short}: no ${PLATFORM_META[s.platform].short} script is loaded and no experiment needs to exist in ${PLATFORM_META[s.platform].short}. The demo assigns the hero_cta_v1 and free_express_threshold_v1 variants locally (sticky per visitor) and logs experiment_exposure itself. Turn Simulated A/B test off in Config to install the real ${PLATFORM_META[s.platform].short} tag. -->`;
   }
   switch (s.platform) {
     case "ga4":
-      const gaEc = "\n  // Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config): add user_data to purchase events, only with consent. Plain values shown for readability — the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });";
+      const gaEc = "\n  // Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config): add user_data to purchase events, only with consent. Plain values shown for readability: the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });";
       return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}', { ${debugOn(s) ? "debug_mode: true, " : ""}send_page_view: false${uid ? `, user_id: '${uid}'` : ""} });${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}${gaEc}\n</script>`;
     case "googleads": {
       const label = s.extra || "PURCHASE_CONVERSION_LABEL";
-      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)}${debugOn(s) ? ", { debug_mode: true }" : ""});\n  function reportGoogleAdsPurchase(value, currency, transactionId${s.user_data_enabled ? ", userData" : ""}) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}${debugOn(s) ? ", debug_mode: true" : ""}, value, currency, transaction_id: transactionId${s.user_data_enabled ? ", ...(userData ? { user_data: userData } : {})" : ""} });\n  }\n  // Enhanced conversions (needs the Enhanced conversions toggle in Config): pass consented userData as the 4th argument; omit it without ad_user_data consent. Plain values — the Google tag hashes them in-browser.\n  // Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
+      return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', ${JSON.stringify(id)}${debugOn(s) ? ", { debug_mode: true }" : ""});\n  function reportGoogleAdsPurchase(value, currency, transactionId${s.user_data_enabled ? ", userData" : ""}) {\n    gtag('event', 'conversion', { send_to: ${JSON.stringify(`${id}/${label}`)}${debugOn(s) ? ", debug_mode: true" : ""}, value, currency, transaction_id: transactionId${s.user_data_enabled ? ", ...(userData ? { user_data: userData } : {})" : ""} });\n  }\n  // Enhanced conversions (needs the Enhanced conversions toggle in Config): pass consented userData as the 4th argument; omit it without ad_user_data consent. Plain values: the Google tag hashes them in-browser.\n  // Call reportGoogleAdsPurchase with confirmed order values.\n</script>`;
     }
     case "gtm": {
       let loader = "https://www.googletagmanager.com/gtm.js";
@@ -909,14 +909,14 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
           return "// Enter a valid HTTPS Google Tag Gateway base URL to generate the GTM snippet.";
         }
       }
-      const gtmEc = "\n<!-- Enhanced conversions (user-provided data; no Config toggle — consent-gated): from checkout entry the demo pushes a persistent { user_data } dataLayer variable (refreshed on the purchase event, which also carries user_data). In your container, create a Data Layer Variable named user_data and map it as the User-Provided Data of your GA4 / Google Ads tags — the Google tag normalizes + SHA-256 hashes it in-browser. Send only with analytics + advertising consent. -->";
-      return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}${gtmEc}\n<!-- Disclaimer: GTM loads only the container — every tag, trigger and variable must be configured in GTM for this setup to be fully working. The demo pushes dataLayer events; your container decides what fires. -->`;
+      const gtmEc = "\n<!-- Enhanced conversions (user-provided data; no Config toggle: consent-gated): from checkout entry the demo pushes a persistent { user_data } dataLayer variable (refreshed on the purchase event, which also carries user_data). In your container, create a Data Layer Variable named user_data and map it as the User-Provided Data of your GA4 / Google Ads tags: the Google tag normalizes + SHA-256 hashes it in-browser. Send only with analytics + advertising consent. -->";
+      return `${cm ? `<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n</script>\n` : ""}<script>(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s);j.async=true;j.src=${JSON.stringify(loader)};\nf.parentNode.insertBefore(j,f);})(window,document,'script','dataLayer','${id}');</script>${hasKeys(user) ? `\n<script>dataLayer.push({ event: 'user_properties', user_properties: ${JSON.stringify(user)} });</script>` : ""}${gtmEc}\n<!-- Disclaimer: GTM loads only the container: every tag, trigger and variable must be configured in GTM for this setup to be fully working. The demo pushes dataLayer events; your container decides what fires. -->`;
     }
     case "mixpanel": {
       const grp = parseGroupSpec(s.extra);
       const peopleUser = grp ? { ...user, [grp.key]: grp.id } : user;
       const grpLines = grp
-        ? `\n  // Group Analytics (paid add-on — enable the Group Analytics add-on and define the group key in Mixpanel Project Settings): set_group attributes every following event to this group, get_group().set() sets the group profile, and people.set above links the user to the group.\n  mixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\n  mixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(demoGroupProps())});`
+        ? `\n  // Group Analytics (paid add-on: enable the Group Analytics add-on and define the group key in Mixpanel Project Settings): set_group attributes every following event to this group, get_group().set() sets the group profile, and people.set above links the user to the group.\n  mixpanel.set_group(${q(grp.key)}, ${q(grp.id)});\n  mixpanel.get_group(${q(grp.key)}, ${q(grp.id)}).set(${JSON.stringify(demoGroupProps())});`
         : "";
       return `<script>/* Mixpanel JS snippet */</script>\n<script>\n  mixpanel.init('${id}', { debug: ${debugOn(s)}, track_pageview: false, autocapture: ${JSON.stringify(mixpanelAutocaptureValue(s))} });${uid ? `\n  mixpanel.identify('${uid}');` : ""}${hasKeys(user) || grp ? `\n  mixpanel.people.set(${JSON.stringify(peopleUser)});` : ""}${grpLines}\n</script>`;
     }
@@ -928,14 +928,14 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
         : "";
       const grp = parseGroupSpec(s.extra);
       const grpLines = grp
-        ? `\n  // Groups (paid Accounts add-on — enable it in Amplitude and set up the group type there for group-level reporting): setGroup attributes following events to this group; groupIdentify sets its group properties.\n  amplitude.setGroup(${q(grp.key)}, ${q(grp.id)});\n  const groupIdentify = new amplitude.Identify();\n${Object.entries(demoGroupProps()).map(([k, v]) => `  groupIdentify.set(${q(k)}, ${JSON.stringify(v)});`).join("\n")}\n  amplitude.groupIdentify(${q(grp.key)}, ${q(grp.id)}, groupIdentify);`
+        ? `\n  // Groups (paid Accounts add-on: enable it in Amplitude and set up the group type there for group-level reporting): setGroup attributes following events to this group; groupIdentify sets its group properties.\n  amplitude.setGroup(${q(grp.key)}, ${q(grp.id)});\n  const groupIdentify = new amplitude.Identify();\n${Object.entries(demoGroupProps()).map(([k, v]) => `  groupIdentify.set(${q(k)}, ${JSON.stringify(v)});`).join("\n")}\n  amplitude.groupIdentify(${q(grp.key)}, ${q(grp.id)}, groupIdentify);`
         : "";
       return `${replayOn(s) ? `<script src="${AMPLITUDE_REPLAY_SRC}"></script>\n` : ""}<script src="${AMPLITUDE_SRC}"></script>\n<script>\n  amplitude.init('${id}', { autocapture: ${JSON.stringify(amplitudeAutocaptureValue(s))}${debugOn(s) ? ", logLevel: 3" : ""} });${replayAdd}${uid ? `\n  amplitude.setUserId('${uid}');` : ""}${hasKeys(user) ? `\n  const identify = new amplitude.Identify();\n${Object.entries(user).map(([k, v]) => `  identify.set('${k}', ${JSON.stringify(v)});`).join("\n")}\n  amplitude.identify(identify);` : ""}${grpLines}\n</script>`;
     }
     case "posthog": {
       const ph = parsePosthogExtra(s.extra);
       const grpLines = ph.group
-        ? `\n  // Group analytics (paid add-on; up to 5 group types per project — define the "${ph.group.key}" group type in PostHog project settings): group() attributes this session's events to the group and sets its properties.\n  posthog.group(${q(ph.group.key)}, ${q(ph.group.id)}, ${JSON.stringify(demoGroupProps())});`
+        ? `\n  // Group analytics (paid add-on; up to 5 group types per project: define the "${ph.group.key}" group type in PostHog project settings): group() attributes this session's events to the group and sets its properties.\n  posthog.group(${q(ph.group.key)}, ${q(ph.group.id)}, ${JSON.stringify(demoGroupProps())});`
         : "";
       return `<script>/* PostHog JS snippet */</script>\n<script>\n  posthog.init('${id}', { api_host: '${ph.host || POSTHOG_HOST}', autocapture: ${autocaptureEnabled(s, "autocapture")}, rageclick: ${autocaptureEnabled(s, "rageclick")}, capture_dead_clicks: ${autocaptureEnabled(s, "capture_dead_clicks")}${debugOn(s) ? ", debug: true" : ""} });${hasKeys(user) ? (uid ? `\n  posthog.identify('${uid}', ${JSON.stringify(user)});` : `\n  posthog.setPersonProperties(${JSON.stringify(user)});`) : ""}${grpLines}\n</script>`;
     }
@@ -943,11 +943,11 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script defer src="${s.extra || UMAMI_SRC}"\n  data-website-id="${id}"></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
     case "fbpixel": {
       const fb = s.user_data_enabled ? fbUser(matchSrc) : {};
-      return `<script>/* Meta Pixel base code */</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending — this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView');\n</script>`;
+      return `<script>/* Meta Pixel base code */</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending: this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView');\n</script>`;
     }
     case "tiktok": {
       const tt = s.user_data_enabled ? ttUser(matchSrc) : {};
-      return `<script>/* TikTok Pixel base code */</script>\n<script>\n  ttq.load('${id}');${debugOn(s) ? "\n  ttq.debug(true);" : ""}\n  ttq.page();\n  // Advanced matching (needs the Advanced matching toggle in Config): ttq.identify({ email, phone_number, external_id }) — the TikTok Pixel hashes values in-browser; this demo does not hash them. Send only with advertising consent.${hasKeys(tt) ? `\n  ttq.identify(${JSON.stringify(tt)});` : ""}\n</script>`;
+      return `<script>/* TikTok Pixel base code */</script>\n<script>\n  ttq.load('${id}');${debugOn(s) ? "\n  ttq.debug(true);" : ""}\n  ttq.page();\n  // Advanced matching (needs the Advanced matching toggle in Config): ttq.identify({ email, phone_number, external_id }): the TikTok Pixel hashes values in-browser; this demo does not hash them. Send only with advertising consent.${hasKeys(tt) ? `\n  ttq.identify(${JSON.stringify(tt)});` : ""}\n</script>`;
     }
     case "matomo":
       return `<script>\n  var _paq = window._paq = window._paq || [];${uid ? `\n  _paq.push(['setUserId', '${uid}']);` : ""}\n  _paq.push(['trackPageView']);\n  _paq.push(['enableLinkTracking']);\n  _paq.push(['setTrackerUrl', '${s.extra || MATOMO_URL}matomo.php']);\n  _paq.push(['setSiteId', '${id}']);\n</script>\n<script async src="${s.extra || MATOMO_URL}matomo.js"></script>`;
@@ -969,7 +969,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script>/* Adobe Web SDK base code */</script>\n<script async src="${ALLOY_SRC}"></script>\n<script>${pipelineNote}\n  alloy('configure', { datastreamId: '${id}', orgId: '${s.extra || "ABC123@AdobeOrg"}', debugEnabled: ${debugOn(s)} });\n  alloy('sendEvent', { xdm: { eventType: 'web.webpagedetails.pageViews' } });\n</script>`;
     }
     case "adobelaunch":
-      return `<script async src="${id}"></script>\n<script>\n  _satellite.setDebug(${debugOn(s)});\n  _satellite.track('page_view');\n  // Define one Direct Call rule per event name in your Tags property.\n</script>\n<!-- Disclaimer: Adobe Experience Platform Tags loads only the library — configure every rule, data element and extension in Tags for this to be fully working. -->`;
+      return `<script async src="${id}"></script>\n<script>\n  _satellite.setDebug(${debugOn(s)});\n  _satellite.track('page_view');\n  // Define one Direct Call rule per event name in your Tags property.\n</script>\n<!-- Disclaimer: Adobe Experience Platform Tags loads only the library: configure every rule, data element and extension in Tags for this to be fully working. -->`;
     case "fathom":
       return `<script src="${s.extra || FATHOM_SRC}" data-site="${id}" data-auto="false" defer></script>\n<script>\n  fathom.trackPageview();\n  fathom.trackEvent('example_event', { _value: 100 }); // value is in cents\n</script>`;
     case "piano": {
@@ -982,24 +982,24 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script src="${MOE_SRC}"></script>\n<script>\n  window.Moengage = moe({ app_id: '${id}', cluster: '${s.extra || "DC_1"}', debug_logs: ${debugOn(s) ? 1 : 0} });${uid ? `\n  Moengage.add_unique_user_id('${uid}');` : ""}\n</script>`;
     case "openai": {
       const oaiUser = s.user_data_enabled ? buildOpenAIUser(matchSrc) : {};
-      return `<script>/* OpenAI Ads pixel loader → bzrcdn.openai.com/sdk/oaiq.min.js */</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the init user object carries SHA-256 hashed identifiers hashed by this demo (OpenAI expects pre-hashed *_sha256 values) — send only with advertising consent.\n  oaiq('init', { pixelId: '${id}'${hasKeys(oaiUser) ? `, user: ${JSON.stringify(oaiUser)}` : ""} });\n  oaiq('measure', 'page_viewed');\n</script>`;
+      return `<script>/* OpenAI Ads pixel loader → bzrcdn.openai.com/sdk/oaiq.min.js */</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the init user object carries SHA-256 hashed identifiers hashed by this demo (OpenAI expects pre-hashed *_sha256 values): send only with advertising consent.\n  oaiq('init', { pixelId: '${id}'${hasKeys(oaiUser) ? `, user: ${JSON.stringify(oaiUser)}` : ""} });\n  oaiq('measure', 'page_viewed');\n</script>`;
     }
     case "snowplow":
-      return `<script>/* Snowplow sp.js v3 loader */</script>\n<script>\n  snowplow('newTracker', 'sp', '${id}', { appId: '${s.extra || "aura-shop"}', eventMethod: 'post' });${uid ? `\n  snowplow('setUserId', '${uid}');` : ""}\n  snowplow('trackPageView');\n</script>\n<!-- Disclaimer: Snowplow sends events to your collector — confirm collector, enrichment and pipeline configuration for this to be fully working. -->`;
+      return `<script>/* Snowplow sp.js v3 loader */</script>\n<script>\n  snowplow('newTracker', 'sp', '${id}', { appId: '${s.extra || "aura-shop"}', eventMethod: 'post' });${uid ? `\n  snowplow('setUserId', '${uid}');` : ""}\n  snowplow('trackPageView');\n</script>\n<!-- Disclaimer: Snowplow sends events to your collector: confirm collector, enrichment and pipeline configuration for this to be fully working. -->`;
     case "tealium": {
       const [a, pr, env] = id.split("/");
-      return `<script>\n  window.utag_cfg_ovrd = { noview: true };\n  window.utag_data = ${JSON.stringify(user)};\n</script>\n<script async src="https://tags.tiqcdn.com/utag/${a}/${pr || "main"}/${env || "dev"}/utag.js"></script>\n<!-- Disclaimer: Tealium loads only the tag library — configure every tag, load rule and extension in Tealium iQ for this to be fully working. -->`;
+      return `<script>\n  window.utag_cfg_ovrd = { noview: true };\n  window.utag_data = ${JSON.stringify(user)};\n</script>\n<script async src="https://tags.tiqcdn.com/utag/${a}/${pr || "main"}/${env || "dev"}/utag.js"></script>\n<!-- Disclaimer: Tealium loads only the tag library: configure every tag, load rule and extension in Tealium iQ for this to be fully working. -->`;
     }
     case "treasuredata":
-      return `<script>/* td-js-sdk loader */</script>\n<script>\n  var td = new Treasure({ database: '${s.extra || "aura_demo"}', writeKey: '${id}', host: 'us01.records.in.treasuredata.com' });${hasKeys(user) ? `\n  td.set('$global', ${JSON.stringify(user)});` : ""}\n  td.trackPageview('pageviews');\n</script>\n<!-- Disclaimer: Treasure Data collects records into your configured database — confirm the database and destination for this to be fully working. -->`;
+      return `<script>/* td-js-sdk loader */</script>\n<script>\n  var td = new Treasure({ database: '${s.extra || "aura_demo"}', writeKey: '${id}', host: 'us01.records.in.treasuredata.com' });${hasKeys(user) ? `\n  td.set('$global', ${JSON.stringify(user)});` : ""}\n  td.trackPageview('pageviews');\n</script>\n<!-- Disclaimer: Treasure Data collects records into your configured database: confirm the database and destination for this to be fully working. -->`;
     case "elevar":
-      return `<script>\n  window.ElevarDataLayer = window.ElevarDataLayer || [];${hasKeys(user) ? `\n  ElevarDataLayer.push({ event: 'dl_user_data', user_properties: ${JSON.stringify(user)} });` : ""}\n</script>${s.extra ? `\n<script type="module" src="${s.extra}"></script>` : "\n<!-- add your Elevar headless script URL -->"}\n<!-- Disclaimer: Elevar consumes dataLayer events server-side — configure your destinations in Elevar for this to be fully working. -->`;
+      return `<script>\n  window.ElevarDataLayer = window.ElevarDataLayer || [];${hasKeys(user) ? `\n  ElevarDataLayer.push({ event: 'dl_user_data', user_properties: ${JSON.stringify(user)} });` : ""}\n</script>${s.extra ? `\n<script type="module" src="${s.extra}"></script>` : "\n<!-- add your Elevar headless script URL -->"}\n<!-- Disclaimer: Elevar consumes dataLayer events server-side: configure your destinations in Elevar for this to be fully working. -->`;
     case "segment": {
       const grp = parseGroupSpec(s.extra);
       const grpLines = grp
-        ? `\n  // Group call (Segment groups by ID — the configured group ID is used): associates the user with this group and sets its traits.\n  analytics.group(${q(grp.id)}, ${JSON.stringify(demoGroupProps())});`
+        ? `\n  // Group call (Segment groups by ID: the configured group ID is used): associates the user with this group and sets its traits.\n  analytics.group(${q(grp.id)}, ${JSON.stringify(demoGroupProps())});`
         : "";
-      return `<script>/* Segment analytics.js snippet */</script>\n<script>\n  analytics.load('${id}');${debugOn(s) ? "\n  analytics.debug();" : ""}\n  analytics.page();${uid ? `\n  analytics.identify('${uid}', ${JSON.stringify(user)});` : ""}${grpLines}\n</script>\n<!-- Disclaimer: Segment collects events into your workspace — configure destinations in Segment for this to be fully working. -->`;
+      return `<script>/* Segment analytics.js snippet */</script>\n<script>\n  analytics.load('${id}');${debugOn(s) ? "\n  analytics.debug();" : ""}\n  analytics.page();${uid ? `\n  analytics.identify('${uid}', ${JSON.stringify(user)});` : ""}${grpLines}\n</script>\n<!-- Disclaimer: Segment collects events into your workspace: configure destinations in Segment for this to be fully working. -->`;
     }
     case "clarity":
       return `<script>/* Clarity tag */ (window,document,"clarity","script","${id}");</script>${uid ? `\n<script>clarity('identify', '${uid}');</script>` : ""}`;
@@ -1059,11 +1059,11 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script>\n  window.uetq = window.uetq || [];\n  (function(w,d,t,r,u){var f,n,i;w[u]=w[u]||[];f=function(){var o={ti:${JSON.stringify(id)},enableAutoSpaTracking:false};o.q=w[u];w[u]=new UET(o);w[u].push("pageLoad")};n=d.createElement(t);n.src=r;n.async=1;n.onload=n.onreadystatechange=function(){var s=this.readyState;if(!s||s==="loaded"||s==="complete"){f();n.onload=n.onreadystatechange=null}};i=d.getElementsByTagName(t)[0];i.parentNode.insertBefore(n,i)})(window,document,"script","https://bat.bing.com/bat.js","uetq");\n  // UET ecommerce event: uetq.push("event", "purchase", { event_category, event_action, event_label, revenue_value, currency });\n</script>`;
     case "snappixel": {
       const snapUser = s.user_data_enabled ? buildSnapUser(matchSrc) : {};
-      return `<script>${SNAP_PIXEL_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the init user object carries SHA-256 hashed user_email/user_phone_number hashed by this demo — send only with advertising consent.\n  snaptr("init", ${JSON.stringify(id)}${hasKeys(snapUser) ? `, ${JSON.stringify(snapUser)}` : ""});\n  snaptr("track", "PAGE_VIEW");\n  // Standard ecommerce events use snaptr("track", "ADD_CART" | "START_CHECKOUT" | "PURCHASE", properties).\n</script>`;
+      return `<script>${SNAP_PIXEL_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the init user object carries SHA-256 hashed user_email/user_phone_number hashed by this demo: send only with advertising consent.\n  snaptr("init", ${JSON.stringify(id)}${hasKeys(snapUser) ? `, ${JSON.stringify(snapUser)}` : ""});\n  snaptr("track", "PAGE_VIEW");\n  // Standard ecommerce events use snaptr("track", "ADD_CART" | "START_CHECKOUT" | "PURCHASE", properties).\n</script>`;
     }
     case "xpixel": {
       const x = s.user_data_enabled ? xUser(matchSrc) : {};
-      return `<script>${X_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the twq config call carries email_address/phone_number/first_name/last_name/external_id — the X Pixel SHA-256 hashes them in-browser before sending, this demo does not hash them. Send only with advertising consent.${s.user_data_enabled ? "" : `\n  twq('set', 'autoAdvancedMatching', 'false', '${id}');`}\n  twq('config', '${id}'${hasKeys(x) ? `, ${JSON.stringify(x)}` : ""});\n  twq('event', 'tw-pageview');\n  // Conversion events: twq('event', 'tw-<conversion-id>', { value, currency, conversion_id }) — create the conversion in X Ads Manager first.\n</script>`;
+      return `<script>${X_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the twq config call carries email_address/phone_number/first_name/last_name/external_id: the X Pixel SHA-256 hashes them in-browser before sending, this demo does not hash them. Send only with advertising consent.${s.user_data_enabled ? "" : `\n  twq('set', 'autoAdvancedMatching', 'false', '${id}');`}\n  twq('config', '${id}'${hasKeys(x) ? `, ${JSON.stringify(x)}` : ""});\n  twq('event', 'tw-pageview');\n  // Conversion events: twq('event', 'tw-<conversion-id>', { value, currency, conversion_id }): create the conversion in X Ads Manager first.\n</script>`;
     }
     case "spotify":
       return `<script>${SPOTIFY_SNIPPET}</script>\n<script>\n  spdt("conf", { key: ${JSON.stringify(id)} });\n  spdt("consent", "granted");\n  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).\n</script>`;
@@ -1078,12 +1078,12 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     }
     case "launchdarkly": {
       const ctx = uid ? { key: uid } : { key: "anonymous-visitor", anonymous: true };
-      return `<script src="${LD_SRC}"></script>\n<script>\n  const ldClient = LDClient.initialize('${id}', ${JSON.stringify(ctx)});\n  ldClient.on('ready', function() { ldClient.track('example_event', { source: 'sandbox-dummy-commerce' }); });\n</script>\n<!-- Disclaimer: LaunchDarkly is experimentation/feature flags, like AB Tasty and Statsig — create the hero_cta_v1 flag/experiment with control and treatment variations in LaunchDarkly. This snippet only initializes the SDK and tracks events; it does not evaluate the flag or assign variants. -->`;
+      return `<script src="${LD_SRC}"></script>\n<script>\n  const ldClient = LDClient.initialize('${id}', ${JSON.stringify(ctx)});\n  ldClient.on('ready', function() { ldClient.track('example_event', { source: 'sandbox-dummy-commerce' }); });\n</script>\n<!-- Disclaimer: LaunchDarkly is experimentation/feature flags, like AB Tasty and Statsig: create the hero_cta_v1 flag/experiment with control and treatment variations in LaunchDarkly. This snippet only initializes the SDK and tracks events; it does not evaluate the flag or assign variants. -->`;
     }
     case "optimizely":
-      return `<script src="https://cdn.optimizely.com/js/${encodeURIComponent(id)}.js"></script>\n<script>\n  window.optimizely = window.optimizely || [];\n  optimizely.push(["activateExperiment", "hero_cta_v1", ${JSON.stringify(uid || "anonymous-visitor")}]);\n  optimizely.push(["trackEvent", "example_event"]);\n</script>\n<!-- Disclaimer: Optimizely is experimentation/personalization — create the hero_cta_v1 experiment with control and treatment variations in Optimizely. This snippet only loads the project script and tracks events; it does not evaluate the experiment or assign variants. -->`;
+      return `<script src="https://cdn.optimizely.com/js/${encodeURIComponent(id)}.js"></script>\n<script>\n  window.optimizely = window.optimizely || [];\n  optimizely.push(["activateExperiment", "hero_cta_v1", ${JSON.stringify(uid || "anonymous-visitor")}]);\n  optimizely.push(["trackEvent", "example_event"]);\n</script>\n<!-- Disclaimer: Optimizely is experimentation/personalization: create the hero_cta_v1 experiment with control and treatment variations in Optimizely. This snippet only loads the project script and tracks events; it does not evaluate the experiment or assign variants. -->`;
     case "adobetarget":
-      return `<script async src="${id}"></script>\n<script>\n  // Call adobe.target.getOffer(...) / applyPropositions(...) from your at.js property configuration.\n</script>\n<!-- Disclaimer: Adobe Target loads only the at.js library — configure every mbox/activity and offer in Target for this to be fully working. The demo sends sendEvents calls when adobe.target is available. -->`;
+      return `<script async src="${id}"></script>\n<script>\n  // Call adobe.target.getOffer(...) / applyPropositions(...) from your at.js property configuration.\n</script>\n<!-- Disclaimer: Adobe Target loads only the at.js library: configure every mbox/activity and offer in Target for this to be fully working. The demo sends sendEvents calls when adobe.target is available. -->`;
   }
 }
 
@@ -1104,13 +1104,13 @@ interface Built {
 let activeKey: string | null = null;
 let settings: PlatformSetting[] = [];
 let userProps: Params = {};
-let matchProps: Params = {}; // Config "Customer match data" — init-time advanced-matching identifiers
+let matchProps: Params = {}; // Config "Customer match data": init-time advanced-matching identifiers
 let requireConsent = false;
 let consent: Consent | null = null;
 /** Last checkout identity published for Enhanced Conversions (in-memory only).
  *  Set when Cart publishes shipping (GTM persistent push is the external copy);
  *  GA4/Ads fall back to it on events without an explicit per-event user_data,
- *  so EC attaches on every event while active — each platform still gates at
+ *  so EC attaches on every event while active: each platform still gates at
  *  attach time via userDataAllowed (+ toggle for GA4/Ads). */
 let activeUserData: UserDataObject | undefined;
 /** Mirror of the GTM persistent {user_data} dataLayer variable: set only on an
@@ -1321,10 +1321,10 @@ function load(s: PlatformSetting) {
         break;
       }
       case "amplitude": {
-        // One pinned deviceId for both the analytics SDK and the Session Replay plugin —
+        // One pinned deviceId for both the analytics SDK and the Session Replay plugin:
         // mismatched IDs make Amplitude drop the replay↔event link ("device IDs do not
         // match the Session Replay data"). The plugin is registered with add() before
-        // init (SDK 2.11.1 ignores init `plugins: []` — verified in the bundle; add()
+        // init (SDK 2.11.1 ignores init `plugins: []`: verified in the bundle; add()
         // queues until config exists, then setup receives that same config).
         const amplitudeDeviceId = replayOn(s) ? resolveAmplitudeDeviceId(id) : null;
         const ampGrp = parseGroupSpec(s.extra);
@@ -1703,7 +1703,7 @@ function identifyFor(s: PlatformSetting): Built | null {
       };
     case "gtm": {
       const obj = { event: "user_properties", user_properties: user };
-      return { code: call("dataLayer.push", obj), run: () => w.dataLayer.push(obj), tests: null, note: "dataLayer only — map it to a GA4 user-property in your container." };
+      return { code: call("dataLayer.push", obj), run: () => w.dataLayer.push(obj), tests: null, note: "dataLayer only: map it to a GA4 user-property in your container." };
     }
     case "mixpanel": {
       const grp = parseGroupSpec(s.extra);
@@ -1770,8 +1770,8 @@ function identifyFor(s: PlatformSetting): Built | null {
           run: () => undefined, // passed to fbq('init') when the pixel loaded
           tests: [param("ev", "PageView")],
           note: s.user_data_enabled
-            ? "Advanced-matching identifiers withheld until advertising consent is granted — init sent without user data."
-            : "Advanced matching is off for Meta in Config — init sent without user data.",
+            ? "Advanced-matching identifiers withheld until advertising consent is granted: init sent without user data."
+            : "Advanced matching is off for Meta in Config: init sent without user data.",
         };
       }
       const src = matchSource();
@@ -1788,8 +1788,8 @@ function identifyFor(s: PlatformSetting): Built | null {
       if (!matchAllowed(s)) {
         return {
           code: s.user_data_enabled
-            ? "// Advanced-matching identifiers withheld until advertising consent is granted — no ttq.identify call."
-            : "// Advanced matching is off for TikTok in Config — no ttq.identify call.",
+            ? "// Advanced-matching identifiers withheld until advertising consent is granted: no ttq.identify call."
+            : "// Advanced matching is off for TikTok in Config: no ttq.identify call.",
           run: () => undefined,
           tests: null,
         };
@@ -1801,13 +1801,13 @@ function identifyFor(s: PlatformSetting): Built | null {
         code: `${call("ttq.identify", mapped)}${skipped.length ? `\n// not a TikTok identify key, skipped: ${skipped.join(", ")}` : ""}`,
         run: () => w.ttq.identify(mapped),
         tests: null,
-        note: "TikTok attaches identity to the next event request — no separate call.",
+        note: "TikTok attaches identity to the next event request: no separate call.",
       };
     }
     case "piwikpro": {
       const skipped = Object.keys(user).filter((k) => k !== "user_id");
       return {
-        code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}${skipped.length ? `// Not sent to Piwik PRO: ${skipped.join(", ")}. Piwik PRO takes extra traits only via custom dimensions configured in its admin, which this demo does not set up.` : !uid ? "// No user ID set — Piwik PRO visitor stays anonymous." : ""}`,
+        code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}${skipped.length ? `// Not sent to Piwik PRO: ${skipped.join(", ")}. Piwik PRO takes extra traits only via custom dimensions configured in its admin, which this demo does not set up.` : !uid ? "// No user ID set: Piwik PRO visitor stays anonymous." : ""}`,
         run: () => undefined, // set before the first trackPageView
         tests: uid ? [param("uid", uid)] : null,
         note: "Piwik PRO's visitor profile is keyed by setUserId; it rides on the first page-view hit.",
@@ -1916,13 +1916,13 @@ function identifyFor(s: PlatformSetting): Built | null {
           code: `snaptr("init", '${s.analytics_id}', ${j(snapUser)});`,
           run: () => undefined, // applied to snaptr init when the pixel loaded
           tests: null,
-          note: "Snap advanced matching rides on snaptr init (applied at load) — there is no separate identify call.",
+          note: "Snap advanced matching rides on snaptr init (applied at load): there is no separate identify call.",
         };
       }
       return {
         code: s.user_data_enabled
-          ? "// Snap advanced-matching identifiers withheld until advertising consent is granted — plain snaptr init, no user data."
-          : "// Advanced matching is off for Snap in Config — plain snaptr init, no user data.",
+          ? "// Snap advanced-matching identifiers withheld until advertising consent is granted: plain snaptr init, no user data."
+          : "// Advanced matching is off for Snap in Config: plain snaptr init, no user data.",
         run: () => undefined,
         tests: null,
       };
@@ -1938,12 +1938,12 @@ function identifyFor(s: PlatformSetting): Built | null {
         };
       }
       return {
-        code: "// OpenAI pixel: automatic advanced matching hashes customer data in the browser — no user-properties call.",
+        code: "// OpenAI pixel: automatic advanced matching hashes customer data in the browser: no user-properties call.",
         run: () => undefined,
         tests: null,
         note: s.user_data_enabled
-          ? "Manual advanced-matching identifiers withheld until advertising consent is granted — only automatic matching (if enabled in Ads Manager) applies."
-          : "Manual advanced matching is off for OpenAI in Config — only automatic matching (if enabled in Ads Manager) applies.",
+          ? "Manual advanced-matching identifiers withheld until advertising consent is granted: only automatic matching (if enabled in Ads Manager) applies."
+          : "Manual advanced matching is off for OpenAI in Config: only automatic matching (if enabled in Ads Manager) applies.",
       };
     }
     case "xpixel": {
@@ -1953,13 +1953,13 @@ function identifyFor(s: PlatformSetting): Built | null {
           code: `twq('config', '${s.analytics_id}', ${j(x)});`,
           run: () => undefined, // applied to twq config when the pixel loaded
           tests: null,
-          note: "X advanced matching rides on twq config (applied at load) — the X Pixel SHA-256 hashes the identifiers in-browser and attaches them to every event.",
+          note: "X advanced matching rides on twq config (applied at load): the X Pixel SHA-256 hashes the identifiers in-browser and attaches them to every event.",
         };
       }
       return {
         code: s.user_data_enabled
-          ? "// X advanced-matching identifiers withheld until advertising consent is granted — twq config sent without user data, automatic advanced matching disabled."
-          : "// Advanced matching is off for X in Config — twq config sent without user data, automatic advanced matching disabled.",
+          ? "// X advanced-matching identifiers withheld until advertising consent is granted: twq config sent without user data, automatic advanced matching disabled."
+          : "// Advanced matching is off for X in Config: twq config sent without user data, automatic advanced matching disabled.",
         run: () => undefined,
         tests: null,
       };
@@ -1979,7 +1979,7 @@ function identifyFor(s: PlatformSetting): Built | null {
       return { code: call("td.set", "$global", user), run: () => w.td?.set("$global", user), tests: null, note: "td.set('$global') attaches these properties to every following record." };
     case "elevar": {
       const obj = { event: "dl_user_data", user_properties: { customer_id: uid, ...user } };
-      return { code: call("ElevarDataLayer.push", obj), run: () => w.ElevarDataLayer.push(obj), tests: null, note: "dataLayer push — Elevar forwards it server-side to your destinations." };
+      return { code: call("ElevarDataLayer.push", obj), run: () => w.ElevarDataLayer.push(obj), tests: null, note: "dataLayer push: Elevar forwards it server-side to your destinations." };
     }
     case "segment": {
       const grp = parseGroupSpec(s.extra);
@@ -2029,7 +2029,7 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "matomo": {
       const skipped = Object.keys(user).filter((k) => k !== "user_id");
       return {
-        code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}${skipped.length ? `// Not sent to Matomo: ${skipped.join(", ")}. Matomo takes extra traits only via Custom Dimensions configured per site, which this demo does not set up.` : !uid ? "// No user ID set — Matomo visitor stays anonymous." : ""}`,
+        code: `${uid ? `_paq.push(['setUserId', '${uid}']);\n` : ""}${skipped.length ? `// Not sent to Matomo: ${skipped.join(", ")}. Matomo takes extra traits only via Custom Dimensions configured per site, which this demo does not set up.` : !uid ? "// No user ID set: Matomo visitor stays anonymous." : ""}`,
         run: () => undefined, // set before the first trackPageView
         tests: uid ? [param("uid", uid)] : null,
         note: "Matomo's user profile is setUserId; it rides on the first page-view hit.",
@@ -2038,7 +2038,7 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "simpleanalytics":
       return { code: "// Simple Analytics is privacy-first: no user profiles or identify call.", run: () => undefined, tests: null };
     case "plausible":
-      return { code: "// Plausible stores no user profiles — send attributes as event props instead.", run: () => undefined, tests: null };
+      return { code: "// Plausible stores no user profiles: send attributes as event props instead.", run: () => undefined, tests: null };
     case "rybbit":
       return {
         code: uid ? call("rybbit.identify", uid, user) : "// Rybbit identify needs a user_id key",
@@ -2213,7 +2213,7 @@ function attachableUserData(s: PlatformSetting, userData?: UserDataObject): User
 /** Publish checkout shipping as the active Enhanced Conversions identity:
  *  records it in-memory for GA4/Ads attach fallbacks and pushes the persistent
  *  { user_data } GTM variable to the dataLayer (no Config toggle, no storage
- *  copy — gated solely by the GTM consent pair). Cart calls this on mount
+ *  copy: gated solely by the GTM consent pair). Cart calls this on mount
  *  (before begin_checkout fires) and on shipping/purchase refreshes, so EC is
  *  active from checkout entry onward on every Google platform. */
 export function stashEcUserDataForGtm(source: UserDataSource): void {
@@ -2276,7 +2276,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       const custom = Object.fromEntries(Object.entries(rest).filter(([k]) => !GA_ECOM_KEYS.includes(k)));
       const ecommerce = Object.fromEntries(Object.entries(rest).filter(([k]) => GA_ECOM_KEYS.includes(k)));
       // Enhanced conversions via GTM: the demo has no Google tag of its own
-      // here and NO Config toggle — consented user_data is handed to the
+      // here and NO Config toggle: consented user_data is handed to the
       // container as a persistent { user_data } dataLayer variable (published
       // since checkout entry, refreshed on purchase) plus the purchase-event
       // field, for its GA4/Ads tags to send as User-Provided Data on ANY event
@@ -2307,9 +2307,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         tests: [param("en", name)],
         ecAttached: !!gtmActiveUserData,
         note: purchaseUserData
-          ? "Enhanced conversions: user_data available as persistent {{user_data}} since checkout entry (refreshed on this purchase event) — map it as User-Provided Data in your container's GA4 / Google Ads tags. A network hit only appears if a tag in your GTM container fires on this event."
+          ? "Enhanced conversions: user_data available as persistent {{user_data}} since checkout entry (refreshed on this purchase event): map it as User-Provided Data in your container's GA4 / Google Ads tags. A network hit only appears if a tag in your GTM container fires on this event."
           : gtmActiveUserData
-            ? "Enhanced conversions active: {{user_data}} is published for container tags firing on this event — the badge turns green when their hit carries `em`, amber when it lands without."
+            ? "Enhanced conversions active: {{user_data}} is published for container tags firing on this event: the badge turns green when their hit carries `em`, amber when it lands without."
             : "A network hit only appears if a tag in your GTM container fires on this event.",
       };
     }
@@ -2395,9 +2395,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       const payload = { xdm, data: { ...rest, eventName: name } };
       const pipelineNote =
         s.platform === "adobecja"
-          ? "Adobe Customer Journey Analytics has no tag of its own — this XDM event lands in your Experience Platform dataset via the Datastream and appears in a CJA Data View once that dataset is connected."
+          ? "Adobe Customer Journey Analytics has no tag of its own: this XDM event lands in your Experience Platform dataset via the Datastream and appears in a CJA Data View once that dataset is connected."
           : s.platform === "adobejourneyoptimizer"
-            ? "Adobe Journey Optimizer journeys trigger from Experience Platform dataset events / profile qualification — this event lands in your dataset via the Datastream; configure the journey and its trigger in AJO."
+            ? "Adobe Journey Optimizer journeys trigger from Experience Platform dataset events / profile qualification: this event lands in your dataset via the Datastream; configure the journey and its trigger in AJO."
             : undefined;
       return { code: call("alloy", "sendEvent", payload), run: () => w.alloy?.("sendEvent", payload).catch(() => undefined), tests: [word(eventType)], ...(pipelineNote ? { note: pipelineNote } : {}) };
     }
@@ -2457,7 +2457,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       const { items, rest } = splitItems(params);
       const MAP: Record<string, string> = { view_item: "product_viewed", add_to_cart: "add_to_cart", begin_checkout: "checkout_started", purchase: "order_created" };
       const evt = MAP[name];
-      if (!evt) return { code: `// OpenAI pixel has no standard event for '${name}' — not sent.`, run: () => undefined, tests: null };
+      if (!evt) return { code: `// OpenAI pixel has no standard event for '${name}': not sent.`, run: () => undefined, tests: null };
       const data: Params = {
         type: "contents",
         ...(name === "view_item" ? {} : { amount: Math.round(Number(rest.value) * 100), currency: rest.currency }),
@@ -2488,7 +2488,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
     case "elevar": {
       const { items, rest } = splitItems(params);
       const obj = { event: `dl_${name}`, event_id: crypto.randomUUID(), ecommerce: { currencyCode: rest.currency, ...rest, products: items.map((i) => ({ id: i.item_id, name: i.item_name, price: String(i.price), quantity: String(i.quantity) })) } };
-      return { code: call("ElevarDataLayer.push", obj), run: () => w.ElevarDataLayer?.push(obj), tests: s.extra ? [] : null, note: "Elevar data layer event — forwarded server-side by Elevar." };
+      return { code: call("ElevarDataLayer.push", obj), run: () => w.ElevarDataLayer?.push(obj), tests: s.extra ? [] : null, note: "Elevar data layer event: forwarded server-side by Elevar." };
     }
     case "segment": {
       const { items, rest } = splitItems(params);
@@ -2510,7 +2510,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
           tags.forEach(([k, v]) => w.clarity?.("set", k, String(v)));
         },
         tests: [],
-        note: "Clarity events take no payload — scalar params are sent as custom tags. Uploads are batched and compressed.",
+        note: "Clarity events take no payload: scalar params are sent as custom tags. Uploads are batched and compressed.",
       };
     }
     case "fullstory":
@@ -2524,7 +2524,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
           code: call("window._uxa.push", ["trackPageview", path]),
           run: () => whenReady("contentsquare", () => push(["trackPageview", path])),
           tests: [],
-          note: "Artificial pageview — the tag's natural pageview covers the initial load.",
+          note: "Artificial pageview: the tag's natural pageview covers the initial load.",
         };
       }
       if (name === "add_to_cart") {
@@ -2568,7 +2568,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
     case "heap": {
       const { items, rest } = splitItems(params);
       const props = Object.fromEntries(Object.entries({ ...rest, item_ids: items.map((i) => i.item_id).join(","), item_names: items.map((i) => i.item_name).join(", ") }).filter(([, v]) => v !== undefined && typeof v !== "object"));
-      return { code: call("heap.track", name, props), run: () => w.heap?.track(name, props), tests: [], note: "Heap event properties must be flat — items are reduced to item_ids / item_names." };
+      return { code: call("heap.track", name, props), run: () => w.heap?.track(name, props), tests: [], note: "Heap event properties must be flat: items are reduced to item_ids / item_names." };
     }
     case "insider":
       return {
@@ -2715,7 +2715,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         code: call("twq", "event", evt, data),
         run: () => w.twq?.("event", evt, data),
         tests: evt === "tw-pageview" ? [/adsct|analytics\.twitter\.com/i] : [word(name)],
-        note: "X page views fire as tw-pageview; other events are forwarded as custom twq events — map conversions to tw-<conversion-id> events created in X Ads Manager.",
+        note: "X page views fire as tw-pageview; other events are forwarded as custom twq events: map conversions to tw-<conversion-id> events created in X Ads Manager.",
       };
     }
     case "snappixel": {
@@ -2815,7 +2815,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         tests: [word(name)],
         note: simulatedOn(s)
           ? "Simulated A/B test: no LaunchDarkly script was loaded; the demo experiments are assigned locally by the demo and events are recorded by the demo dispatch."
-          : "LaunchDarkly custom events are batched and sent to its events endpoint. As with AB Tasty/Statsig, configure the hero_cta_v1 experiment in LaunchDarkly — this demo does not evaluate the flag or assign variants.",
+          : "LaunchDarkly custom events are batched and sent to its events endpoint. As with AB Tasty/Statsig, configure the hero_cta_v1 experiment in LaunchDarkly: this demo does not evaluate the flag or assign variants.",
       };
     }
     case "optimizely": {
@@ -2825,7 +2825,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         tests: null,
         note: simulatedOn(s)
           ? "Simulated A/B test: no Optimizely project script was loaded; the demo experiments are assigned locally by the demo and events are recorded by the demo dispatch."
-          : "Optimizely receives this as a custom trackEvent (event name only); create the event/goal in your Optimizely project — this demo does not evaluate hero_cta_v1 (project script + track only, like LaunchDarkly).",
+          : "Optimizely receives this as a custom trackEvent (event name only); create the event/goal in your Optimizely project: this demo does not evaluate hero_cta_v1 (project script + track only, like LaunchDarkly).",
       };
     }
     case "adobetarget": {
@@ -2836,7 +2836,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         tests: null,
         note: simulatedOn(s)
           ? "Simulated A/B test: at.js was not loaded; the demo experiments are assigned locally by the demo and events are recorded by the demo dispatch."
-          : "Adobe Target acts on mbox activities/offers configured in Target; this demo loads at.js and calls sendEvents when adobe.target is available — no offer is evaluated here.",
+          : "Adobe Target acts on mbox activities/offers configured in Target; this demo loads at.js and calls sendEvents when adobe.target is available: no offer is evaluated here.",
       };
     }
 
@@ -2851,9 +2851,9 @@ function googleNote(p: Platform, s: PlatformSetting): { note: string; cookieless
   }
   if (!requireConsent || !GOOGLE_TAG_PLATFORMS.has(p) || (p === "gtm" ? consent?.analytics && consent?.advertising : consent?.analytics)) return undefined;
   if (p === "ga4" && debugOn(s))
-    return { note: "GA4 debug mode on: analytics_storage granted for Google tags so events appear in DebugView — Google hides debug events while Analytics consent is denied. Turn the GA4 debug toggle off to follow the banner choice exactly.", cookieless: false };
+    return { note: "GA4 debug mode on: analytics_storage granted for Google tags so events appear in DebugView: Google hides debug events while Analytics consent is denied. Turn the GA4 debug toggle off to follow the banner choice exactly.", cookieless: false };
   const gaEcNote = p === "ga4" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics consent is granted." : p === "gtm" ? " Enhanced-conversions user data withheld until analytics and advertising consent are granted." : "";
-  return { note: `Consent Mode v2: analytics_storage ${consent?.analytics ? "granted" : "denied"} — Google Analytics can send cookieless pings. DebugView stays empty until Analytics consent is granted.${gaEcNote}`, cookieless: true };
+  return { note: `Consent Mode v2: analytics_storage ${consent?.analytics ? "granted" : "denied"}: Google Analytics can send cookieless pings. DebugView stays empty until Analytics consent is granted.${gaEcNote}`, cookieless: true };
 }
 
 /** Run a built call now and start watching the network for its hit. */
@@ -2871,9 +2871,9 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
         r.ok
           ? { status: "sent", hit: r.hit, ...ecForHit(r.hit?.em) }
           : r.hit
-            ? { status: "blocked", hit: r.hit, ...ecForHit(r.hit?.em), note: r.hit.url && isSimBlocked(s.platform) ? "net::ERR_BLOCKED_BY_CLIENT — blocked by the Ad Blocker Simulator." : "Request failed — blocked by the browser, an ad blocker or the network." }
+            ? { status: "blocked", hit: r.hit, ...ecForHit(r.hit?.em), note: r.hit.url && isSimBlocked(s.platform) ? "net::ERR_BLOCKED_BY_CLIENT: blocked by the Ad Blocker Simulator." : "Request failed: blocked by the browser, an ad blocker or the network." }
             : isSimBlocked(s.platform)
-              ? { status: "blocked", note: "net::ERR_BLOCKED_BY_CLIENT — the Ad Blocker Simulator stopped this platform (its SDK gave up retrying)." }
+              ? { status: "blocked", note: "net::ERR_BLOCKED_BY_CLIENT: the Ad Blocker Simulator stopped this platform (its SDK gave up retrying)." }
               : { status: "not_seen", note: "No request left the browser in time (ad blocker, invalid ID, or the tag never loaded)." },
       ),
     );
@@ -2941,7 +2941,7 @@ export function updateConsent(
   const g = googleSignalsFor(c);
   const debugOverride = requireConsent && !c.analytics && settings.some((s) => s.platform === "ga4" && debugOn(s));
   // Current gcs/gcd diagnostic for this consent choice: the visitor's raw signals
-  // (googleConsentSignals, deliberately NOT the GA4 debug override in `g` above —
+  // (googleConsentSignals, deliberately NOT the GA4 debug override in `g` above:
   // that only keeps hits visible in DebugView) encoded over the demo's denied-all
   // consent default. No default at all when consent gating is off.
   const codes = consentCodesForUpdate(gcdSignalValues(googleConsentSignals(c)), requireConsent ? ALL_DENIED_SIGNALS : null);
@@ -2969,7 +2969,7 @@ export function updateConsent(
       const d = execute(h.eventId, h.s, h.b);
       onStatus(h.eventId, h.s.platform, { status: d.status, note: "Released after consent was granted.", released: true, ec: d.ec ?? null });
     } else {
-      onStatus(h.eventId, h.s.platform, { status: "dropped", note: "Discarded — visitor declined this consent category." });
+      onStatus(h.eventId, h.s.platform, { status: "dropped", note: "Discarded: visitor declined this consent category." });
     }
   }
   return { reload: false, consentRows, identify };
@@ -2983,7 +2983,7 @@ export function dispatchAll(eventId: string, name: string, params: Params, userD
       held.push({ eventId, s, b });
       return { platform: s.platform, code: b.code, status: "held", note: "Held until the visitor answers the consent banner.", ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
     }
-    if (a === false) return { platform: s.platform, code: b.code, status: "dropped", note: "Not sent — visitor declined this consent category." };
+    if (a === false) return { platform: s.platform, code: b.code, status: "dropped", note: "Not sent: visitor declined this consent category." };
     return execute(eventId, s, b);
   });
 }

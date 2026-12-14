@@ -123,7 +123,7 @@ export default function ProductDetail() {
                   <div key={k as string} className="flex items-center gap-3 py-3">
                     <I className="size-4 text-[#86868B]" />
                     <dt className="w-24 text-[#6E6E73]">{k as string}</dt>
-                    <dd>{(v as string) ?? "—"}</dd>
+                    <dd>{(v as string) ?? "None"}</dd>
                   </div>
                 );
               })}

@@ -147,7 +147,7 @@ interface ShopCtx {
   visitorId: string;
   /** Active assignments by experiment key (hero + free-Express threshold). */
   experiments: Partial<Record<ExperimentKey, ExperimentAssignment>>;
-  /** Hero aliases — the promo banner reads these; keep in sync with experiments.hero_cta_v1. */
+  /** Hero aliases: the promo banner reads these; keep in sync with experiments.hero_cta_v1. */
   experimentVariant: ExperimentVariant | null;
   experimentProvider: ExperimentProvider | null;
   experimentSimulated: boolean;
@@ -319,7 +319,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
   }, []);
   const clearAttribution = useCallback(() => setAttribution(EMPTY_ATTRIBUTION), []);
 
-  // vendor-automatic hits (GA4 session_start etc.) observed by netmon — displayed, never dispatched
+  // vendor-automatic hits (GA4 session_start etc.) observed by netmon: displayed, never dispatched
   useEffect(() => onAutoHit((h) => setAutoHits((prev) => [h, ...prev].slice(0, 50))), []);
   const clearAutoHits = useCallback(() => setAutoHits([]), []);
 
@@ -496,7 +496,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
       };
       // Child page effects run before AppShell's page_view effect, so a
       // page-specific event (view_item_list, begin_checkout, …) can arrive
-      // first. Guarantee page_view is dispatched and logged before it —
+      // first. Guarantee page_view is dispatched and logged before it:
       // and user_properties (flushed inside fire) before page_view.
       // No manual session_start: GA4 sends it automatically per session and
       // the demo must not dispatch/log it as a custom event.
@@ -515,7 +515,7 @@ export function ShopProvider({ children }: { children: ReactNode }) {
     try {
       localStorage.setItem(VISITOR_ID_KEY, swappedVisitorId(visitorId, HERO_EXPERIMENT, experimentAllocation));
     } catch {
-      // storage unavailable — reload still re-resolves with the existing ID
+      // storage unavailable: reload still re-resolves with the existing ID
     }
     window.location.reload();
   }, [visitorId, experimentAllocation]);

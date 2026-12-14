@@ -1,4 +1,4 @@
-"""DELETE /config — full demo reset clears the saved stack.
+"""DELETE /config: full demo reset clears the saved stack.
 
 Hits the live server (see conftest). Saves the current config first and
 restores it afterwards so the demo stack survives the test run.

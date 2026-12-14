@@ -1,4 +1,4 @@
-"""Server-side date helpers. The pod clock is UTC — anchor "today" here, never in the browser."""
+"""Server-side date helpers. The pod clock is UTC: anchor "today" here, never in the browser."""
 
 import os
 from datetime import datetime

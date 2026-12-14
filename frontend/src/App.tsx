@@ -7,7 +7,7 @@ import ProductDetail from "@/pages/ProductDetail";
 import Cart from "@/pages/Cart";
 import ThankYou from "@/pages/ThankYou";
 
-// Config + Insights are the heavy pages — lazy-load them so the shop funnel
+// Config + Insights are the heavy pages: lazy-load them so the shop funnel
 // (/shop → checkout) doesn't pay for their chunks on first paint.
 const Config = lazy(() => import("@/pages/Config"));
 const Insights = lazy(() => import("@/pages/Insights"));

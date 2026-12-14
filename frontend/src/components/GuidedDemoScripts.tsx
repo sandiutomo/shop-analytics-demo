@@ -5,7 +5,7 @@ import PlatformIcon from "@/components/PlatformIcon";
 import { Button } from "@/components/ui/button";
 
 /**
- * Guided demo scripts — its own panel beside Demo presets:
+ * Guided demo scripts: its own panel beside Demo presets:
  * presets only fill the form (Activate saves), while a script start saves its
  * stack immediately, presets consent/ad-block state, reloads, and walks the
  * presenter through coach steps (DemoScriptCoach).
@@ -21,7 +21,7 @@ export default function GuidedDemoScripts() {
       await applyDemoScript(script);
     } catch {
       setStartingScriptId(null);
-      setStartScriptError("Could not start the script — check the backend is running, then try again.");
+      setStartScriptError("Could not start the script: check the backend is running, then try again.");
     }
   };
 

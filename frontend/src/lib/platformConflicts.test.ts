@@ -45,7 +45,7 @@ describe("platform conflicts (warnings only, never blocking)", () => {
     expect(ids(optedIn.map((s) => setting(s.platform)))).not.toContain("replay-overload");
   });
 
-  it("does not flag duplicate identify — messy overlap is expected in the sandbox demo", () => {
+  it("does not flag duplicate identify: messy overlap is expected in the sandbox demo", () => {
     const stack = [setting("mixpanel"), setting("amplitude"), setting("posthog")];
     expect(ids(stack)).not.toContain("duplicate-identify");
   });
