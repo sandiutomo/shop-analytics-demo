@@ -757,8 +757,8 @@ export default function EventDock() {
                     <span className="text-[11px] font-medium text-[#D1D1D6]">CMP interoperability · TCF v2.2</span>
                   </summary>
                   <p className="mt-1 text-[10px] text-[#98989D]">
-                    {typeof window.__tcfapi === "function" ? "A __tcfapi CMP is detected; completed choices are imported automatically." : "No __tcfapi CMP detected; use this mock signal to try the adapter."}
-                    {" "}Encodes/decodes a TCF v2 core segment for teaching; not a certified CMP.
+                    {typeof window.__tcfapi === "function" ? "A __tcfapi CMP is detected. Its completed choice is imported automatically, and each platform captures it as the visitor's consent selection." : "No __tcfapi CMP detected. Use this mock to simulate a real CMP signal. When applied, each platform captures it as the visitor's consent selection."}
+                    {" "}Simplified TCF v2 core segment for teaching, not a certified CMP.
                   </p>
                   <div className="mt-2 grid gap-1">
                     {TCF_PURPOSES.map(({ id, label }) => {
