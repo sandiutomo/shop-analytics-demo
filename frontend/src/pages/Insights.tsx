@@ -1097,16 +1097,16 @@ export default function Insights() {
                           purpose: "personalization",
                         },
                         {
-                          signal: "analytics_storage",
-                          description:
-                            "Enables storage, such as cookies (web) or device identifiers (apps), related to analytics, for example, visit duration.",
-                          purpose: "analytics",
-                        },
-                        {
                           signal: "personalization_storage",
                           description:
                             "Enables storage, such as cookies, related to personalization, for example, product recommendations or personalized content suggestions.",
                           purpose: "personalization",
+                        },
+                        {
+                          signal: "analytics_storage",
+                          description:
+                            "Enables storage, such as cookies (web) or device identifiers (apps), related to analytics, for example, visit duration.",
+                          purpose: "analytics",
                         },
                         {
                           signal: "functionality_storage",
