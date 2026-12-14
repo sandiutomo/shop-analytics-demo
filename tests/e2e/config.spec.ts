@@ -92,7 +92,7 @@ test('consent toggle description swaps and removed Config labels stay gone', asy
   await toggle.scrollIntoViewIfNeeded();
   await expect(desc).toBeVisible();
 
-  const waitText = 'Tags wait for the visitor’s consent before firing; Google tags load right away but stay quiet until consent is given.';
+  const waitText = 'Tags wait for the visitor’s consent before firing.';
   const noBannerText = 'No banner. Tags fire immediately.';
 
   if ((await toggle.getAttribute('aria-checked')) === 'true') {
@@ -128,12 +128,24 @@ test('enabling Mixpanel reveals group extra field and autocapture dropdown', asy
   // Icon declutter: no Launch platform icon stack, text-only Configure tabs.
   await expect(page.getByTestId('config-launch-stacks')).toHaveCount(0);
   await expect(page.getByTestId('config-configure-tab-mixpanel').locator('img')).toHaveCount(0);
-  // Platform name sits below the "Configure selected" heading, not beside it.
+  // Launch + Configure merged into one header: the platform name IS the
+  // heading (no separate "Launch" / "Configure selected" headings, no
+  // duplicate platform-name label, no consent/gateway state in the summary).
+  await expect(page.getByTestId('config-configure-title')).toHaveText('Mixpanel');
+  await expect(page.getByTestId('config-configure-platform-label')).toHaveCount(0);
+  await expect(page.getByTestId('config-launch-panel').getByRole('heading', { name: 'Configure selected' })).toHaveCount(0);
+  await expect(page.getByTestId('config-launch-panel').getByRole('heading', { name: 'Launch' })).toHaveCount(0);
+  await expect(page.getByTestId('config-launch-status')).toBeVisible();
+  await expect(page.getByTestId('config-launch-count')).toHaveText('1 platform');
+  await expect(page.getByTestId('config-launch-count')).not.toContainText('consent');
+  await expect(page.getByTestId('config-launch-count')).not.toContainText('gateway');
+  await expect(page.getByTestId('config-platform-website-mixpanel')).toHaveText('Visit platform');
+  // Status pill + count sit above the platform title.
+  const pillBox = await page.getByTestId('config-launch-status').boundingBox();
   const titleBox = await page.getByTestId('config-configure-title').boundingBox();
-  const labelBox = await page.getByTestId('config-configure-platform-label').boundingBox();
+  expect(pillBox).not.toBeNull();
   expect(titleBox).not.toBeNull();
-  expect(labelBox).not.toBeNull();
-  expect(labelBox!.y).toBeGreaterThanOrEqual(titleBox!.y + titleBox!.height - 1);
+  expect(pillBox!.y + pillBox!.height).toBeLessThanOrEqual(titleBox!.y + 1);
   await expect(page.getByTestId('config-extra-input-mixpanel')).toBeVisible();
   await expect(page.getByTestId('config-autocapture-switch-mixpanel')).toBeVisible();
 
@@ -148,4 +160,144 @@ test('enabling Mixpanel reveals group extra field and autocapture dropdown', asy
 
   // Turn the platform back off so the shared dev config stays clean (nothing is saved in this spec).
   await page.getByTestId('config-platform-checkbox-mixpanel').uncheck();
+});
+
+test('configure tabs wrap compactly without hiding platforms when many are enabled', async ({ page }) => {
+  const search = page.getByTestId('config-platform-search-input');
+  for (const p of ['ga4', 'mixpanel', 'amplitude', 'posthog', 'segment']) {
+    await search.fill(p);
+    await page.getByTestId(`config-platform-checkbox-${p}`).check();
+  }
+  await search.fill('');
+
+  const tabs = page.getByTestId('config-configure-tabs');
+  await expect(tabs).toBeVisible();
+  const tabEls = tabs.getByRole('tab');
+  expect(await tabEls.count()).toBeGreaterThanOrEqual(5);
+
+  // No horizontal scroll/hiding: the strip fits its container width and
+  // every tab stays visible (wrapping into short compact rows instead).
+  const overflow = await tabs.evaluate((el) => ({ scrollWidth: el.scrollWidth, clientWidth: el.clientWidth }));
+  expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth + 1);
+  for (let i = 0; i < (await tabEls.count()); i++) {
+    await expect(tabEls.nth(i)).toBeVisible();
+  }
+  // Compact rows: 5 tabs wrap to at most about two short rows.
+  const tabsBox = await tabs.boundingBox();
+  expect(tabsBox).not.toBeNull();
+  expect(tabsBox!.height).toBeLessThan(80);
+});
+
+test('expected format hint floats over the ID field without shifting layout', async ({ page }) => {
+  await page.getByTestId('config-platform-search-input').fill('gtm');
+  await page.getByTestId('config-platform-checkbox-gtm').check();
+
+  const disclaimer = page.getByTestId('config-gtm-disclaimer');
+  await expect(disclaimer).toBeVisible();
+  // offsetTop is layout position: unaffected by panel scroll / entry animation.
+  const beforeTop = await disclaimer.evaluate((el) => el.offsetTop);
+
+  const idInput = page.getByTestId('config-analytics-id-input-gtm');
+  await idInput.fill('bad');
+
+  const hint = page.getByTestId('config-id-format-hint-gtm');
+  await expect(hint).toBeVisible();
+  await expect(hint).toContainText('Expected format:');
+  await expect(hint).toContainText('GTM-XXXXXXX');
+  // Popup overlays the field instead of taking layout space: absolutely
+  // positioned, and the content below the input does not move.
+  const position = await hint.evaluate((el) => getComputedStyle(el).position);
+  expect(position).toBe('absolute');
+  const duringTop = await disclaimer.evaluate((el) => el.offsetTop);
+  expect(Math.abs(duringTop - beforeTop)).toBeLessThan(1);
+
+  await idInput.fill('GTM-ABC123');
+  await expect(hint).toHaveCount(0);
+});
+
+test('config toggle rows are slim single-line rows with compact switches', async ({ page }) => {
+  const search = page.getByTestId('config-platform-search-input');
+
+  // Mixpanel carries Debug + Session replay + Autocapture rows (assert while focused).
+  await search.fill('mixpanel');
+  await page.getByTestId('config-platform-checkbox-mixpanel').check();
+  for (const row of ['config-debug-row-mixpanel', 'config-replay-row-mixpanel', 'config-autocapture-row-mixpanel']) {
+    const box = await page.getByTestId(row).boundingBox();
+    expect(box, row).not.toBeNull();
+    expect(box!.height, `${row} height`).toBeLessThanOrEqual(40);
+  }
+  for (const sw of ['config-debug-switch-mixpanel', 'config-replay-switch-mixpanel', 'config-autocapture-switch-mixpanel']) {
+    const box = await page.getByTestId(sw).boundingBox();
+    expect(box, sw).not.toBeNull();
+    expect(box!.height, `${sw} height`).toBeLessThanOrEqual(21);
+  }
+
+  // Enabling GA4 focuses it: Enhanced conversions row (label + tight hint) stays short.
+  await search.fill('ga4');
+  await page.getByTestId('config-platform-checkbox-ga4').check();
+  const userDataBox = await page.getByTestId('config-userdata-row-ga4').boundingBox();
+  expect(userDataBox).not.toBeNull();
+  expect(userDataBox!.height).toBeLessThanOrEqual(60);
+  const userDataSwitch = await page.getByTestId('config-userdata-switch-ga4').boundingBox();
+  expect(userDataSwitch).not.toBeNull();
+  expect(userDataSwitch!.height).toBeLessThanOrEqual(21);
+});
+
+test('user id input is distinguished, row layout unchanged', async ({ page }) => {
+  // Old plain row design kept: no badge, no tinted card wrapper.
+  await expect(page.getByTestId('config-user-id-badge')).toHaveCount(0);
+  const input = page.getByTestId('config-user-id-input');
+  await expect(input).toBeVisible();
+  await input.scrollIntoViewIfNeeded();
+  // Only the input stands out: taller than the 36px KV/ID inputs, semibold, blue-bordered.
+  const box = await input.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeGreaterThanOrEqual(43);
+  const style = await input.evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { weight: cs.fontWeight, borderTopColor: cs.borderTopColor.toLowerCase() };
+  });
+  expect(Number(style.weight)).toBeGreaterThanOrEqual(600);
+  expect(style.borderTopColor).not.toBe('rgb(229, 229, 234)');
+});
+
+test('customer match data sits inside Event & user data below user properties', async ({ page }) => {
+  const panel = page.getByTestId('config-event-user-data-section');
+  const match = panel.getByTestId('config-match-data-section');
+  await expect(match).toBeVisible();
+  await match.scrollIntoViewIfNeeded();
+  const userPropsBox = await panel.getByTestId('config-user-prop-section').boundingBox();
+  const matchBox = await match.boundingBox();
+  expect(userPropsBox).not.toBeNull();
+  expect(matchBox).not.toBeNull();
+  expect(matchBox!.y).toBeGreaterThanOrEqual(userPropsBox!.y + userPropsBox!.height - 1);
+  // Advanced-matching tint restored inside the merged block (#F4F8FB / #D6E2EE).
+  const tint = await match.locator('> div').first().evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { bg: cs.backgroundColor, border: cs.borderTopColor.toLowerCase() };
+  });
+  expect(tint.bg).toBe('rgb(244, 248, 251)');
+  expect(tint.border).toBe('rgb(214, 226, 238)');
+});
+
+test('event & user data block breaks are uniform', async ({ page }) => {
+  const panel = page.getByTestId('config-event-user-data-section');
+  await panel.scrollIntoViewIfNeeded();
+  const blocks = [
+    panel.getByTestId('config-custom-param-section'),
+    panel.getByTestId('config-user-id-section'),
+    panel.getByTestId('config-user-prop-section'),
+    panel.getByTestId('config-match-data-section'),
+  ];
+  const boxes = [];
+  for (const block of blocks) {
+    const box = await block.boundingBox();
+    expect(box).not.toBeNull();
+    boxes.push(box!);
+  }
+  const gaps = boxes.slice(1).map((box, i) => box.y - (boxes[i].y + boxes[i].height));
+  for (const gap of gaps) {
+    expect(gap).toBeGreaterThan(0);
+    expect(Math.abs(gap - gaps[0])).toBeLessThanOrEqual(2);
+  }
 });

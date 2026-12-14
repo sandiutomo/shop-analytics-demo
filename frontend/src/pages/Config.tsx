@@ -39,7 +39,7 @@ const TAG_MANAGEMENT_DISCLAIMER: Partial<Record<Platform, string>> = {
   snowplow: "Snowplow sends events to your collector: confirm collector, enrichment and pipeline configuration in Snowplow for this to be fully working.",
   elevar: "Elevar consumes dataLayer events server-side: configure your destinations in Elevar for this to be fully working.",
 };
-const DISCLAIMER_CLASS = "mt-2 rounded-lg bg-[#FFF7E6] px-2.5 py-2 text-[11px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]";
+const DISCLAIMER_CLASS = "mt-1.5 rounded-md bg-[#FFF7E6] px-2.5 py-1.5 text-[10px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]";
 // Group Analytics only fully works when the platform-side requirement is done: shown as a disclaimer
 // once a group (key:id) is entered for one of these platforms.
 const GROUP_ANALYTICS_REQUIREMENT: Partial<Record<Platform, (key: string) => string>> = {
@@ -49,6 +49,23 @@ const GROUP_ANALYTICS_REQUIREMENT: Partial<Record<Platform, (key: string) => str
   segment: () => `Segment itself needs no group setup: the Group call lands in your workspace. Each destination you forward to must support Group calls for the group traits to reach it.`,
 };
 const SetupCode = ({ children }: { children: ReactNode }) => <code className="rounded bg-white px-1 py-px font-mono text-[10px] text-[#1D1D1F]">{children}</code>;
+// Compact switch shared by every Config toggle row (20px track, 16px knob).
+const MiniSwitch = ({ checked, onClick, ariaLabel, testId, disabled }: { checked: boolean; onClick: () => void; ariaLabel: string; testId: string; disabled?: boolean }) => (
+  <button
+    type="button"
+    role="switch"
+    aria-checked={checked}
+    aria-label={ariaLabel}
+    disabled={disabled}
+    onClick={onClick}
+    className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${checked ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
+    data-testid={testId}
+  >
+    <span className={`absolute left-0 top-0.5 size-4 rounded-full bg-white shadow transition-transform duration-150 ${checked ? "translate-x-[18px]" : "translate-x-0.5"}`} />
+  </button>
+);
+// Slim single-line toggle row shell used by Debug / User data / Simulated / Replay / Autocapture.
+const TOGGLE_ROW_CLASS = "flex items-center gap-2 rounded-lg px-2.5 py-1.5";
 // A/B testing platforms: the experiment must exist in the platform, with the
 // exact hero_cta_v1 / control / treatment naming the demo resolves.
 const EXPERIMENTATION_SETUP: Partial<Record<Platform, ReactNode>> = {
@@ -379,14 +396,22 @@ export default function Config() {
     const autocaptureEnabledCount = autocaptureOptions.filter((option) => draft[p].autocapture[option.key]).length;
     const autocaptureSummary = autocaptureEnabledCount === 0 ? "None on" : autocaptureEnabledCount === autocaptureOptions.length ? "All on" : `${autocaptureEnabledCount} of ${autocaptureOptions.length} on`;
     return (
-      <div className="mt-4 animate-fade-up space-y-3">
+      <div className="mt-3 animate-fade-up space-y-1.5">
       <div>
         <Label htmlFor={`id-${p}`} className="text-xs font-medium text-[#D32F2F]">{meta.idLabel} (required)</Label>
-        <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())) || (p === "piano" && Boolean(draft[p].id) && !/^\d+$/.test(draft[p].id.trim()))} data-testid={`config-analytics-id-input-${p}`} />
+        <div className="relative mt-1">
+          <Input id={`id-${p}`} type={["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) ? "url" : "text"} value={draft[p].id} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "id", e.target.value)} placeholder={meta.placeholder} className="h-9 bg-white font-mono text-sm" aria-invalid={(["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && Boolean(draft[p].id) && !isSecureScriptUrl(draft[p].id.trim())) || (p === "piano" && Boolean(draft[p].id) && !/^\d+$/.test(draft[p].id.trim()))} aria-describedby={idHint ? `config-id-format-hint-${p}` : undefined} data-testid={`config-analytics-id-input-${p}`} />
+          {idHint && (
+            <div id={`config-id-format-hint-${p}`} role="note" data-testid={`config-id-format-hint-${p}`} className="pointer-events-none absolute top-full right-0 z-30 mt-1.5 flex w-max max-w-full items-center gap-1.5 rounded-lg bg-[#FFF7E6] px-2.5 py-1.5 text-[11px] leading-snug text-[#7A4A00] shadow-lg ring-1 ring-[#F2D492] animate-in fade-in-0 zoom-in-95 slide-in-from-top-1 duration-150">
+              <TriangleAlert className="size-3.5 shrink-0 text-[#B54708]" aria-hidden />
+              <span>Expected format: <span className="font-mono">{idHint}</span>.</span>
+            </div>
+          )}
+        </div>
         {["d365", "salesforcedatacloud", "salesforcemc", "adobelaunch"].includes(p) && draft[p].id && !isSecureScriptUrl(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS tracking script URL.</p>}
         {p === "piano" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Piano Analytics site ID.</p>}
         {EXPERIMENTATION_SETUP[p] && (
-          <div className="mt-2 space-y-1 rounded-lg bg-[#FFF7E6] px-2.5 py-2 text-[11px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]" data-testid={`config-${p}-disclaimer`}>
+          <div className="mt-1.5 space-y-0.5 rounded-md bg-[#FFF7E6] px-2.5 py-1.5 text-[10px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]" data-testid={`config-${p}-disclaimer`}>
             <p className="font-medium text-[#7A4A00]">A/B testing setup</p>
             <p>{draft[p].simulated ? <>Simulated A/B test is on. The demo fills a fake preset ID and assigns <SetupCode>hero_cta_v1</SetupCode> and <SetupCode>free_express_threshold_v1</SetupCode> locally: no experiment needs to exist in {meta.short}, and no vendor script is loaded. Turn the toggle off to use a real {meta.short} configuration.</> : EXPERIMENTATION_SETUP[p]}</p>
           </div>
@@ -408,12 +433,11 @@ export default function Config() {
         )}
         {p === "statsig" && draft[p].id && !draft[p].id.trim().startsWith("client-") && <p className="mt-1 text-xs text-[#D32F2F]">Use a Statsig client SDK key starting with “client-”.</p>}
         {p === "bingads" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Microsoft UET tag ID.</p>}
-        {idHint && <p className="mt-1 text-xs text-[#B25E00]" data-testid={`config-id-format-hint-${p}`} role="note">Expected format: <span className="font-mono">{idHint}</span>.</p>}
       </div>
       {meta.extraLabel && (
         <div>
           <Label htmlFor={`extra-${p}`} className={REQUIRED_EXTRA.includes(p) ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : " (optional)"}</Label>
-          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-10 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim())) || (["mixpanel", "amplitude", "segment"].includes(p) && Boolean(draft[p].extra.trim()) && !parseGroupSpec(draft[p].extra)) || (p === "posthog" && Boolean(draft[p].extra.trim()) && parsePosthogExtra(draft[p].extra).malformed)} data-testid={`config-extra-input-${p}`} />
+          <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-9 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim())) || (["mixpanel", "amplitude", "segment"].includes(p) && Boolean(draft[p].extra.trim()) && !parseGroupSpec(draft[p].extra)) || (p === "posthog" && Boolean(draft[p].extra.trim()) && parsePosthogExtra(draft[p].extra).malformed)} data-testid={`config-extra-input-${p}`} />
           {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
           {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
           {p === "piano" && !draft[p].extra.trim() && <p className="mt-1 text-xs text-[#D32F2F]">Enter the collection domain from your Piano data collection portal.</p>}
@@ -435,69 +459,37 @@ export default function Config() {
         </div>
       )}
       {debugSupported(p) && (
-        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-debug-row-${p}`}>
-          <div className="flex-1">
-            <p className="text-xs font-medium">Debug mode</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draft[p].debug}
-            aria-label={`Debug mode for ${meta.short}`}
-            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], debug: !d[p].debug } }))}
-            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].debug ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-            data-testid={`config-debug-switch-${p}`}
-          >
-            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].debug ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-          </button>
+        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7]`} data-testid={`config-debug-row-${p}`}>
+          <p className="min-w-0 flex-1 truncate text-xs font-medium">Debug mode</p>
+          <MiniSwitch checked={draft[p].debug} ariaLabel={`Debug mode for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], debug: !d[p].debug } }))} testId={`config-debug-switch-${p}`} />
         </div>
       )}
       {userDataSupported(p) && (
-        <div className={`flex items-start gap-3 rounded-xl p-3 ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
-          <div className="flex-1">
-            <p className="text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">{USER_DATA_ROW_HINT[p]}</p>
+        <div className={`${TOGGLE_ROW_CLASS} ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
+            <p className="mt-px line-clamp-2 text-[10px] leading-snug text-[#6E6E73]" title={USER_DATA_ROW_HINT[p]}>{USER_DATA_ROW_HINT[p]}</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draft[p].userData}
-            aria-label={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`}
-            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))}
-            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].userData ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-            data-testid={`config-userdata-switch-${p}`}
-          >
-            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].userData ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-          </button>
+          <MiniSwitch checked={draft[p].userData} ariaLabel={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))} testId={`config-userdata-switch-${p}`} />
         </div>
       )}
       {EXPERIMENTATION_PLATFORMS.includes(p) && (
-        <div className="flex items-start gap-3 rounded-xl border border-[#F2D492] bg-[#FFF7E6] p-3" data-testid={`config-simulated-row-${p}`}>
-          <div className="flex-1">
-            <p className="text-xs font-medium text-[#7A4A00]">Simulated A/B test</p>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-[#6E6E73]">Fills a fake preset ID and assigns <span className="font-mono">hero_cta_v1</span> and <span className="font-mono">free_express_threshold_v1</span> locally. No real experiment needed, and no vendor script is loaded.</p>
+        <div className={`${TOGGLE_ROW_CLASS} border border-[#F2D492] bg-[#FFF7E6]`} data-testid={`config-simulated-row-${p}`}>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-xs font-medium text-[#7A4A00]">Simulated A/B test</p>
+            <p className="mt-px line-clamp-2 text-[10px] leading-snug text-[#6E6E73]" title="Fake preset ID; assigns hero_cta_v1 + free_express_threshold_v1 locally. No vendor script loaded.">Fake preset ID; assigns <span className="font-mono">hero_cta_v1</span> + <span className="font-mono">free_express_threshold_v1</span> locally. No vendor script loaded.</p>
           </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draft[p].simulated}
-            aria-label={`Simulated A/B test for ${meta.short}`}
-            onClick={() => setDraft((d) => {
+          <MiniSwitch checked={draft[p].simulated} ariaLabel={`Simulated A/B test for ${meta.short}`} onClick={() => setDraft((d) => {
               const on = !d[p].simulated;
               const preset = SIMULATED_EXPERIMENT_PRESET[p];
               return { ...d, [p]: { ...d[p], simulated: on, ...(on && preset ? { id: d[p].id.trim() ? d[p].id : preset.id, extra: preset.extra && !d[p].extra.trim() ? preset.extra : d[p].extra } : {}) } };
-            })}
-            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].simulated ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-            data-testid={`config-simulated-switch-${p}`}
-          >
-            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].simulated ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-          </button>
+            })} testId={`config-simulated-switch-${p}`} />
         </div>
       )}
       {EXPERIMENTATION_PLATFORMS.includes(p) && draft[p].simulated && (
-        <div className="space-y-2 rounded-xl border border-[#F2D492] bg-white px-3 py-2.5" data-testid={`config-simulated-allocation-row-${p}`}>
-          <div className="flex items-center gap-3">
-            <Label htmlFor={`allocation-${p}`} className="whitespace-nowrap text-xs text-[#6E6E73]">Treatment allocation</Label>
+        <div className="space-y-1 rounded-lg border border-[#F2D492] bg-white px-2.5 py-1.5" data-testid={`config-simulated-allocation-row-${p}`}>
+          <div className="flex items-center gap-2">
+            <Label htmlFor={`allocation-${p}`} className="whitespace-nowrap text-[11px] text-[#6E6E73]">Treatment allocation</Label>
             <input
               id={`allocation-${p}`}
               type="range"
@@ -506,47 +498,36 @@ export default function Config() {
               step={10}
               value={draft[p].allocation}
               onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], allocation: Number(e.target.value) } }))}
-              className="h-1.5 flex-1 cursor-pointer accent-[#B54708]"
+              className="h-1 flex-1 cursor-pointer accent-[#B54708]"
               aria-label={`Treatment allocation percent for ${meta.short}`}
               data-testid={`config-simulated-allocation-slider-${p}`}
             />
-            <span className="flex items-center rounded-lg border border-[#D2D2D7] bg-white px-2">
+            <span className="flex items-center rounded-md border border-[#D2D2D7] bg-white px-1.5">
               <input
                 type="number"
                 min={10}
                 max={90}
                 value={draft[p].allocation}
                 onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], allocation: Math.max(10, Math.min(90, Math.round(Number(e.target.value) || 50))) } }))}
-                className="h-8 w-11 bg-transparent text-right font-mono text-sm outline-none"
+                className="h-6 w-10 bg-transparent text-right font-mono text-xs outline-none"
                 aria-label="Treatment allocation percent"
                 data-testid={`config-simulated-allocation-input-${p}`}
               />
               <span className="text-xs text-[#86868B]">%</span>
             </span>
           </div>
-          <p className="text-[11px] leading-relaxed text-[#6E6E73]">{100 - draft[p].allocation}% of simulated visitors → control · {draft[p].allocation}% → treatment (each demo experiment buckets 0–99 per visitor, sticky).</p>
+          <p className="text-[10px] leading-snug text-[#6E6E73]">{100 - draft[p].allocation}% of simulated visitors → control · {draft[p].allocation}% → treatment (buckets 0–99 per visitor, sticky).</p>
         </div>
       )}
       {p in REPLAY_DEFAULT && (
-        <div className="flex items-start gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-replay-row-${p}`}>
-          <div className="flex-1">
-            <p className="text-xs font-medium">Session replay</p>
-          </div>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={draft[p].replay}
-            onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], replay: !d[p].replay } }))}
-            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${draft[p].replay ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-            data-testid={`config-replay-switch-${p}`}
-          >
-            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${draft[p].replay ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-          </button>
+        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7]`} data-testid={`config-replay-row-${p}`}>
+          <p className="min-w-0 flex-1 truncate text-xs font-medium">Session replay</p>
+          <MiniSwitch checked={draft[p].replay} ariaLabel={`Session replay for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], replay: !d[p].replay } }))} testId={`config-replay-switch-${p}`} />
         </div>
       )}
       {p in REPLAY_DEFAULT && draft[p].replay && (
-        <div className="flex items-center gap-3 rounded-xl border border-[#E5E5EA] px-3 py-2.5" data-testid={`config-replay-sample-row-${p}`}>
-          <Label htmlFor={`sample-${p}`} className="whitespace-nowrap text-xs text-[#6E6E73]">Sample rate</Label>
+        <div className="flex items-center gap-2 rounded-lg border border-[#E5E5EA] px-2.5 py-1.5" data-testid={`config-replay-sample-row-${p}`}>
+          <Label htmlFor={`sample-${p}`} className="whitespace-nowrap text-[11px] text-[#6E6E73]">Sample rate</Label>
           <input
             id={`sample-${p}`}
             type="range"
@@ -555,17 +536,17 @@ export default function Config() {
             step={5}
             value={draft[p].sample}
             onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Number(e.target.value) } }))}
-            className="h-1.5 flex-1 cursor-pointer accent-[#0071E3]"
+            className="h-1 flex-1 cursor-pointer accent-[#0071E3]"
             data-testid={`config-replay-sample-slider-${p}`}
           />
-          <span className="flex items-center rounded-lg border border-[#D2D2D7] bg-white px-2">
+          <span className="flex items-center rounded-md border border-[#D2D2D7] bg-white px-1.5">
             <input
               type="number"
               min={0}
               max={100}
               value={draft[p].sample}
               onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], sample: Math.max(0, Math.min(100, Math.round(Number(e.target.value) || 0))) } }))}
-              className="h-8 w-11 bg-transparent text-right font-mono text-sm outline-none"
+              className="h-6 w-10 bg-transparent text-right font-mono text-xs outline-none"
               aria-label="Sample rate percent"
               data-testid={`config-replay-sample-input-${p}`}
             />
@@ -574,13 +555,13 @@ export default function Config() {
         </div>
       )}
       {autocaptureSupported(p) && (
-        <div className="flex items-center gap-3 rounded-xl bg-[#F5F5F7] p-3" data-testid={`config-autocapture-row-${p}`}>
+        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7]`} data-testid={`config-autocapture-row-${p}`}>
           <p className="min-w-0 flex-1 truncate text-xs font-medium">Autocapture</p>
           <DropdownMenu>
             <DropdownMenuTrigger
               type="button"
               aria-label={`Autocapture event types for ${meta.short}: ${autocaptureSummary}`}
-              className="flex h-8 shrink-0 items-center justify-between gap-1.5 rounded-lg border border-[#D2D2D7] bg-white px-2.5 text-xs text-[#1D1D1F] transition-colors hover:border-[#C7C7CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40"
+              className="flex h-7 shrink-0 items-center justify-between gap-1 rounded-md border border-[#D2D2D7] bg-white px-2 text-[11px] text-[#1D1D1F] transition-colors hover:border-[#C7C7CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40"
               data-testid={`config-autocapture-${p}-dropdown`}
             >
               <span className="whitespace-nowrap">{autocaptureSummary}</span>
@@ -612,20 +593,10 @@ export default function Config() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <button
-            type="button"
-            role="switch"
-            aria-checked={autocaptureEnabledCount > 0}
-            aria-label={`All autocapture for ${meta.short}`}
-            onClick={() => setDraft((d) => {
+          <MiniSwitch checked={autocaptureEnabledCount > 0} ariaLabel={`All autocapture for ${meta.short}`} onClick={() => setDraft((d) => {
               const next = !Object.values(d[p].autocapture).some(Boolean);
               return { ...d, [p]: { ...d[p], autocapture: Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, next])) } };
-            })}
-            className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${autocaptureEnabledCount > 0 ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-            data-testid={`config-autocapture-switch-${p}`}
-          >
-            <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${autocaptureEnabledCount > 0 ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-          </button>
+            })} testId={`config-autocapture-switch-${p}`} />
         </div>
       )}
     </div>
@@ -731,8 +702,8 @@ export default function Config() {
                 ))}
                 <button type="button" role="switch" aria-checked={selectedOnly} onClick={() => setSelectedOnly((v) => !v)} data-testid="config-platform-selected-only-switch" className="inline-flex shrink-0 items-center gap-2 text-[12.5px] font-medium text-[#424245] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 rounded-full">
                   Selected only
-                  <span className={`relative h-6 w-10 shrink-0 rounded-full transition-colors duration-200 ${selectedOnly ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`} aria-hidden="true">
-                    <span className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${selectedOnly ? "translate-x-[18px]" : ""}`} />
+                  <span className={`relative h-5 w-9 shrink-0 rounded-full transition-colors duration-150 ${selectedOnly ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`} aria-hidden="true">
+                    <span className={`absolute top-0.5 left-0 size-4 rounded-full bg-white shadow transition-transform duration-150 ${selectedOnly ? "translate-x-[18px]" : "translate-x-0.5"}`} />
                   </span>
                 </button>
               </div>
@@ -820,15 +791,17 @@ export default function Config() {
                   <h3 className="text-[15px] font-semibold leading-tight">User ID</h3>
                   <span className="text-xs leading-relaxed text-[#86868B]">Stable identity attached to every event for the identified user.</span>
                 </div>
-                <Input id="user-id" aria-label="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="mt-3 h-10 w-full border-[#E5E5EA] bg-white font-mono text-[13px] md:text-[13px]" data-testid="config-user-id-input" />
+                <Input id="user-id" aria-label="User ID" value={userId} onChange={(e) => setUserId(e.target.value)} placeholder={DEMO_USER_ID} className="mt-3 h-11 w-full border-[#7DB8F7] bg-white font-mono text-sm font-semibold text-[#1D1D1F] shadow-[0_0_0_3px_rgba(0,113,227,0.12)] md:text-sm" data-testid="config-user-id-input" />
               </section>
-              <div className="pt-6">
+              <div className="py-6">
                 <KVEditor title="User properties" hint="Traits on the identified user." rows={user} onChange={setUser} testid="config-user-prop" keyPlaceholder="loyalty_tier" valuePlaceholder="gold" addLabel="Add property" icon={<Fingerprint className="size-4" />} columns2 />
               </div>
+              <div className="pt-6" data-testid="config-match-data-section">
+                <div className="rounded-xl border border-[#D6E2EE] bg-[#F4F8FB] px-3.5 py-3">
+                <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap, X: when toggled on" title="Meta · TikTok · OpenAI · Snap · X, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><PlatformIcon platform="xpixel" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country): em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
+                </div>
+              </div>
             </div>
-          </section>
-          <section className="rounded-2xl border border-[#D6E2EE] bg-[#F4F8FB] p-6" data-testid="config-match-data-section">
-            <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap, X: when toggled on" title="Meta · TikTok · OpenAI · Snap · X, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><PlatformIcon platform="xpixel" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 titleLevel={2} staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country): em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
           </section>
 
           <details className="group overflow-hidden rounded-2xl bg-[#121214] text-[#F5F5F7] shadow-sm" data-testid="config-install-snippet-accordion">
@@ -857,64 +830,46 @@ export default function Config() {
 
         <div className="space-y-4 lg:sticky lg:top-20 lg:self-start lg:max-h-[calc(100vh-6.5rem)] lg:overflow-y-auto lg:pb-1 [scrollbar-width:thin]">
           <div className="overflow-hidden rounded-2xl border border-[#E5E5EA] bg-white shadow-sm" data-testid="config-launch-panel">
-            <section className="p-5" aria-label="Launch summary">
-              <div className="flex items-start gap-3">
-                <div className="min-w-0 flex-1">
-                  <h2 className="text-base font-semibold leading-tight">Launch</h2>
-                  <p className="mt-1 text-xs leading-relaxed text-[#6E6E73]">
-                    {enabled.length} platform{enabled.length === 1 ? "" : "s"} · {requireConsent ? "consent required" : "consent off"}{googleTagGatewayEnabled && enabledGoogleTags ? " · gateway on" : ""}
-                  </p>
-                </div>
-                <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-[11px] font-semibold ring-1 ${!enabled.length ? "bg-[#F5F5F7] text-[#6E6E73] ring-[#E5E5EA]" : invalid.length > 0 || invalidGatewayUrl ? "bg-[#FFF7E6] text-[#B54708] ring-[#F2DFB5]" : "bg-[#E8F8EE] text-[#248A3D] ring-[#BFE8CD]"}`} data-testid="config-launch-status">
+            <section id="config-configure-section" className="scroll-mt-24 px-4 py-3" data-testid="config-configure-section" aria-label="Launch and configure">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-2 py-0.5 text-[11px] font-semibold ring-1 ${!enabled.length ? "bg-[#F5F5F7] text-[#6E6E73] ring-[#E5E5EA]" : invalid.length > 0 || invalidGatewayUrl ? "bg-[#FFF7E6] text-[#B54708] ring-[#F2DFB5]" : "bg-[#E8F8EE] text-[#248A3D] ring-[#BFE8CD]"}`} data-testid="config-launch-status">
                   <span className={`size-1.5 rounded-full ${!enabled.length ? "bg-[#86868B]" : invalid.length > 0 || invalidGatewayUrl ? "bg-[#FF9F0A]" : "bg-[#30D158]"}`} aria-hidden="true" />
                   {!enabled.length ? "No platforms" : invalid.length > 0 || invalidGatewayUrl ? "Needs input" : "Ready"}
                 </span>
+                <span className="text-[11px] text-[#6E6E73]" data-testid="config-launch-count">{enabled.length} platform{enabled.length === 1 ? "" : "s"}</span>
+                {focusedPlatform && (
+                  <a href={PLATFORM_META[focusedPlatform].website} target="_blank" rel="noopener noreferrer" aria-label={`Visit ${PLATFORM_META[focusedPlatform].label}`} data-testid={`config-platform-website-${focusedPlatform}`} className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-sm text-xs font-medium text-[#0066CC] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40">
+                    Visit platform
+                    <ArrowUpRight className="size-3" aria-hidden />
+                  </a>
+                )}
               </div>
+              <h2 className="mt-1.5 text-base font-semibold leading-tight" data-testid="config-configure-title">{focusedPlatform ? PLATFORM_META[focusedPlatform].label : "Launch"}</h2>
+              {focusedPlatform && (
+                <>
+                  <p className="mt-1.5 line-clamp-2 font-mono text-[10px] leading-snug text-[#6E6E73]" title={PLATFORM_META[focusedPlatform].description}>{PLATFORM_META[focusedPlatform].description}</p>
+                  <div className="mt-2 flex flex-wrap gap-1" role="tablist" aria-label="Enabled platforms to configure" data-testid="config-configure-tabs">
+                    {enabled.map((p) => (
+                      <button key={p} type="button" role="tab" aria-selected={p === focusedPlatform} title={PLATFORM_META[p].label} onClick={() => { setFocusPlatform(p); setPreview(p); }} data-testid={`config-configure-tab-${p}`} className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[11px] leading-tight font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${p === focusedPlatform ? "border-[#1D1D1F] bg-[#1D1D1F] text-white" : "border-[#E5E5EA] bg-[#F5F5F7] text-[#424245] hover:border-[#C7C7CC]"}`}>
+                        {PLATFORM_META[p].short}
+                        {invalid.includes(p) && <span className="size-1.5 shrink-0 rounded-full bg-[#FF9F0A]" title="ID missing or invalid" aria-hidden="true" />}
+                      </button>
+                    ))}
+                  </div>
+                  {renderPlatformFields(focusedPlatform)}
+                </>
+              )}
             </section>
 
-            {focusedPlatform && (
-            <section id="config-configure-section" className="scroll-mt-24 border-t border-[#F0F0F2] p-5" data-testid="config-configure-section" aria-label="Configure selected platform">
-              <div className="flex items-start justify-between gap-3">
-                <h2 className="text-lg font-semibold" data-testid="config-configure-title">Configure selected</h2>
-                <a href={PLATFORM_META[focusedPlatform].website} target="_blank" rel="noopener noreferrer" data-testid={`config-platform-website-${focusedPlatform}`} className="inline-flex shrink-0 items-center gap-1 rounded-sm pt-1 text-xs font-medium text-[#0066CC] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40">
-                  Visit {PLATFORM_META[focusedPlatform].short}
-                  <ArrowUpRight className="size-3" aria-hidden />
-                </a>
-              </div>
-              <p className="mt-1 text-sm font-medium text-[#424245]" data-testid="config-configure-platform-label">{PLATFORM_META[focusedPlatform].label}</p>
-              <p className="mt-2 font-mono text-[11px] leading-snug text-[#6E6E73]">{PLATFORM_META[focusedPlatform].description}</p>
-              <div className="mt-3 flex flex-wrap gap-1.5" role="tablist" aria-label="Enabled platforms to configure">
-                {enabled.map((p) => (
-                  <button key={p} type="button" role="tab" aria-selected={p === focusedPlatform} onClick={() => { setFocusPlatform(p); setPreview(p); }} data-testid={`config-configure-tab-${p}`} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${p === focusedPlatform ? "border-[#1D1D1F] bg-[#1D1D1F] text-white" : "border-[#E5E5EA] bg-[#F5F5F7] text-[#424245] hover:border-[#C7C7CC]"}`}>
-                    {PLATFORM_META[p].short}
-                    {invalid.includes(p) && <span className="inline-flex items-center gap-1 text-[#FF9F0A]"><span className="size-1.5 rounded-full bg-[#FF9F0A]" aria-hidden="true" />ID missing</span>}
-                  </button>
-                ))}
-              </div>
-              {renderPlatformFields(focusedPlatform)}
-            </section>
-            )}
-
-                        <section className="border-t border-[#F0F0F2] p-5" data-testid="config-google-tag-gateway-section">
+                        <section className="border-t border-[#F0F0F2] px-4 py-3" data-testid="config-google-tag-gateway-section">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-[#1D1D1F]">Google Tag Gateway</h2>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-label="Google Tag Gateway"
-                  aria-checked={googleTagGatewayEnabled}
-                  disabled={!enabledGoogleTags}
-                  onClick={() => setGoogleTagGatewayEnabled((value) => !value)}
-                  className={`relative ml-auto h-6 w-10 shrink-0 rounded-full transition-colors duration-200 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${googleTagGatewayEnabled ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                  data-testid="config-google-tag-gateway-switch"
-                >
-                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${googleTagGatewayEnabled ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                </button>
+                <h2 className="flex-1 text-[13px] font-semibold text-[#1D1D1F]">Google Tag Gateway</h2>
+                <MiniSwitch checked={googleTagGatewayEnabled} disabled={!enabledGoogleTags} ariaLabel="Google Tag Gateway" onClick={() => setGoogleTagGatewayEnabled((value) => !value)} testId="config-google-tag-gateway-switch" />
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73]">
+              <p className="mt-1 text-[11px] leading-snug text-[#6E6E73]">
                 First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only.
               </p>
-              <div className="mt-3">
+              <div className="mt-2">
                   <Label htmlFor="google-tag-gateway-url" className={googleTagGatewayEnabled ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>First-party gateway base URL{googleTagGatewayEnabled ? " (required)" : " (optional)"}</Label>
                   <Input
                     id="google-tag-gateway-url"
@@ -932,14 +887,14 @@ export default function Config() {
                     data-testid="config-google-tag-gateway-url"
                   />
                   {gatewayUrlMalformed && <p className="mt-1 text-xs text-[#D32F2F]">Enter an HTTPS base URL without query parameters.</p>}
-                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       disabled={!googleTagGatewayEnabled || gatewayValidating || gatewayUrlMalformed || !googleTagGatewayUrl.trim()}
                       onClick={() => void runGatewayValidation()}
-                      className="h-8 bg-white text-xs"
+                      className="h-7 bg-white text-[11px]"
                       data-testid="config-google-tag-gateway-validate-button"
                     >
                       {gatewayValidating ? <LoaderCircle className="size-3.5 animate-spin" /> : <Activity className="size-3.5" />}
@@ -971,24 +926,14 @@ export default function Config() {
               {!enabledGoogleTags && <p className="mt-2 text-xs text-[#86868B]">Enable GA4, GTM, or Google Ads to turn this on.</p>}
             </section>
 
-            <section className="border-t border-[#F0F0F2] p-5" data-testid="config-consent-section">
+            <section className="border-t border-[#F0F0F2] px-4 py-3" data-testid="config-consent-section">
               <div className="flex items-center gap-2">
-                <h2 className="text-sm font-semibold text-[#1D1D1F]">Cookie consent banner</h2>
-                <button
-                  type="button"
-                  role="switch"
-                  aria-label="Require cookie consent"
-                  aria-checked={requireConsent}
-                  onClick={() => setRequireConsent((v) => !v)}
-                  className={`relative ml-auto h-6 w-10 shrink-0 rounded-full transition-colors duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${requireConsent ? "bg-[#30D158]" : "bg-[#D2D2D7]"}`}
-                  data-testid="config-require-consent-switch"
-                >
-                  <span className={`absolute left-0 top-0.5 size-5 rounded-full bg-white shadow transition-transform duration-200 ${requireConsent ? "translate-x-[18px]" : "translate-x-0.5"}`} />
-                </button>
+                <h2 className="flex-1 text-[13px] font-semibold text-[#1D1D1F]">Cookie consent banner</h2>
+                <MiniSwitch checked={requireConsent} ariaLabel="Require cookie consent" onClick={() => setRequireConsent((v) => !v)} testId="config-require-consent-switch" />
               </div>
-              <p className="mt-1.5 text-xs leading-relaxed text-[#6E6E73]" data-testid="config-require-consent-description">
+              <p className="mt-1 text-[11px] leading-snug text-[#6E6E73]" data-testid="config-require-consent-description">
                 {requireConsent
-                  ? "Tags wait for the visitor’s consent before firing; Google tags load right away but stay quiet until consent is given."
+                  ? "Tags wait for the visitor’s consent before firing."
                   : "No banner. Tags fire immediately."}
               </p>
             </section>
@@ -1035,7 +980,7 @@ export default function Config() {
               )}
             </section>
             )}
-            <section className="border-t border-[#F0F0F2] bg-[#FBFBFD] p-5">
+            <section className="border-t border-[#F0F0F2] bg-[#FBFBFD] px-4 py-3">
               <Button
                 size="lg"
                 disabled={!enabled.length || invalid.length > 0 || Boolean(invalidGatewayUrl) || save.isPending}
