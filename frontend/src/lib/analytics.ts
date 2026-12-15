@@ -1,6 +1,6 @@
 // Real, hardcoded vendor integrations. Each enabled platform loads its own official
 // snippet/script and receives every funnel event through its native API.
-import type { Consent, Dispatch, KeyValue, Platform, PlatformSetting } from "@/lib/types";
+import type { Consent, Dispatch, KeyValue, Platform, PlatformSetting, ServerInfo } from "@/lib/types";
 import { googleConsentSignals, purposeDecision, type GoogleConsentSignals } from "@/lib/consent";
 import { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 import { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, REPLAY_STOPS, replayOn, replaySample, snapReplaySample } from "@/lib/platformReplay";
@@ -30,9 +30,20 @@ export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platfo
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
   { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["adobejourneyoptimizer", "braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
   { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "adobetarget", "launchdarkly", "optimizely", "statsig"] },
-  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "openai", "fbpixel", "tiktok", "xpixel", "linkedin", "snappixel", "spotify"] },
+  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "openai", "fbpixel", "tiktok", "xpixel", "linkedin", "snappixel", "spotify", "pinterest", "reddit"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
+
+/** Platforms with a server-side delivery mode (Config Browser ⇄ Server switch):
+ *  in Server mode no browser tag loads; the demo backend sends to the vendor API. */
+export const SERVER_PLATFORMS: Platform[] = ["fbpixel", "tiktok", "ga4", "mixpanel"];
+export const serverMode = (s: PlatformSetting): boolean => Boolean(s.server_mode) && SERVER_PLATFORMS.includes(s.platform);
+/** Token label per server-mode platform (Mixpanel needs none: its project token is the ID). */
+export const SERVER_TOKEN_LABEL: Partial<Record<Platform, string>> = {
+  fbpixel: "Meta access token",
+  tiktok: "TikTok access token",
+  ga4: "Measurement Protocol API secret",
+};
 
 /** Session-replay defaults/helpers live in platformReplay (pure, unit-testable); re-exported here for existing imports. */
 export { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, REPLAY_STOPS, replayOn, replaySample, snapReplaySample };
@@ -52,7 +63,7 @@ function sampled(s: PlatformSetting): boolean {
 /** Platforms whose SDK is loaded and recording this session (native-sampled ones count when rate > 0). */
 export function recordingPlatforms(): Platform[] {
   return settings
-    .filter((s) => loaded[s.platform] && REPLAY_DEFAULT[s.platform] !== undefined && replayOn(s))
+    .filter((s) => !serverMode(s) && loaded[s.platform] && REPLAY_DEFAULT[s.platform] !== undefined && replayOn(s))
     .filter((s) => (NATIVE_SAMPLING[s.platform] ? replaySample(s) > 0 : sampled(s)))
     .map((s) => s.platform);
 }
@@ -270,6 +281,14 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
     }
     case "snappixel":
       return { identifiers: [{ name: "browser_id", value: readCookie("_scid"), source: "_scid cookie" }] };
+    case "pinterest":
+      // Pinterest Tag persists its unauthenticated user ID in the _pin_unauth cookie (_epik carries the click ID).
+      return { identifiers: [{ name: "browser_id", value: readCookie("_pin_unauth"), source: "_pin_unauth cookie" }] };
+    case "reddit":
+      // Reddit Pixel persists its browser UUID in the _rdt_uuid cookie (older builds used _rdt_cid).
+      const uuid = readCookie("_rdt_uuid");
+      const cid = uuid ? null : readCookie("_rdt_cid");
+      return { identifiers: [{ name: "browser_id", value: uuid ?? cid, source: uuid ? "_rdt_uuid cookie" : "_rdt_cid cookie" }] };
     case "clevertap": {
       // Current CleverTap SDK: getCleverTapID() returns the GUID synchronously (no callback).
       let fromSdk: string | null = null;
@@ -542,7 +561,7 @@ export const PLATFORM_META: Record<
   amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js", website: "https://amplitude.com/", extraLabel: "Group Analytics: group key : group ID", extraPlaceholder: "company:aura_demo_company" },
   posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", website: "https://posthog.com/", extraLabel: "API host and/or Group Analytics", extraPlaceholder: "https://us.i.posthog.com|company:aura_demo_company" },
   umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "script.js", website: "https://umami.is/", extraLabel: "Script URL", extraPlaceholder: "https://cloud.umami.is/script.js" },
-  fbpixel: { label: "Meta (Facebook) Pixel", short: "Meta Pixel", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js", website: "https://business.facebook.com/" },
+  fbpixel: { label: "Meta (Facebook)", short: "Meta", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js", website: "https://business.facebook.com/" },
   tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "events.js", website: "https://business.tiktok.com/" },
   matomo: { label: "Matomo", short: "Matomo", idLabel: "Site ID", placeholder: "1", description: "matomo.js", website: "https://matomo.org/", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
   simpleanalytics: { label: "Simple Analytics", short: "Simple Analytics", idLabel: "Hostname", placeholder: "shop.example.com", description: "latest.js", website: "https://simpleanalytics.com/" },
@@ -579,7 +598,7 @@ export const PLATFORM_META: Record<
   abtasty: { label: "AB Tasty", short: "AB Tasty", idLabel: "Tag identifier", placeholder: "1234567", description: "<id>.js", website: "https://www.abtasty.com/", extraLabel: "CTA campaign ID", extraPlaceholder: "246802" },
   statsig: { label: "Statsig", short: "Statsig", idLabel: "Client SDK key", placeholder: "client-…", description: "js-client.js", website: "https://www.statsig.com/" },
   bingads: { label: "Microsoft Advertising (Bing) UET", short: "Bing UET", idLabel: "UET tag ID", placeholder: "12345678", description: "bat.js", website: "https://ads.microsoft.com/" },
-  snappixel: { label: "Snap Pixel", short: "Snap Pixel", idLabel: "Pixel ID", placeholder: "12345678-ABCD-1234-EFGH-1234567890AB", description: "scevent.min.js", website: "https://business.snapchat.com/" },
+  snappixel: { label: "Snap", short: "Snap", idLabel: "Pixel ID", placeholder: "12345678-ABCD-1234-EFGH-1234567890AB", description: "scevent.min.js", website: "https://business.snapchat.com/" },
   spotify: { label: "Spotify Ads Pixel", short: "Spotify", idLabel: "Pixel ID", placeholder: "1234567890", description: "ping.min.js", website: "https://ads.spotify.com/" },
   googleads: { label: "Google Ads Conversion Tracking", short: "Google Ads", idLabel: "Conversion ID", placeholder: "AW-123456789", description: "gtag.js", website: "https://ads.google.com/", extraLabel: "Purchase conversion label", extraPlaceholder: "AbCDefGhIjK" },
   linkedin: { label: "LinkedIn Insight Tag", short: "LinkedIn", idLabel: "Partner ID", placeholder: "1234567", description: "insight.min.js", website: "https://business.linkedin.com/", extraLabel: "Purchase conversion ID", extraPlaceholder: "9876543" },
@@ -587,8 +606,10 @@ export const PLATFORM_META: Record<
   pug: { label: "Pug", short: "Pug", idLabel: "Project ID", placeholder: "YOUR_PROJECT_ID", description: "pug.min.js", website: "https://pug.sh/", extraLabel: "Public API key", extraPlaceholder: "pub_…" },
   launchdarkly: { label: "LaunchDarkly", short: "LaunchDarkly", idLabel: "Client-side ID", placeholder: "YOUR_CLIENT_SIDE_ID", description: "ldclient.min.js", website: "https://launchdarkly.com/" },
   adobetarget: { label: "Adobe Target", short: "Adobe Target", idLabel: "at.js script URL", placeholder: "https://assets.adobedtm.com/…/at.js", description: "at.js", website: "https://business.adobe.com/products/target.html" },
-  xpixel: { label: "X (Twitter) Pixel", short: "X Pixel", idLabel: "Pixel ID", placeholder: "ow1234567890abc", description: "uwt.js", website: "https://business.x.com/" },
+  xpixel: { label: "X (Twitter)", short: "X", idLabel: "Pixel ID", placeholder: "ow1234567890abc", description: "uwt.js", website: "https://business.x.com/" },
   optimizely: { label: "Optimizely", short: "Optimizely", idLabel: "Project ID", placeholder: "1234567890", description: "<project-id>.js", website: "https://www.optimizely.com/" },
+  pinterest: { label: "Pinterest Tag", short: "Pinterest", idLabel: "Tag ID", placeholder: "2612345678901", description: "core.js", website: "https://business.pinterest.com/" },
+  reddit: { label: "Reddit Pixel", short: "Reddit", idLabel: "Pixel ID", placeholder: "t2_abc123def456", description: "pixel.js", website: "https://ads.reddit.com/" },
 };
 
 export const kvToObject = (kvs: KeyValue[]): Params =>
@@ -669,6 +690,8 @@ const TIKTOK_SNIPPET = `!function(w,d,t){w.TiktokAnalyticsObject=t;var ttq=w[t]=
 
 const SNAP_PIXEL_SNIPPET = `!function(e,t,n){if(e.snaptr)return;var a=e.snaptr=function(){a.handleRequest?a.handleRequest.apply(a,arguments):a.queue.push(arguments)};a.queue=[];var r=t.createElement("script");r.async=!0;r.src=n;var s=t.getElementsByTagName("script")[0];s.parentNode.insertBefore(r,s)}(window,document,"https://sc-static.net/scevent.min.js");`;
 const X_SNIPPET = `!function(e,t,n,s){if(e.twq)return;var q=e.twq=function(){q.exe?q.exe.apply(q,arguments):q.queue.push(arguments)};q.version='1.1';q.queue=[];var r=t.createElement(n);r.async=!0;r.src=s;var c=t.getElementsByTagName(n)[0];c.parentNode.insertBefore(r,c)}(window,document,'script','https://static.ads-twitter.com/uwt.js');`;
+const PINTEREST_SNIPPET = `!function(e){if(!window.pintrk){window.pintrk=function(){window.pintrk.queue.push(Array.prototype.slice.apply(arguments))};window.pintrk.queue=[];window.pintrk.version="3.0";var t=document.createElement("script");t.async=!0,t.src=e;var r=document.getElementsByTagName("script")[0];r.parentNode.insertBefore(t,r)}}("https://s.pinimg.com/ct/core.js");`;
+const REDDIT_SNIPPET = `!function(w,d){if(!window.rdt){var i=w.rdt=function(){i.sendEvent?i.sendEvent.apply(i,arguments):i.callQueue.push(arguments)};i.callQueue=[];var t=d.createElement("script");t.src="https://www.redditstatic.com/ads/pixel.js",t.async=!0;var e=d.getElementsByTagName("script")[0];e.parentNode.insertBefore(t,e)}}(window,document);`;
 
 const SPOTIFY_SNIPPET = `(function(w,d){w.spdt=w.spdt||function(){(w.spdt.q=w.spdt.q||[]).push(arguments)};var s=d.createElement("script");s.async=true;s.src="https://pixel.byspotify.com/ping.min.js";var x=d.getElementsByTagName("script")[0];x.parentNode.insertBefore(s,x)})(window,document);`;
 
@@ -806,6 +829,12 @@ export const xUser = (user: Params) => {
   return out;
 };
 
+const REDDIT_KEYS: Record<string, string> = { user_id: "externalId", external_id: "externalId", email: "email", em: "email", phone: "phoneNumber", phone_number: "phoneNumber", ph: "phoneNumber" };
+/** Reddit Pixel init advanced matching: plain values; the pixel normalizes and SHA-256 hashes them in-browser. */
+export const redditUser = (user: Params) => mapKeys(user, REDDIT_KEYS);
+/** Pinterest Tag advanced matching keys are the Meta-style short keys (em/ph/fn/ln/ct/st/zp/country/ge/db/external_id): reuse fbUser. Plain values; the tag hashes them in-browser. */
+export const pinUser = fbUser;
+
 /** The five A/B testing platforms that can resolve the demo experiment assignments. */
 export const EXPERIMENTATION_PLATFORMS: Platform[] = ["abtasty", "adobetarget", "launchdarkly", "optimizely", "statsig"];
 
@@ -869,6 +898,7 @@ export function swappedVisitorId(visitorId: string, experimentKey: ExperimentKey
 /** Human-readable install code for the Config page preview. */
 export function installCode(s: PlatformSetting, user: Params, consentMode = false, gatewayUrl: string | null = null, match: Params = {}): string {
   const base = installCodeBase(s, user, consentMode, gatewayUrl, match);
+  if (serverMode(s)) return base; // browser-only notes (replay/autocapture) do not apply off-page
   const notes: string[] = [];
   if (REPLAY_DEFAULT[s.platform] !== undefined) {
     notes.push(`<!-- session replay: ${replayOn(s) ? `ON · ${replaySample(s)}% of sessions` : "OFF"}: ${REPLAY_HINT[s.platform]} -->`);
@@ -881,6 +911,22 @@ export function installCode(s: PlatformSetting, user: Params, consentMode = fals
   return notes.length ? `${base}\n${notes.join("\n")}` : base;
 }
 
+/** Server-side install code for the Config preview when Server mode is on.
+ *  Tokens are placeholders on purpose: real credentials live only on the server. */
+function serverInstallCode(s: PlatformSetting, id: string): string {
+  const head = `<!-- Server-side measurement: no ${PLATFORM_META[s.platform].short} tag is loaded in the browser. Your server sends events to the vendor API instead, so ad blockers cannot stop them. Keep the access token on the server only; never paste it into a page. A dummy token is stored the same way, but the vendor API will reject the call: that rejection is real, not simulated. -->`;
+  if (s.platform === "fbpixel") {
+    return `${head}\n# server (Python) - Meta Conversions API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {"data": [{\n    "event_name": "Purchase", "event_time": int(time.time()), "event_id": ORDER_EVENT_ID,\n    "action_source": "website", "event_source_url": "https://your-shop.example/thank-you/ORDER_ID",\n    "user_data": {"em": [sha256("customer@example.com")], "ph": [sha256("6281234567890")]},  # normalized, then SHA-256 hashed on the server\n    "custom_data": {"value": 1118880, "currency": "IDR", "content_ids": ["1"], "contents": [{"id": "1", "quantity": 7, "item_price": 159840}]},\n}]}\nrequests.post("https://graph.facebook.com/v21.0/${id}/events", params={"access_token": "<META_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
+  }
+  if (s.platform === "tiktok") {
+    return `${head}\n# server (Python) - TikTok Events API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {\n    "event_source": "web", "event_source_id": "${id}",\n    "data": [{"event": "Purchase", "event_id": ORDER_EVENT_ID, "event_time": int(time.time()),\n              "user": {"email": sha256("customer@example.com"), "ttclid": TTCLID_FROM_URL},\n              "properties": {"value": 1118880, "currency": "IDR", "contents": [{"content_id": "1", "content_name": "Aura Product", "quantity": 7, "price": 159840}]},\n              "page": {"url": "https://your-shop.example/thank-you/ORDER_ID"}}],\n}\nrequests.post("https://business-api.tiktok.com/openapi/v1.3/event/track/", headers={"Access-Token": "<TIKTOK_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
+  }
+  if (s.platform === "ga4") {
+    return `${head}\n# server (Python) - GA4 Measurement Protocol\nimport requests\n\npayload = {\n    "client_id": CLIENT_ID,  # normally the _ga cookie value; the demo mints a stable one when no tag loads\n    "events": [{"name": "purchase", "params": {"transaction_id": "ORD-...", "value": 1118880, "currency": "IDR", "items": [{"item_id": "1", "item_name": "Aura Product", "price": 159840, "quantity": 7}]}}],\n}\nrequests.post("https://www.google-analytics.com/mp/collect", params={"measurement_id": "${id}", "api_secret": "<GA4_API_SECRET>"}, json=payload, timeout=5)`;
+  }
+  return `${head}\n# server (Python) - Mixpanel Ingest API (the project token is the ID below; no separate secret)\nimport requests\n\npayload = [{"event": "purchase", "properties": {\n    "token": "${id}", "distinct_id": USER_ID, "$insert_id": ORDER_EVENT_ID,\n    "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...",\n}}]\nrequests.post("https://api.mixpanel.com/ingest", json=payload, timeout=5)`;
+}
+
 function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean, gatewayUrl: string | null, match: Params): string {
   const cm = consentMode
     ? `\n  gtag('consent', 'default', { analytics_storage: 'denied', ad_storage: 'denied', ad_user_data: 'denied', ad_personalization: 'denied', personalization_storage: 'denied', functionality_storage: 'granted', security_storage: 'granted', wait_for_update: 500 });`
@@ -891,6 +937,10 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   if (simulatedOn(s)) {
     // Simulated A/B test: no vendor script is installed: the demo assigns both experiments locally.
     return `<!-- Simulated A/B test is on for ${PLATFORM_META[s.platform].short}: no ${PLATFORM_META[s.platform].short} script is loaded and no experiment needs to exist in ${PLATFORM_META[s.platform].short}. The demo assigns the hero_cta_v1 and free_express_threshold_v1 variants locally (sticky per visitor) and logs experiment_exposure itself. Turn Simulated A/B test off in Config to install the real ${PLATFORM_META[s.platform].short} tag. -->`;
+  }
+  if (serverMode(s)) {
+    // Server mode: no browser tag at all; the server code below is the integration.
+    return serverInstallCode(s, id);
   }
   switch (s.platform) {
     case "ga4":
@@ -1065,6 +1115,14 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       const x = s.user_data_enabled ? xUser(matchSrc) : {};
       return `<script>${X_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the twq config call carries email_address/phone_number/first_name/last_name/external_id: the X Pixel SHA-256 hashes them in-browser before sending, this demo does not hash them. Send only with advertising consent.${s.user_data_enabled ? "" : `\n  twq('set', 'autoAdvancedMatching', 'false', '${id}');`}\n  twq('config', '${id}'${hasKeys(x) ? `, ${JSON.stringify(x)}` : ""});\n  twq('event', 'tw-pageview');\n  // Conversion events: twq('event', 'tw-<conversion-id>', { value, currency, conversion_id }): create the conversion in X Ads Manager first.\n</script>`;
     }
+    case "pinterest": {
+      const pin = s.user_data_enabled ? pinUser(matchSrc) : {};
+      return `<script>${PINTEREST_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the pintrk load partner data carries em/ph/fn/ln/ct/st/zp/country/ge/db/external_id: the Pinterest Tag hashes them in-browser before sending, this demo does not hash them. Send only with advertising consent.\n  pintrk('load', '${id}'${hasKeys(pin) ? `, ${JSON.stringify(pin)}` : ""});\n  pintrk('track', 'pagevisit', {});\n  // Standard events: pintrk('track', 'viewcontent' | 'search' | 'addtocart' | 'initiatecheckout' | 'addpaymentinfo' | 'checkout', { value, currency, order_id, order_quantity, line_items }).\n</script>`;
+    }
+    case "reddit": {
+      const rd = s.user_data_enabled ? redditUser(matchSrc) : {};
+      return `<script>${REDDIT_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the rdt init call carries email/phoneNumber/externalId: the Reddit Pixel normalizes and SHA-256 hashes them in-browser before sending, this demo does not hash them. Send only with advertising consent.\n  rdt('init', '${id}'${hasKeys(rd) ? `, ${JSON.stringify(rd)}` : ""});\n  rdt('track', 'PageVisit');\n  // Standard events: rdt('track', 'ViewContent' | 'Search' | 'AddToCart' | 'Purchase' | 'Lead' | 'SignUp', { value, currency, transactionId, itemCount, products }).\n</script>`;
+    }
     case "spotify":
       return `<script>${SPOTIFY_SNIPPET}</script>\n<script>\n  spdt("conf", { key: ${JSON.stringify(id)} });\n  spdt("consent", "granted");\n  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).\n</script>`;
     case "linkedin":
@@ -1087,7 +1145,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   }
 }
 
-type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released" | "ec">>;
+type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released" | "ec" | "server">>;
 let onStatus: (eventId: string, platform: Platform, patch: StatusPatch) => void = () => undefined;
 export const setStatusListener = (cb: typeof onStatus) => {
   onStatus = cb;
@@ -1099,6 +1157,7 @@ interface Built {
   tests: RegExp[] | null; // null → no network request is expected
   note?: string;
   ecAttached?: boolean; // code carries consented Google user_data (enhanced conversions)
+  server?: { name: string; params: Params }; // Server mode: relay canonical event to /api/collect instead of running SDK code
 }
 
 let activeKey: string | null = null;
@@ -1288,6 +1347,12 @@ function startGtag(id: string) {
 function load(s: PlatformSetting) {
   if (loaded[s.platform]) return;
   loaded[s.platform] = true;
+  if (serverMode(s)) {
+    // Server mode: no browser tag, no vendor cookies. Events relay to the demo
+    // server, which sends them to the vendor API. Mark ready so dispatch proceeds.
+    markReady(s.platform);
+    return;
+  }
   const id = s.analytics_id;
   const uid = userProps.user_id as string | undefined;
   try {
@@ -1619,6 +1684,24 @@ function load(s: PlatformSetting) {
         markReady("snappixel");
         break;
       }
+      case "pinterest": {
+        injectInline(PINTEREST_SNIPPET);
+        const pin = matchAllowed(s) ? pinUser(matchSource()) : {};
+        if (hasKeys(pin)) w.pintrk("load", id, pin);
+        else w.pintrk("load", id);
+        w.pintrk("track", "pagevisit", {});
+        markReady("pinterest");
+        break;
+      }
+      case "reddit": {
+        injectInline(REDDIT_SNIPPET);
+        const rd = matchAllowed(s) ? redditUser(matchSource()) : {};
+        if (hasKeys(rd)) w.rdt("init", id, rd);
+        else w.rdt("init", id);
+        w.rdt("track", "PageVisit");
+        markReady("reddit");
+        break;
+      }
       case "spotify":
         w.spdt = w.spdt || function (...args: unknown[]) {
           (w.spdt.q = w.spdt.q || []).push(args);
@@ -1685,6 +1768,7 @@ function load(s: PlatformSetting) {
 
 /** Each platform's own user-profile method. */
 function identifyFor(s: PlatformSetting): Built | null {
+  if (serverMode(s)) return null; // no SDK: user_id/distinct_id ride along on each relayed event instead
   const user = userProps;
   if (!hasKeys(user)) return null;
   const uid = user.user_id as string | undefined;
@@ -1957,6 +2041,42 @@ function identifyFor(s: PlatformSetting): Built | null {
         code: s.user_data_enabled
           ? "// X advanced-matching identifiers withheld until advertising consent is granted: twq config sent without user data, automatic advanced matching disabled."
           : "// Advanced matching is off for X in Config: twq config sent without user data, automatic advanced matching disabled.",
+        run: () => undefined,
+        tests: null,
+      };
+    }
+    case "pinterest": {
+      const pin = matchAllowed(s) ? pinUser(matchSource()) : {};
+      if (hasKeys(pin)) {
+        return {
+          code: `pintrk('load', '${s.analytics_id}', ${j(pin)});`,
+          run: () => undefined, // applied to pintrk load when the tag loaded
+          tests: null,
+          note: "Pinterest advanced matching rides on pintrk load partner data (applied at load): the tag hashes the identifiers in-browser and attaches them to every event.",
+        };
+      }
+      return {
+        code: s.user_data_enabled
+          ? "// Pinterest advanced-matching identifiers withheld until advertising consent is granted: plain pintrk load, no user data."
+          : "// Advanced matching is off for Pinterest in Config: plain pintrk load, no user data.",
+        run: () => undefined,
+        tests: null,
+      };
+    }
+    case "reddit": {
+      const rd = matchAllowed(s) ? redditUser(matchSource()) : {};
+      if (hasKeys(rd)) {
+        return {
+          code: `rdt('init', '${s.analytics_id}', ${j(rd)});`,
+          run: () => undefined, // applied to rdt init when the pixel loaded
+          tests: null,
+          note: "Reddit advanced matching rides on rdt init (applied at load): the pixel normalizes and SHA-256 hashes the identifiers in-browser.",
+        };
+      }
+      return {
+        code: s.user_data_enabled
+          ? "// Reddit advanced-matching identifiers withheld until advertising consent is granted: plain rdt init, no user data."
+          : "// Advanced matching is off for Reddit in Config: plain rdt init, no user data.",
         run: () => undefined,
         tests: null,
       };
@@ -2745,6 +2865,80 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         tests: [word(eventName)],
       };
     }
+    case "pinterest": {
+      const { items, rest } = splitItems(params);
+      const standard: Record<string, string> = {
+        page_view: "pagevisit",
+        view_item_list: "viewcategory",
+        view_item: "viewcontent",
+        search: "search",
+        add_to_cart: "addtocart",
+        begin_checkout: "initiatecheckout",
+        add_payment_info: "addpaymentinfo",
+        purchase: "checkout",
+        sign_up: "signup",
+      };
+      const eventName = standard[name] ?? name;
+      const data: Params = {
+        ...(rest.value !== undefined ? { value: Number(rest.value) } : {}),
+        ...(rest.currency ? { currency: String(rest.currency) } : {}),
+        ...(name === "purchase" && rest.transaction_id ? { order_id: String(rest.transaction_id) } : {}),
+        ...(rest.search_term ? { search_query: String(rest.search_term) } : {}),
+        ...(items.length ? {
+          order_quantity: items.reduce((count, item) => count + item.quantity, 0),
+          line_items: items.map((item) => ({
+            product_id: item.item_id,
+            product_name: item.item_name,
+            product_price: item.price,
+            product_quantity: item.quantity,
+            ...((item as Item & { item_category?: string }).item_category ? { product_category: (item as Item & { item_category?: string }).item_category } : {}),
+          })),
+        } : {}),
+      };
+      return {
+        code: call("pintrk", "track", eventName, data),
+        run: () => w.pintrk?.("track", eventName, data),
+        tests: [/ct\.pinterest\.com\/v3\//i],
+        note: name === "purchase"
+          ? "Pinterest Tag has no separate purchase event: the conversion fires as checkout with order_id."
+          : standard[name] ? undefined : "Pinterest Tag sends this as a non-standard event name: mark it as a custom event in Pinterest Ads Manager events overview.",
+      };
+    }
+    case "reddit": {
+      const { items, rest } = splitItems(params);
+      const standard: Record<string, string> = {
+        page_view: "PageVisit",
+        view_item: "ViewContent",
+        search: "Search",
+        add_to_cart: "AddToCart",
+        purchase: "Purchase",
+        sign_up: "SignUp",
+      };
+      const isCustom = !standard[name];
+      const eventName = standard[name] ?? "Custom";
+      const data: Params = {
+        ...(isCustom ? { customEventName: pascal(name) } : {}),
+        ...(items.length ? {
+          itemCount: items.reduce((count, item) => count + item.quantity, 0),
+          products: items.map((item) => ({
+            id: String(item.item_id),
+            name: item.item_name,
+            quantity: item.quantity,
+            itemPrice: item.price,
+            ...((item as Item & { item_category?: string }).item_category ? { category: (item as Item & { item_category?: string }).item_category } : {}),
+          })),
+        } : {}),
+        ...(rest.value !== undefined ? { value: Number(rest.value) } : {}),
+        ...(rest.currency ? { currency: String(rest.currency) } : {}),
+        ...(rest.transaction_id ? { transactionId: String(rest.transaction_id), orderId: String(rest.transaction_id) } : {}),
+      };
+      return {
+        code: call("rdt", "track", eventName, data),
+        run: () => w.rdt?.("track", eventName, data),
+        tests: [/alb\.reddit\.com\/rp/i],
+        note: isCustom ? "Reddit fires this as a Custom event with customEventName set to the demo event name." : undefined,
+      };
+    }
     case "spotify": {
       const { items, rest } = splitItems(params);
       const product = items[0];
@@ -2853,8 +3047,116 @@ function googleNote(p: Platform, s: PlatformSetting): { note: string; cookieless
   return { note: `Consent Mode: Analytics consent is denied, so Google tags may only send cookieless pings. DebugView stays empty until Analytics consent is granted.${gaEcNote}`, cookieless: true };
 }
 
+/** Token-redacted vendor endpoint shown in EventDock for Server-mode dispatches. */
+export const serverEndpointPreview = (s: PlatformSetting): string => {
+  switch (s.platform) {
+    case "fbpixel": return `https://graph.facebook.com/v21.0/${s.analytics_id}/events?access_token=***`;
+    case "tiktok": return "https://business-api.tiktok.com/openapi/v1.3/event/track/ (Access-Token header)";
+    case "ga4": return `https://www.google-analytics.com/mp/collect?measurement_id=${s.analytics_id}&api_secret=***`;
+    case "mixpanel": return "https://api.mixpanel.com/ingest";
+    default: return "";
+  }
+};
+
+function serverStorageId(key: string): string {
+  try {
+    const saved = localStorage.getItem(key);
+    if (saved) return saved;
+    const id = crypto.randomUUID();
+    localStorage.setItem(key, id);
+    return id;
+  } catch {
+    return crypto.randomUUID();
+  }
+}
+
+/** Identity the browser can still offer without loading the tag: click IDs from the
+ *  landing URL, any cookies a previous Browser-mode visit left, and demo-minted
+ *  stable IDs (GA4 client_id / Mixpanel distinct_id). SDK cookies (_fbp/_ga) will
+ *  normally be absent in pure Server mode: that weaker matching is part of the lesson. */
+function serverIdentityHints() {
+  const q = new URLSearchParams(window.location.search);
+  const gaCookie = readCookie("_ga");
+  const gaClientId = gaCookie && gaCookie.includes(".") ? gaCookie.split(".").slice(2).join(".") : null;
+  return {
+    fbp: readCookie("_fbp"),
+    fbc: readCookie("_fbc"),
+    ttp: readCookie("_ttp"),
+    ttclid: q.get("ttclid"),
+    fbclid: q.get("fbclid"),
+    ga_client_id: gaClientId || serverStorageId("aura.server.client_id"),
+    distinct_id: (userProps.user_id as string | undefined) || serverStorageId("aura.server.anonymous_id"),
+    user_id: (userProps.user_id as string | undefined) ?? null,
+  };
+}
+
+interface ServerRelayResult {
+  status: ServerInfo["status"];
+  dispatchStatus: Dispatch["status"];
+  note: string | null;
+  info: ServerInfo;
+}
+
+/** POST one canonical event to the demo server relay. The server re-checks consent,
+ *  enriches purchases from the order record, hashes match data, and really calls
+ *  the vendor API with the saved token (a dummy token earns the vendor's rejection). */
+async function fireServerRelay(eventId: string, s: PlatformSetting, name: string, params: Params): Promise<ServerRelayResult> {
+  const effective = consent ?? scenarioDefaultConsent ?? { necessary: true as const, analytics: false, advertising: false, personalization: false };
+  try {
+    const res = await fetch("/api/collect", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        platform: s.platform,
+        event_id: eventId,
+        name,
+        params,
+        page_url: window.location.href,
+        require_consent: requireConsent,
+        consent: effective,
+        identity: serverIdentityHints(),
+      }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as { status: ServerInfo["status"]; http_status?: number | null; endpoint?: string | null; vendor_event_name?: string | null; payload?: unknown; note?: string | null };
+    const dispatchStatus: Dispatch["status"] = data.status === "sent" ? "sent" : data.status === "failed" ? "blocked" : data.status === "dropped" ? "dropped" : "na";
+    return {
+      status: data.status,
+      dispatchStatus,
+      note: data.note ?? null,
+      info: { status: data.status, eventId, endpoint: data.endpoint ?? serverEndpointPreview(s), vendorEventName: data.vendor_event_name ?? null, httpStatus: data.http_status ?? null, payload: data.payload, note: data.note ?? null },
+    };
+  } catch (err) {
+    const note = `Relay to the demo server failed (${err instanceof Error ? err.message : String(err)}). The vendor API was not called.`;
+    return { status: "failed", dispatchStatus: "blocked", note, info: { status: "failed", eventId, endpoint: serverEndpointPreview(s), note } };
+  }
+}
+
+/** Built call for Server mode: shown code is the relay contract, run() is a no-op
+ *  (execute() fires the relay instead of watching the network). */
+function buildServerBuilt(s: PlatformSetting, name: string, params: Params, userData?: UserDataObject): Built {
+  const gaUserData = s.platform === "ga4" ? attachableUserData(s, name === "purchase" && userData ? userData : activeUserData) : undefined;
+  const relayParams: Params = gaUserData ? { ...params, user_data: gaUserData } : params;
+  const displayParams: Params = gaUserData ? { ...params, user_data: "[checkout user data: sent to the demo server, hashed before forwarding]" } : params;
+  const vendor = s.platform === "fbpixel" ? "Meta Conversions API" : s.platform === "tiktok" ? "TikTok Events API" : s.platform === "ga4" ? "GA4 Measurement Protocol" : "Mixpanel Ingest API";
+  return {
+    code: `// Server-side measurement: no ${PLATFORM_META[s.platform].short} tag is loaded in this browser.\n// The browser relays the canonical event to the demo server, which re-checks\n// consent, hashes match data, and sends it to ${vendor} with the saved token.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
+    run: () => undefined,
+    tests: null,
+    server: { name, params: relayParams },
+    note: `Server-side: sent by the demo server to ${vendor}, not by a browser tag.`,
+  };
+}
+
 /** Run a built call now and start watching the network for its hit. */
 function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
+  if (b.server) {
+    const pendingInfo: ServerInfo = { status: "pending", eventId, endpoint: serverEndpointPreview(s) };
+    void fireServerRelay(eventId, s, b.server.name, b.server.params).then((r) =>
+      onStatus(eventId, s.platform, { status: r.dispatchStatus, note: r.note, server: r.info }),
+    );
+    return { platform: s.platform, code: b.code, status: "pending", note: b.note ?? null, channel: "server", server: pendingInfo };
+  }
   const ecForHit = (em?: string | null) => {
     if (!b.ecAttached) return {};
     const parsed = parseEcEm(em);
@@ -2941,7 +3243,9 @@ export function updateConsent(
   // gating is off.
   const codes = consentCodesForUpdate(gcdSignalValues(googleConsentSignals(c)), requireConsent ? ALL_DENIED_SIGNALS : null);
   for (const s of settings) {
-    if (GOOGLE_TAG_PLATFORMS.has(s.platform)) {
+    if (serverMode(s)) {
+      consentRows.push({ platform: s.platform, code: `// Server-side mode: the ${PLATFORM_META[s.platform].short} tag never loads. The demo server re-checks consent on every relayed event before sending to the vendor API.`, status: "na", channel: "server" });
+    } else if (GOOGLE_TAG_PLATFORMS.has(s.platform)) {
       consentRows.push({ platform: s.platform, code: call("gtag", "consent", "update", g), status: "na", consentCodes: codes, note: "Consent Mode signals updated for every Google tag." });
     } else if (allowed(s.platform)) {
       consentRows.push({ platform: s.platform, code: `// Required purposes granted → ${PLATFORM_META[s.platform].label} SDK loaded`, status: "na" });
@@ -2963,6 +3267,10 @@ export function updateConsent(
     if (allowed(h.s.platform)) {
       const d = execute(h.eventId, h.s, h.b);
       onStatus(h.eventId, h.s.platform, { status: d.status, note: "Released after consent was granted.", released: true, ec: d.ec ?? null });
+    } else if (h.b.server) {
+      // Server mode: still relay once so the server records (and drops) it.
+      const d = execute(h.eventId, h.s, h.b);
+      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Visitor declined this consent category: relayed to the demo server, which recorded it as dropped and sent nothing to the vendor." });
     } else {
       onStatus(h.eventId, h.s.platform, { status: "dropped", note: "Discarded: visitor declined this consent category." });
     }
@@ -2972,6 +3280,18 @@ export function updateConsent(
 
 export function dispatchAll(eventId: string, name: string, params: Params, userData?: UserDataObject): Dispatch[] {
   return settings.map((s) => {
+    if (serverMode(s)) {
+      // Server mode: no SDK call and no network watching. Consent still gates at
+      // the browser layer (held/dropped wording), and the relay re-checks it
+      // server-side for every send, including dropped ones.
+      const sb = buildServerBuilt(s, name, params, userData);
+      const a = allowed(s.platform);
+      if (a === null) {
+        held.push({ eventId, s, b: sb });
+        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until the visitor answers the consent banner. Then the demo server sends it.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) } };
+      }
+      return execute(eventId, s, sb);
+    }
     const b = build(s, name, params, userData);
     const a = allowed(s.platform);
     if (a === null) {

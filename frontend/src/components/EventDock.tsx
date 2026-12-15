@@ -58,6 +58,15 @@ const MAX_DOCK_WIDTH = 720;
  *  green "sent") so the degraded state reads at a glance. DebugView also
  *  stays empty in this state. */
 function displayState(d: Dispatch): { color: string; label: string; pulse?: boolean } {
+  if (d.channel === "server" || d.server) {
+    switch (d.server?.status) {
+      case "sent": return { color: "#30D158", label: "Sent by the server to the vendor" };
+      case "failed": return { color: "#FF453A", label: "Server send failed" };
+      case "dropped": return { color: "#FF453A", label: "Not sent: consent declined on the server" };
+      case "skipped": return { color: "#636366", label: "Server skipped: nothing sent" };
+      default: return { color: "#FFD60A", label: "Sending via the server…", pulse: true };
+    }
+  }
   if (d.cookieless && d.status === "sent") return { color: "#FF9F0A", label: "Sent as cookieless ping" };
   return STATE[d.status];
 }
@@ -85,17 +94,39 @@ function StatusBar({ d, index }: { d: Dispatch; index: number }) {
   // dispatches, like the GTG badge): see EventRow.ecBadge.
   const decodedGcs = d.consentCodes ? decodeGcs(d.consentCodes.gcs) : null;
   return (
-    <div className="mb-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px]" data-cookieless={d.cookieless || undefined} data-testid={`event-log-item-${index}-net-${d.platform}`}>
+    <div className="mb-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px]" data-cookieless={d.cookieless || undefined} data-channel={d.channel ?? "browser"} data-testid={`event-log-item-${index}-net-${d.platform}`}>
       <div className="flex items-center gap-2">
         <StatusDot state={d.status} color={st.color} />
         <span className="font-medium" style={{ color: st.color }} data-testid={`event-log-item-${index}-net-status-${d.platform}`}>{st.label}</span>
-        {d.hit && (
+        {(d.channel === "server" || d.server) && (
+          <span className="rounded-full border border-[#2997FF]/40 bg-[#2997FF]/10 px-1.5 py-px text-[9px] font-medium text-[#64B5F6]" data-testid={`event-log-item-${index}-channel-${d.platform}`}>Server-side</span>
+        )}
+        {d.server && d.server.httpStatus != null ? (
+          <span className="ml-auto font-mono text-[#98989D]">vendor API · HTTP {d.server.httpStatus}</span>
+        ) : d.hit && (
           <span className="ml-auto font-mono text-[#98989D]">
             {d.hit.transport}
             {d.hit.status !== null ? ` · ${d.hit.status}` : ""}
           </span>
         )}
       </div>
+      {d.server && (
+        <div className="mt-1.5 space-y-0.5" data-testid={`event-log-item-${index}-server-${d.platform}`} data-server-status={d.server.status}>
+          <p className="text-[#98989D]">No browser tag was loaded for this platform. The demo server relayed this event and sent it to the vendor API instead.</p>
+          {d.server.endpoint && <p className="truncate font-mono text-[10.5px] text-[#98989D]" title={d.server.endpoint}>Endpoint: {d.server.endpoint}</p>}
+          <p className="font-mono text-[10.5px] text-[#98989D]">
+            Event ID: {d.server.eventId}
+            {d.server.vendorEventName ? ` · Vendor event: ${d.server.vendorEventName}` : ""}
+            {d.server.httpStatus != null ? ` · HTTP ${d.server.httpStatus}` : ""}
+          </p>
+          {d.server.payload !== undefined && (
+            <details>
+              <summary className="cursor-pointer text-[#D1D1D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70">Payload sent by the server (identifiers hashed)</summary>
+              <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-black/30 p-2 font-mono text-[10px] leading-relaxed text-[#D1D1D6] [overflow-wrap:anywhere]">{JSON.stringify(d.server.payload, null, 2)}</pre>
+            </details>
+          )}
+        </div>
+      )}
       {d.consentCodes && (
         <div className="mt-1.5" data-testid={`event-log-item-${index}-consent-codes-${d.platform}`}>
           <p className="flex flex-wrap items-center gap-1.5">
@@ -232,6 +263,8 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
               data-testid={`event-log-item-${index}-light-${d.platform}`}
               data-status={d.status}
               data-cookieless={d.cookieless || undefined}
+              data-channel={d.channel ?? "browser"}
+              data-server-status={d.server?.status}
             >
               <StatusDot state={d.status} size={8} color={displayState(d).color} />
             </span>
@@ -256,6 +289,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
                 >
                   <PlatformIcon platform={d.platform} size={11} light />
                   {PLATFORM_META[d.platform].short}
+                  {d.channel === "server" && <span className="text-[9px] font-medium text-[#64B5F6]">Server</span>}
                   <StatusDot state={d.status} size={6} color={displayState(d).color} />
                 </button>
               ))}
@@ -277,7 +311,13 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
                   ? "Consent snapshot unavailable for this event."
                   : !evt.consentRequired
                     ? "Purpose gate disabled; consent did not block this event."
-                    : google
+                    : dispatch.channel === "server"
+                      ? !evt.consent
+                        ? "Held until a consent choice is made, then checked again on the server."
+                        : missing.length
+                          ? `Not allowed; denied purpose${missing.length > 1 ? "s" : ""}: ${missing.map((purpose) => CONSENT_PURPOSES.find((item) => item.key === purpose)?.label).join(", ")}. The demo server checked again and sent nothing to the vendor.`
+                          : "Allowed. The demo server re-checked consent before sending; no browser tag was loaded."
+                      : google
                       ? evt.consent
                         ? "Not blocked. The Google tag loads right away, and your choice is sent to Google as Consent Mode signals: they tell Google what the tag may store and use."
                         : "Not blocked yet. The Google tag loads right away, but every signal starts denied until the visitor answers. The choice is then sent to Google as an update."

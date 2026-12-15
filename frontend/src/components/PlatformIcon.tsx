@@ -12,6 +12,8 @@ import {
   SiTiktok,
   SiUmami,
   SiFathom,
+  SiPinterest,
+  SiReddit,
   type IconType,
 } from "@icons-pack/react-simple-icons";
 import type { Platform } from "@/lib/types";
@@ -76,6 +78,8 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   adobejourneyoptimizer: "#FA0F00",
   xpixel: "#000000",
   optimizely: "#003399",
+  pinterest: "#E60023",
+  reddit: "#FF4500",
 };
 
 const BRAND_ICONS: Partial<Record<Platform, IconType>> = {
@@ -91,6 +95,8 @@ const BRAND_ICONS: Partial<Record<Platform, IconType>> = {
   plausible: SiPlausibleanalytics,
   googleads: SiGoogleads,
   fathom: SiFathom,
+  pinterest: SiPinterest,
+  reddit: SiReddit,
 };
 
 const PLATFORM_MONOGRAM: Record<Platform, string> = {
@@ -147,6 +153,8 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   adobejourneyoptimizer: "JO",
   xpixel: "X",
   optimizely: "Opt",
+  pinterest: "P",
+  reddit: "R",
 };
 
 export default function PlatformIcon({ platform, size = 20, light = false }: { platform: Platform; size?: number; light?: boolean }) {

@@ -114,6 +114,8 @@ export const PLATFORM_PRICING: Record<Platform, PricingTier> = {
   linkedin: "free",
   snappixel: "free",
   spotify: "free",
+  pinterest: "free",
+  reddit: "free",
 };
 
 export function pricingTier(platform: Platform): PricingTier {

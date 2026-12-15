@@ -630,6 +630,16 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   { type: "Cookie", name: "personalization_id", platform: "X (Twitter) Pixel", usage: "X personalization identifier cookie associated with X advertising and measurement on X domains." },
   { type: "Cookie", name: "guest_id", platform: "X (Twitter) Pixel", usage: "X guest identifier cookie set on X/Twitter domains for logged-out visitors." },
 
+  // Pinterest Tag
+  { type: "Cookie", name: "_pin_unauth", platform: "Pinterest Tag", usage: "Unauthenticated Pinterest user ID for the browser." },
+  { type: "Cookie", name: "_epik", platform: "Pinterest Tag", usage: "Pinterest click ID captured from the landing URL for attribution." },
+
+  // Reddit Pixel
+  { type: "Cookie", name: "_rdt_uuid", platform: "Reddit Pixel", usage: "Reddit browser UUID identifying this visitor." },
+  { type: "Cookie", name: "_rdt_cid", platform: "Reddit Pixel", usage: "Legacy Reddit browser identifier cookie." },
+  { type: "Cookie", name: "_rdt_em", platform: "Reddit Pixel", usage: "SHA-256 hashed email stored for advanced matching." },
+  { type: "Cookie", name: "_rdt_pn", platform: "Reddit Pixel", usage: "SHA-256 hashed phone number stored for advanced matching." },
+
   // OpenAI Ads Pixel
   { type: "Cookie", name: "__oaiq_consent", platform: "OpenAI Pixel", usage: "Stored OpenAI pixel consent decision." },
   { type: "Cookie", name: "oppref / __oppref", platform: "OpenAI Pixel", usage: "OpenAI attribution/referrer preference cookie." },
@@ -715,6 +725,50 @@ const STORAGE_LIBRARY: LibraryEntry[] = [
   // stable public cookie/storage names are documented or verifiable, so no invented entries
   // are listed for them.
 ];
+
+interface ServerEventRecord {
+  platform: string;
+  status: string;
+  http_status?: number | null;
+}
+
+/** Live counts of server-side sends recorded by the demo backend (Meta/TikTok/GA4/Mixpanel in Server mode). */
+function ServerEventsSummary() {
+  const [records, setRecords] = useState<ServerEventRecord[]>([]);
+  useEffect(() => {
+    let active = true;
+    fetch("/api/server-events?limit=200")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => { if (active && Array.isArray(data)) setRecords(data); })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, []);
+  const rows = (["fbpixel", "tiktok", "ga4", "mixpanel"] as const).map((p) => {
+    const mine = records.filter((r) => r.platform === p);
+    return {
+      platform: p,
+      sent: mine.filter((r) => r.status === "sent").length,
+      failed: mine.filter((r) => r.status === "failed").length,
+      dropped: mine.filter((r) => r.status === "dropped").length,
+      skipped: mine.filter((r) => r.status === "skipped").length,
+    };
+  });
+  if (!records.length) {
+    return <p className="mt-3 text-xs leading-relaxed text-[#6E6E73]" data-testid="server-events-empty">No server-side sends recorded yet. Turn on Server mode for Meta, TikTok, GA4, or Mixpanel in Config, then place an order: each send (sent, rejected, dropped, or skipped) is recorded here.</p>;
+  }
+  return (
+    <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="server-events-counts">
+      {rows.map((row) => (
+        <li key={row.platform} className="rounded-xl bg-white p-3 ring-1 ring-[#E5E5EA]" data-testid={`server-events-count-${row.platform}`}>
+          <p className="flex items-center gap-1.5 text-xs font-bold text-[#424245]"><PlatformIcon platform={row.platform} size={12} /> {PLATFORM_META[row.platform].short}</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-[#6E6E73]">
+            <strong className="text-emerald-700">{row.sent} sent</strong> · <strong className="text-red-700">{row.failed} rejected</strong> · {row.dropped} dropped · {row.skipped} skipped
+          </p>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function Insights() {
   const { events, clearEvents, config } = useShop();
@@ -1755,6 +1809,34 @@ export default function Insights() {
             </article>
           </TabsContent>
         </Tabs>
+      </section>
+
+      <section id="insights-server-side" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="server-side-measurement" aria-label="Server-side measurement">
+        <div className="flex items-center gap-2">
+          <Database className="size-5 text-[#0071E3]" />
+          <h2 className="text-lg font-semibold">Server-side measurement: sending events from the server, not the browser</h2>
+        </div>
+        <div className="mt-1 max-w-3xl space-y-2 text-sm leading-relaxed text-[#6E6E73]">
+          <p>
+            In Browser mode a vendor tag (for example the Meta Pixel) runs on the page and sends events itself. In{" "}
+            <strong className="text-[#424245]">Server mode</strong> this demo loads no tag at all for that platform: the browser relays each
+            event to the shop server, and the server sends it to the vendor&apos;s API (Meta Conversions API, TikTok Events API, GA4
+            Measurement Protocol, or Mixpanel Ingest). Each platform is one or the other in Config, never both.
+          </p>
+          <p>
+            <strong className="text-[#424245]">Why teams switch.</strong> Server sends cannot be stopped by ad blockers, are not lost when
+            a visitor closes the tab mid-purchase, and survive browser storage limits (ITP-style cookie expiry). The server also knows the
+            order&apos;s real total, and it can hash contact details before sending. The demo backend really calls the vendor API: with a dummy
+            token the vendor rejects the request (typically HTTP 400/401), exactly like a fake pixel ID in the browser. Nothing is faked as sent.
+          </p>
+          <p>
+            <strong className="text-[#424245]">What is lost.</strong> Without the browser tag there are no SDK cookies (_fbp, _ga, _ttp), no
+            autocapture, and no session replay for that platform, and identity matching relies on click IDs in the URL plus hashed contact
+            details, so matching is weaker. Consent is still checked twice: once in the browser, then again on the server before anything is sent.
+            Real production setups often run both channels and deduplicate with a shared event ID; this demo keeps them separate so the trade-off is visible.
+          </p>
+        </div>
+        <ServerEventsSummary />
       </section>
 
       <section id="insights-cmp-interoperability" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="cmp-interoperability" aria-label="CMP interoperability">

@@ -58,4 +58,6 @@ export const PLATFORM_PURPOSES: Record<Platform, ConsentPurpose[]> = {
   pug: ["analytics"],
   launchdarkly: EXPERIMENT_PURPOSES,
   optimizely: EXPERIMENT_PURPOSES,
+  pinterest: ["advertising"],
+  reddit: ["advertising"],
 };

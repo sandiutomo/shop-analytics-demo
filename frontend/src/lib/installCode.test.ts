@@ -26,6 +26,8 @@ const CASES: [Platform, string, string][] = [
   ["openai", "pk_demo", "Advanced matching (needs the Advanced matching toggle in Config)"],
   ["snappixel", "demo-snap", "Advanced matching (needs the Advanced matching toggle in Config)"],
   ["xpixel", "ow-demo123", "Advanced matching (needs the Advanced matching toggle in Config)"],
+  ["pinterest", "2612345678901", "Advanced matching (needs the Advanced matching toggle in Config)"],
+  ["reddit", "t2_demo123", "Advanced matching (needs the Advanced matching toggle in Config)"],
 ];
 
 describe("installCode enhanced-conversions comments", () => {
@@ -69,6 +71,20 @@ describe("installCode enhanced-conversions comments", () => {
     expect(x).toContain('"first_name":"Budi"');
     expect(x).toContain('"last_name":"Santoso"');
     expect(x).toContain('"external_id":"cust_demo_1042"');
+    const pin = installCode({ platform: "pinterest", analytics_id: "2612345678901", user_data_enabled: true }, user, false, null, shortMatch);
+    expect(pin).toContain("pintrk('load', '2612345678901'");
+    expect(pin).toContain('"em":"budi@example.com"');
+    expect(pin).toContain('"ph":"6281234567890"');
+    expect(pin).toContain('"fn":"budi"');
+    expect(pin).toContain('"ct":"jakartaselatan"');
+    const rdt = installCode({ platform: "reddit", analytics_id: "t2_demo123", user_data_enabled: true }, user, false, null, shortMatch);
+    expect(rdt).toContain("rdt('init', 't2_demo123'");
+    expect(rdt).toContain('"email":"Budi@Example.com"');
+    expect(rdt).toContain('"phoneNumber":"+6281234567890"');
+    expect(rdt).toContain('"externalId":"cust_demo_1042"');
+    const rdtLegacy = installCode({ platform: "reddit", analytics_id: "t2_demo123", user_data_enabled: true }, user, false, null, match);
+    expect(rdtLegacy).toContain('"email":"budi@example.com"');
+    expect(rdtLegacy).toContain('"phoneNumber":"+6281234567890"');
     // legacy long-form fixture (top of file) still maps for Meta
     const fbLegacy = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: true }, user, false, null, match);
     expect(fbLegacy).toContain('"em":"budi@example.com"');

@@ -48,14 +48,14 @@ const API_BASE = 'http://localhost:3000/api';
 export async function putTestConfig(
   page: Page,
   platforms: TestPlatformSetting[],
-  opts: { requireConsent?: boolean } = {},
+  opts: { requireConsent?: boolean; customerMatchData?: { key: string; value: string }[] } = {},
 ) {
   const res = await page.request.put(`${API_BASE}/config`, {
     data: {
       platforms,
       custom_params: [],
       user_properties: [{ key: 'user_id', value: 'aura_demo_user' }],
-      customer_match_data: [],
+      customer_match_data: opts.customerMatchData ?? [],
       require_consent: opts.requireConsent ?? true,
       google_tag_gateway_enabled: false,
       google_tag_gateway_url: null,

@@ -14,6 +14,7 @@ Platform = Literal[
     "insider", "klaviyo", "clevertap", "goatcounter", "openpanel", "onesignal", "d365",
     "salesforcedatacloud", "salesforcemc", "abtasty", "statsig", "bingads", "snappixel", "xpixel",
     "spotify", "googleads", "countly", "pug", "launchdarkly", "optimizely",
+    "pinterest", "reddit",
 ]
 
 
@@ -24,10 +25,13 @@ class PlatformSetting(BaseModel):
     session_replay: Optional[bool] = None  # only for platforms with session replay; None = platform default
     replay_sample: Optional[int] = Field(default=None, ge=0, le=100)  # % of sessions recorded; None = 100
     debug_mode: Optional[bool] = None  # only for platforms with a documented client-side debug flag; None = platform default
-    user_data_enabled: Optional[bool] = None  # per-platform customer match data toggle (Google UPD/enhanced conversions on GA4 + Google Ads; advanced matching on Meta/TikTok/OpenAI/Snap); None = off
+    user_data_enabled: Optional[bool] = None  # per-platform customer match data toggle (Google UPD/enhanced conversions on GA4 + Google Ads; advanced matching on Meta/TikTok/OpenAI/Snap/X/Pinterest/Reddit); None = off
     autocapture_options: Optional[Dict[str, bool]] = None  # per-autocapture-type toggles (mixpanel/amplitude/posthog/heap); None = platform defaults
     simulated_mode: Optional[bool] = None  # experimentation platforms only: fake preset ID + locally simulated hero_cta_v1 assignment (no vendor script); None = off (real config)
     simulated_allocation: Optional[int] = Field(default=None, ge=10, le=90)  # simulated mode only: % of visitors assigned to treatment (rest control); None = 50
+    server_mode: Optional[bool] = None  # Meta/TikTok/GA4/Mixpanel only: True = no browser tag; the demo server sends events to the vendor API instead. None/False = Browser mode
+    server_token: Optional[str] = Field(default=None, max_length=500)  # server-mode credential (Meta/TikTok access token, GA4 api_secret; Mixpanel uses analytics_id). Write-only: GET redacts it to has_server_token
+    has_server_token: bool = False  # response-only flag computed by the config router; never trust a client-sent value
 
 
 class KeyValue(BaseModel):
@@ -55,6 +59,14 @@ class AnalyticsConfigIn(BaseModel):
             url = urlsplit(self.google_tag_gateway_url)
             if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
                 raise ValueError("Google Tag Gateway URL must be an absolute HTTPS base URL without query parameters")
+        return self
+
+    @model_validator(mode="after")
+    def validate_server_mode_platforms(self):
+        server_platforms = {"fbpixel", "tiktok", "ga4", "mixpanel"}
+        for platform in self.platforms:
+            if platform.server_mode and platform.platform not in server_platforms:
+                raise ValueError("Server mode is only available for Meta, TikTok, GA4, and Mixpanel")
         return self
 
     @model_validator(mode="after")

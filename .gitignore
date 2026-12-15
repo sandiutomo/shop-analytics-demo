@@ -85,6 +85,7 @@ memory/test_credentials.md
 android-sdk/
 
 # Testing workspace artifacts
+/test-results/
 /tests/test-results/
 
 # Design mockups + screenshots (scratch artifacts, keep on disk only)

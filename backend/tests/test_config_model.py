@@ -77,6 +77,14 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
         with self.assertRaisesRegex(ValidationError, "numeric"):
             AnalyticsConfigIn(platforms=[{"platform": "bingads", "analytics_id": "not-numeric"}])
 
+    def test_pinterest_and_reddit_pixels_are_accepted(self):
+        config = AnalyticsConfigIn(platforms=[
+            {"platform": "pinterest", "analytics_id": "2612345678901", "user_data_enabled": True},
+            {"platform": "reddit", "analytics_id": "t2_abc123def456", "user_data_enabled": True},
+        ])
+        self.assertEqual([platform.platform for platform in config.platforms], ["pinterest", "reddit"])
+        self.assertTrue(all(platform.user_data_enabled for platform in config.platforms))
+
     def test_dynamics_365_requires_an_https_tracking_script(self):
         with self.assertRaisesRegex(ValidationError, "absolute HTTPS URL"):
             AnalyticsConfigIn(platforms=[{"platform": "d365", "analytics_id": "demo123"}])

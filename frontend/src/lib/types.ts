@@ -53,7 +53,9 @@ export type Platform =
   | "countly"
   | "pug"
   | "launchdarkly"
-  | "optimizely";
+  | "optimizely"
+  | "pinterest"
+  | "reddit";
 
 // backend/models/config.py → PlatformSetting
 export interface PlatformSetting {
@@ -67,6 +69,9 @@ export interface PlatformSetting {
   autocapture_options?: Record<string, boolean> | null;
   simulated_mode?: boolean | null;
   simulated_allocation?: number | null;
+  server_mode?: boolean | null; // Meta/TikTok/GA4/Mixpanel only: true = no browser tag, demo server sends via vendor API
+  server_token?: string | null; // write-only: API responses always carry null here
+  has_server_token?: boolean | null; // response-only: a token is saved in Config
 }
 
 // backend/models/config.py → KeyValue
@@ -230,6 +235,19 @@ export interface EcInfo {
   errors: { code: string; label: string }[];
 }
 
+/** Outcome of one server-side send, as recorded by POST /api/collect.
+ *  failed = the vendor API really was called and rejected it (e.g. dummy token);
+ *  skipped = no token saved (or platform not in Server mode), nothing was called. */
+export interface ServerInfo {
+  status: "pending" | "sent" | "failed" | "dropped" | "skipped";
+  eventId: string;
+  endpoint?: string | null;
+  vendorEventName?: string | null;
+  httpStatus?: number | null;
+  payload?: unknown;
+  note?: string | null;
+}
+
 export interface Dispatch {
   platform: Platform;
   code: string;
@@ -240,6 +258,8 @@ export interface Dispatch {
   consentCodes?: ConsentCodes | null; // gcs/gcd diagnostic (google consent_update dispatches only)
   released?: boolean; // was held, then sent after consent
   cookieless?: boolean; // Google consent-mode ping without storage
+  channel?: "browser" | "server"; // how this dispatch was delivered (default browser)
+  server?: ServerInfo | null; // server-side send detail (Server mode only)
 }
 
 export interface LoggedEvent {

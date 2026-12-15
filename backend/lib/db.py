@@ -21,6 +21,7 @@ INDEXES: dict[str, list[IndexModel]] = {
     "status_checks": [IndexModel([("timestamp", DESCENDING)], name="timestamp_desc")],
     "analytics_config": [IndexModel([("key", ASCENDING)], name="key", unique=True)],
     "orders": [IndexModel([("id", ASCENDING)], name="id", unique=True)],
+    "server_events": [IndexModel([("at", DESCENDING)], name="at_desc"), IndexModel([("event_id", ASCENDING)], name="event_id")],
 }
 
 

@@ -93,6 +93,8 @@ describe("userDataAllowed consent gate", () => {
     expect(userDataSupported("openai")).toBe(true);
     expect(userDataSupported("snappixel")).toBe(true);
     expect(userDataSupported("xpixel")).toBe(true);
+    expect(userDataSupported("pinterest")).toBe(true);
+    expect(userDataSupported("reddit")).toBe(true);
     expect(userDataSupported("mixpanel")).toBe(false);
     expect(userDataSupported("linkedin")).toBe(false);
     expect(userDataSupported("bingads")).toBe(false);

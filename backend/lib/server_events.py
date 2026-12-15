@@ -1,0 +1,328 @@
+"""Server-side measurement senders (Meta CAPI, TikTok Events API, GA4 MP, Mixpanel Ingest).
+
+Builders are pure functions: canonical demo event + params in, vendor HTTP request out.
+A token is never placed in a recorded payload: Meta/GA4 tokens ride the request URL and
+the redacted endpoint replaces them with ***. Dummy tokens are sent as-is: the vendor
+rejects them, exactly like a fake pixel ID in the browser.
+"""
+
+import hashlib
+import re
+import time
+from typing import Optional
+
+import httpx
+
+SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel"}
+
+FB_STANDARD = {
+    "page_view": "PageView",
+    "view_item": "ViewContent",
+    "add_to_cart": "AddToCart",
+    "begin_checkout": "InitiateCheckout",
+    "add_payment_info": "AddPaymentInfo",
+    "purchase": "Purchase",
+}
+TIKTOK_STANDARD = {
+    "page_view": "PageVisit",
+    "view_item": "ViewContent",
+    "add_to_cart": "AddToCart",
+    "begin_checkout": "InitiateCheckout",
+    "add_payment_info": "AddPaymentInfo",
+    "purchase": "Purchase",
+}
+META_ENDPOINT = "https://graph.facebook.com/v21.0/{pixel_id}/events"
+TIKTOK_ENDPOINT = "https://business-api.tiktok.com/openapi/v1.3/event/track/"
+GA4_ENDPOINT = "https://www.google-analytics.com/mp/collect"
+MIXPANEL_ENDPOINT = "https://api.mixpanel.com/ingest"
+
+
+def _sha256(value: str) -> str:
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def normalize_email(value) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    out = value.strip().lower()
+    return out or None
+
+
+def normalize_phone(value) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    digits = re.sub(r"\D", "", value).lstrip("0")
+    return digits if 8 <= len(digits) <= 15 else None
+
+
+_NAME_PUNCT = re.compile(r"[\s!\"#$%&'()*+,\-./:;<=>?@\[\\\]^_`{|}~]")
+
+
+def normalize_name(value) -> Optional[str]:
+    if not isinstance(value, str):
+        return None
+    out = _NAME_PUNCT.sub("", value.lower())
+    return out or None
+
+
+def _pick(match: dict, *keys):
+    for key in keys:
+        if match.get(key) not in (None, ""):
+            return match[key]
+    return None
+
+
+def match_dict(match_data) -> dict:
+    """Saved Customer match data (key/value rows) as a lookup dict with lowercase keys."""
+    out = {}
+    for row in match_data or []:
+        if isinstance(row, dict) and row.get("key") is not None:
+            out[str(row["key"]).strip().lower()] = row.get("value", "")
+    return out
+
+
+def hashed_match(match_data) -> dict:
+    """SHA-256 hashed match identifiers under canonical short keys (em/ph/fn/...).
+
+    Normalization mirrors frontend/src/lib/advancedMatching.ts exactly.
+    Plain values never leave this module for Meta/TikTok/GA4 payloads.
+    """
+    m = match_dict(match_data)
+    out = {}
+    email = normalize_email(_pick(m, "em", "email"))
+    if email:
+        out["em"] = _sha256(email)
+    phone = normalize_phone(_pick(m, "ph", "phone", "phone_number", "pn"))
+    if phone:
+        out["ph"] = _sha256(phone)
+    first = normalize_name(_pick(m, "fn", "first_name"))
+    if first:
+        out["fn"] = _sha256(first)
+    last = normalize_name(_pick(m, "ln", "last_name"))
+    if last:
+        out["ln"] = _sha256(last)
+    for short, keys in (("ct", ("ct", "city")), ("st", ("st", "state", "region"))):
+        plain = _pick(m, *keys)
+        if isinstance(plain, str) and plain.strip():
+            out[short] = _sha256(plain.strip().lower())
+    postal = _pick(m, "zp", "postal_code", "zip")
+    if isinstance(postal, str) and postal.strip():
+        out["zp"] = _sha256(postal.strip())
+    country = _pick(m, "country")
+    if isinstance(country, str) and country.strip():
+        out["country"] = _sha256(country.strip().lower())
+    external = _pick(m, "external_id", "user_id")
+    if isinstance(external, str) and external.strip():
+        out["external_id"] = _sha256(external.strip())
+    return out
+
+
+def pascal(name: str) -> str:
+    return "".join(part[:1].upper() + part[1:] for part in name.split("_") if part)
+
+
+def split_items(params: dict):
+    items = params.get("items") if isinstance(params.get("items"), list) else []
+    rest = {k: v for k, v in params.items() if k not in ("items", "user_data")}
+    return items, rest
+
+
+def _contents(items):
+    return [
+        {"id": str(i.get("item_id", "")), "quantity": i.get("quantity", 1), "item_price": i.get("price", 0)}
+        for i in items
+        if isinstance(i, dict)
+    ]
+
+
+def build_send(
+    platform: str,
+    analytics_id: str,
+    token: Optional[str],
+    name: str,
+    params: dict,
+    *,
+    event_id: str,
+    page_url: Optional[str],
+    ip: Optional[str],
+    user_agent: Optional[str],
+    identity: dict,
+    match_data,
+    user_data_enabled: bool,
+    event_time: Optional[int] = None,
+):
+    """Build one vendor request. Returns dict(url, query, headers, body, vendor_event_name,
+    endpoint) where endpoint is token-redacted. Raises ValueError when a required
+    identifier is missing (GA4 client_id)."""
+    if platform not in SERVER_PLATFORMS:
+        raise ValueError(f"Server mode is not available for {platform}")
+    event_time = event_time or int(time.time())
+    items, rest = split_items(params or {})
+    hashed = hashed_match(match_data) if user_data_enabled else {}
+    identity = identity or {}
+
+    if platform == "fbpixel":
+        vendor = FB_STANDARD.get(name, pascal(name))
+        user_data = {}
+        if hashed.get("em"):
+            user_data["em"] = [hashed["em"]]
+        if hashed.get("ph"):
+            user_data["ph"] = [hashed["ph"]]
+        for key in ("fn", "ln", "ct", "st", "zp", "country"):
+            if hashed.get(key):
+                user_data[key] = [hashed[key]]
+        if hashed.get("external_id"):
+            user_data["external_id"] = [hashed["external_id"]]
+        fbp = identity.get("fbp")
+        if fbp:
+            user_data["fbp"] = fbp
+        fbc = identity.get("fbc")
+        if not fbc and identity.get("fbclid"):
+            fbc = f"fb.1.{event_time}.{identity['fbclid']}"
+        if fbc:
+            user_data["fbc"] = fbc
+        if ip:
+            user_data["client_ip_address"] = ip
+        if user_agent:
+            user_data["client_user_agent"] = user_agent
+        custom_data = {
+            **rest,
+            "content_type": "product",
+            "content_ids": [str(i.get("item_id", "")) for i in items if isinstance(i, dict)],
+            "contents": _contents(items),
+            "num_items": sum(int(i.get("quantity", 0) or 0) for i in items if isinstance(i, dict)),
+        }
+        url = META_ENDPOINT.format(pixel_id=analytics_id)
+        body = {
+            "data": [
+                {
+                    "event_name": vendor,
+                    "event_time": event_time,
+                    "event_id": event_id,
+                    "action_source": "website",
+                    "event_source_url": page_url or "",
+                    "user_data": user_data,
+                    "custom_data": custom_data,
+                }
+            ]
+        }
+        endpoint = f"{url}?access_token=***" if token else url
+        return {"url": url, "query": {"access_token": token} if token else {}, "headers": {}, "body": body, "vendor_event_name": vendor, "endpoint": endpoint}
+
+    if platform == "tiktok":
+        vendor = TIKTOK_STANDARD.get(name, pascal(name))
+        user = {}
+        if hashed.get("em"):
+            user["email"] = hashed["em"]
+        if hashed.get("ph"):
+            user["phone_number"] = hashed["ph"]
+        if hashed.get("external_id"):
+            user["external_id"] = hashed["external_id"]
+        if identity.get("ttp"):
+            user["ttp"] = identity["ttp"]
+        if identity.get("ttclid"):
+            user["ttclid"] = identity["ttclid"]
+        if ip:
+            user["ip"] = ip
+        if user_agent:
+            user["user_agent"] = user_agent
+        properties = {
+            **rest,
+            "content_type": "product",
+            "contents": [
+                {
+                    "content_id": str(i.get("item_id", "")),
+                    "content_name": i.get("item_name", ""),
+                    "quantity": i.get("quantity", 1),
+                    "price": i.get("price", 0),
+                }
+                for i in items
+                if isinstance(i, dict)
+            ],
+        }
+        body = {
+            "event_source": "web",
+            "event_source_id": analytics_id,
+            "data": [
+                {
+                    "event": vendor,
+                    "event_id": event_id,
+                    "event_time": event_time,
+                    "user": user,
+                    "properties": properties,
+                    "page": {"url": page_url or ""},
+                }
+            ],
+        }
+        return {"url": TIKTOK_ENDPOINT, "query": {}, "headers": {"Access-Token": token or ""}, "body": body, "vendor_event_name": vendor, "endpoint": TIKTOK_ENDPOINT}
+
+    if platform == "ga4":
+        client_id = identity.get("ga_client_id") or identity.get("client_id")
+        if not client_id:
+            raise ValueError("GA4 Measurement Protocol needs a client_id; none was supplied by the browser relay")
+        mp_items = []
+        for i in items:
+            if not isinstance(i, dict):
+                continue
+            mp_items.append(
+                {
+                    "item_id": str(i.get("item_id", "")),
+                    "item_name": i.get("item_name", ""),
+                    "item_brand": i.get("item_brand"),
+                    "item_category": i.get("item_category"),
+                    "price": i.get("price", 0),
+                    "quantity": i.get("quantity", 1),
+                }
+            )
+        mp_params = {k: v for k, v in rest.items()}
+        if mp_items:
+            mp_params["items"] = mp_items
+        if hashed.get("em") or hashed.get("ph"):
+            user_data = {}
+            if hashed.get("em"):
+                user_data["sha256_email_address"] = hashed["em"]
+            if hashed.get("ph"):
+                user_data["sha256_phone_number"] = hashed["ph"]
+            mp_params["user_data"] = user_data
+        body = {"client_id": client_id, "events": [{"name": name, "params": mp_params}]}
+        if identity.get("user_id"):
+            body["user_id"] = identity["user_id"]
+        endpoint = f"{GA4_ENDPOINT}?measurement_id={analytics_id}&api_secret=***" if token else f"{GA4_ENDPOINT}?measurement_id={analytics_id}"
+        return {
+            "url": GA4_ENDPOINT,
+            "query": {"measurement_id": analytics_id, "api_secret": token or ""},
+            "headers": {},
+            "body": body,
+            "vendor_event_name": name,
+            "endpoint": endpoint,
+        }
+
+    # mixpanel: Ingest API. The project token is the analytics_id itself (already in the browser snippet).
+    distinct_id = identity.get("distinct_id") or identity.get("user_id") or event_id
+    properties = {
+        "token": analytics_id,
+        "distinct_id": distinct_id,
+        "$insert_id": event_id,
+        "mp_lib": "shop-analytics-demo (server)",
+        **rest,
+    }
+    if items:
+        properties["items"] = items
+    if page_url:
+        properties["$current_url"] = page_url
+    body = [{"event": name, "properties": properties}]
+    return {"url": MIXPANEL_ENDPOINT, "query": {}, "headers": {}, "body": body, "vendor_event_name": name, "endpoint": MIXPANEL_ENDPOINT}
+
+
+async def send_built(built: dict, transport=None):
+    """POST a built request. Returns (http_status_or_None, error_or_None).
+
+    A dummy/invalid token simply earns the vendor's real 4xx: that response is the
+    demo's truth, recorded by the caller. Network failure returns (None, message).
+    """
+    try:
+        async with httpx.AsyncClient(timeout=5.0, transport=transport) as client:
+            res = await client.post(built["url"], params=built.get("query") or None, headers=built.get("headers") or None, json=built["body"])
+        return res.status_code, None
+    except Exception as exc:  # vendor unreachable/timeout/DNS: the shop flow must not break
+        return None, f"{type(exc).__name__}: {exc}"[:300]

@@ -1,0 +1,253 @@
+"""Server-side measurement relay: POST /api/collect.
+
+The browser (Server mode for Meta/TikTok/GA4/Mixpanel) relays each canonical demo
+event here instead of loading the vendor SDK. This router re-checks consent,
+enriches purchases from the real order record, builds the vendor payload, and
+really calls the vendor API with the saved token. A dummy token earns the
+vendor's real rejection (4xx): recorded as failed, never faked as sent.
+Every attempt is recorded (redacted) in the server_events collection.
+"""
+
+import logging
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Literal, Optional
+
+from fastapi import APIRouter, Request
+from pydantic import BaseModel, Field
+
+from lib.db import db
+from lib.server_events import SERVER_PLATFORMS, build_send, send_built
+from models.config import PlatformSetting
+
+router = APIRouter()
+logger = logging.getLogger(__name__)
+
+PURPOSE_BY_PLATFORM = {"fbpixel": "advertising", "tiktok": "advertising", "ga4": "analytics", "mixpanel": "analytics"}
+
+
+class ConsentSnapshot(BaseModel):
+    analytics: bool = False
+    advertising: bool = False
+    personalization: bool = False
+
+
+class IdentityHints(BaseModel):
+    fbp: Optional[str] = None
+    fbc: Optional[str] = None
+    ttp: Optional[str] = None
+    ttclid: Optional[str] = None
+    fbclid: Optional[str] = None
+    ga_client_id: Optional[str] = None
+    distinct_id: Optional[str] = None
+    user_id: Optional[str] = None
+
+
+class CollectIn(BaseModel):
+    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel"]
+    event_id: str = Field(min_length=1, max_length=120)
+    name: str = Field(min_length=1, max_length=120)
+    params: Dict[str, Any] = {}
+    page_url: Optional[str] = Field(default=None, max_length=1000)
+    require_consent: bool = True
+    consent: Optional[ConsentSnapshot] = None
+    identity: IdentityHints = IdentityHints()
+
+
+class ServerEventResult(BaseModel):
+    platform: str
+    event_id: str
+    status: Literal["sent", "failed", "dropped", "skipped"]
+    http_status: Optional[int] = None
+    endpoint: Optional[str] = None
+    vendor_event_name: Optional[str] = None
+    payload: Optional[Any] = None
+    note: Optional[str] = None
+
+
+async def _record(doc: dict) -> None:
+    try:
+        await db.server_events.insert_one(doc)
+    except Exception as exc:  # recording must never break the shop flow
+        logger.warning("server_events record failed: %s", exc)
+
+
+async def _saved_setting(platform: str):
+    doc = await db.analytics_config.find_one({"key": "active"}, {"_id": 0})
+    if not doc:
+        return None, doc
+    for raw in doc.get("platforms", []):
+        try:
+            setting = PlatformSetting(**raw)
+        except Exception:
+            continue
+        if setting.platform == platform:
+            return setting, doc
+    return None, doc
+
+
+async def _enrich_purchase(params: dict) -> dict:
+    """Purchases are rebuilt from the stored order: browser-supplied money values lose."""
+    transaction_id = params.get("transaction_id")
+    if not transaction_id:
+        return params
+    try:
+        order = await db.orders.find_one({"transaction_id": transaction_id}, {"_id": 0})
+    except Exception:
+        order = None
+    if not order:
+        return params
+    enriched = dict(params)
+    enriched["currency"] = order.get("currency", "IDR")
+    enriched["value"] = order.get("total")
+    enriched["tax"] = order.get("tax")
+    enriched["shipping"] = order.get("shipping_cost")
+    if order.get("coupon"):
+        enriched["coupon"] = order["coupon"]
+    items = []
+    for item in order.get("items", []):
+        items.append(
+            {
+                "item_id": str(item.get("item_id", "")),
+                "item_name": item.get("item_name", ""),
+                "item_brand": item.get("item_brand"),
+                "item_category": item.get("item_category"),
+                "price": item.get("price", 0),
+                "quantity": item.get("quantity", 1),
+            }
+        )
+    if items:
+        enriched["items"] = items
+    return enriched
+
+
+@router.post("/collect", response_model=ServerEventResult)
+async def collect(body: CollectIn, request: Request):
+    now = datetime.now(timezone.utc)
+    setting, config_doc = await _saved_setting(body.platform)
+    base_note = None
+    if setting is None or not setting.server_mode:
+        result = ServerEventResult(
+            platform=body.platform,
+            event_id=body.event_id,
+            status="skipped",
+            note="This platform is not in Server mode in Config, so the server did not send anything.",
+        )
+        await _record({**result.model_dump(), "event_name": body.name, "at": now})
+        return result
+
+    purpose = PURPOSE_BY_PLATFORM[body.platform]
+    granted = True
+    if body.require_consent:
+        granted = bool(body.consent and getattr(body.consent, purpose))
+    if not granted:
+        result = ServerEventResult(
+            platform=body.platform,
+            event_id=body.event_id,
+            status="dropped",
+            endpoint=None,
+            payload={"event_id": body.event_id, "event_name": body.name, "note": "Consent denied on the server: nothing was sent."},
+            note="Consent denied: the server checked again and did not send this event.",
+        )
+        await _record({**result.model_dump(), "event_name": body.name, "transaction_id": body.params.get("transaction_id"), "at": now})
+        return result
+
+    token = (setting.server_token or "").strip() or None
+    if body.platform == "mixpanel":
+        token = setting.analytics_id  # the project token already is the ID
+    elif not token:
+        base_note = "No access token saved in Config: the server built the payload but sent nothing. Add a token (a dummy one is accepted: the vendor will reject it) to attempt a real send."
+
+    params = await _enrich_purchase(dict(body.params))
+    identity = body.identity.model_dump()
+    built = None
+    try:
+        built = build_send(
+            body.platform,
+            setting.analytics_id,
+            token,
+            body.name,
+            params,
+            event_id=body.event_id,
+            page_url=body.page_url,
+            ip=request.client.host if request.client else None,
+            user_agent=request.headers.get("user-agent"),
+            identity=identity,
+            match_data=(config_doc or {}).get("customer_match_data", []),
+            user_data_enabled=bool(setting.user_data_enabled),
+        )
+    except ValueError as exc:
+        result = ServerEventResult(
+            platform=body.platform,
+            event_id=body.event_id,
+            status="skipped",
+            note=str(exc),
+        )
+        await _record({**result.model_dump(), "event_name": body.name, "transaction_id": params.get("transaction_id"), "at": now})
+        return result
+
+    if base_note:
+        result = ServerEventResult(
+            platform=body.platform,
+            event_id=body.event_id,
+            status="skipped",
+            endpoint=built["endpoint"],
+            vendor_event_name=built["vendor_event_name"],
+            payload=built["body"],
+            note=base_note,
+        )
+        await _record({**result.model_dump(), "event_name": body.name, "transaction_id": params.get("transaction_id"), "at": now})
+        return result
+
+    http_status, error = await send_built(built)
+    if error:
+        result = ServerEventResult(
+            platform=body.platform,
+            event_id=body.event_id,
+            status="failed",
+            endpoint=built["endpoint"],
+            vendor_event_name=built["vendor_event_name"],
+            payload=built["body"],
+            note=f"The server could not reach the vendor API ({error}).",
+        )
+    elif 200 <= http_status < 300:
+        result = ServerEventResult(
+            platform=body.platform,
+            event_id=body.event_id,
+            status="sent",
+            http_status=http_status,
+            endpoint=built["endpoint"],
+            vendor_event_name=built["vendor_event_name"],
+            payload=built["body"],
+            note="The vendor API accepted this event (HTTP success).",
+        )
+    else:
+        result = ServerEventResult(
+            platform=body.platform,
+            event_id=body.event_id,
+            status="failed",
+            http_status=http_status,
+            endpoint=built["endpoint"],
+            vendor_event_name=built["vendor_event_name"],
+            payload=built["body"],
+            note="The vendor API rejected this request. With a dummy token or fake ID this is expected: the call really happened, the vendor simply has no real account to store it in.",
+        )
+    await _record({**result.model_dump(), "event_name": body.name, "transaction_id": params.get("transaction_id"), "at": now})
+    return result
+
+
+@router.get("/server-events")
+async def list_server_events(limit: int = 100):
+    """Recent server-side sends (already token-redacted at record time), newest first."""
+    try:
+        docs = await db.server_events.find({}, {"_id": 0}).sort("at", -1).limit(max(1, min(limit, 500))).to_list(limit)
+    except Exception as exc:
+        logger.warning("server_events list failed: %s", exc)
+        return []
+    out: List[dict] = []
+    for doc in docs:
+        doc = dict(doc)
+        at = doc.get("at")
+        if isinstance(at, datetime):
+            doc["at"] = at.isoformat()
+        out.append(doc)
+    return out

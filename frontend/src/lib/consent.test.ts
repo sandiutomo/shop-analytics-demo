@@ -62,7 +62,7 @@ describe("purpose-based consent", () => {
   it("requires advertising consent for advertising pixels and delivery platforms", () => {
     const advertisingPlatforms: Platform[] = [
       "fbpixel", "linkedin", "tiktok", "openai", "xpixel", "bingads",
-      "snappixel", "spotify", "googleads",
+      "snappixel", "spotify", "googleads", "pinterest", "reddit",
     ];
     for (const platform of advertisingPlatforms) {
       expect(PLATFORM_PURPOSES[platform], platform).toContain("advertising");

@@ -1,0 +1,237 @@
+"""Server-side measurement: builders, hashing, config redaction, relay behavior.
+
+Builder/sender tests are pure (httpx MockTransport). Router tests hit the live
+server (see conftest) and restore the saved config afterwards: with a dummy
+token the real vendor API rejects the call, so the relay records `failed`.
+"""
+
+import asyncio
+import hashlib
+import unittest
+
+import httpx
+from pydantic import ValidationError
+
+from lib.server_events import build_send, hashed_match, send_built
+from models.config import AnalyticsConfigIn
+
+MATCH = [
+    {"key": "em", "value": "Budi@Example.com"},
+    {"key": "ph", "value": "+62 812-3456-7890"},
+    {"key": "fn", "value": "Budi"},
+    {"key": "external_id", "value": "cust_demo_1042"},
+]
+PURCHASE = {
+    "transaction_id": "ORD-TEST-1",
+    "value": 1118880,
+    "currency": "IDR",
+    "items": [{"item_id": "1", "item_name": "Aura Product", "price": 159840, "quantity": 7}],
+}
+
+
+def _build(platform, **kw):
+    defaults = dict(
+        event_id="evt-test-1",
+        page_url="https://shop.example/thank-you/ORD-TEST-1",
+        ip="203.0.113.7",
+        user_agent="DemoAgent/1.0",
+        identity={},
+        match_data=MATCH,
+        user_data_enabled=True,
+    )
+    defaults.update(kw)
+    return build_send(platform, defaults.pop("analytics_id", "123456789012345"), defaults.pop("token", "dummy-token"), defaults.pop("name", "purchase"), defaults.pop("params", PURCHASE), **defaults)
+
+
+class HashingTests(unittest.TestCase):
+    def test_hashing_mirrors_frontend_normalization(self):
+        hashed = hashed_match(MATCH)
+        self.assertEqual(hashed["em"], hashlib.sha256(b"budi@example.com").hexdigest())
+        self.assertEqual(hashed["ph"], hashlib.sha256(b"6281234567890").hexdigest())
+        self.assertEqual(hashed["fn"], hashlib.sha256(b"budi").hexdigest())
+        self.assertEqual(hashed["external_id"], hashlib.sha256(b"cust_demo_1042").hexdigest())
+
+    def test_invalid_phone_is_dropped(self):
+        self.assertNotIn("ph", hashed_match([{"key": "ph", "value": "123"}]))
+
+
+class BuilderTests(unittest.TestCase):
+    def test_meta_capi_payload_is_hashed_and_token_redacted(self):
+        built = _build("fbpixel", identity={"fbclid": "abc123"})
+        self.assertIn("access_token=***", built["endpoint"])
+        self.assertEqual(built["query"], {"access_token": "dummy-token"})
+        self.assertNotIn("dummy-token", repr(built["body"]))
+        event = built["body"]["data"][0]
+        self.assertEqual(event["event_name"], "Purchase")
+        self.assertEqual(event["event_id"], "evt-test-1")
+        self.assertEqual(event["user_data"]["em"], [hashlib.sha256(b"budi@example.com").hexdigest()])
+        self.assertEqual(event["user_data"]["fbc"], f"fb.1.{event['event_time']}.abc123")
+        self.assertEqual(event["custom_data"]["contents"][0]["item_price"], 159840)
+        self.assertNotIn("Budi@Example.com", repr(built["body"]))
+
+    def test_meta_without_toggle_sends_no_match_data(self):
+        built = _build("fbpixel", user_data_enabled=False)
+        self.assertNotIn("em", built["body"]["data"][0]["user_data"])
+
+    def test_tiktok_events_api_shape(self):
+        built = _build("tiktok", analytics_id="C4DEMO1234567890", identity={"ttclid": "tt-1"})
+        self.assertEqual(built["headers"], {"Access-Token": "dummy-token"})
+        self.assertNotIn("dummy-token", repr(built["body"]))
+        event = built["body"]["data"][0]
+        self.assertEqual(event["event"], "Purchase")
+        self.assertEqual(event["user"]["ttclid"], "tt-1")
+        self.assertEqual(len(event["user"]["email"]), 64)
+
+    def test_ga4_requires_client_id_and_hashes_user_data(self):
+        with self.assertRaises(ValueError):
+            _build("ga4", analytics_id="G-DEMO123456")
+        built = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456", "user_id": "cust_demo_1042"})
+        self.assertIn("api_secret=***", built["endpoint"])
+        self.assertNotIn("dummy-token", repr(built["body"]))
+        params = built["body"]["events"][0]["params"]
+        self.assertEqual(built["body"]["user_id"], "cust_demo_1042")
+        self.assertEqual(params["user_data"]["sha256_email_address"], hashlib.sha256(b"budi@example.com").hexdigest())
+        self.assertEqual(params["items"][0]["quantity"], 7)
+
+    def test_mixpanel_ingest_shape(self):
+        built = _build("mixpanel", analytics_id="demo-project-token", identity={"distinct_id": "cust_demo_1042"})
+        props = built["body"][0]["properties"]
+        self.assertEqual(props["token"], "demo-project-token")
+        self.assertEqual(props["distinct_id"], "cust_demo_1042")
+        self.assertEqual(props["$insert_id"], "evt-test-1")
+
+
+class SenderTests(unittest.TestCase):
+    def test_vendor_rejection_is_returned_not_raised(self):
+        built = _build("fbpixel")
+
+        def handler(request):
+            return httpx.Response(400, json={"error": {"message": "Invalid OAuth access token"}})
+
+        status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(handler)))
+        self.assertEqual((status, error), (400, None))
+
+    def test_network_failure_is_returned_not_raised(self):
+        built = _build("fbpixel")
+
+        def handler(request):
+            raise httpx.ConnectError("nope", request=request)
+
+        status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(handler)))
+        self.assertIsNone(status)
+        self.assertIn("ConnectError", error)
+
+
+class ConfigModelTests(unittest.TestCase):
+    def test_server_mode_only_for_supported_platforms(self):
+        ok = AnalyticsConfigIn(platforms=[{"platform": "fbpixel", "analytics_id": "123", "server_mode": True, "server_token": "dummy"}])
+        self.assertTrue(ok.platforms[0].server_mode)
+        with self.assertRaisesRegex(ValidationError, "Server mode is only available"):
+            AnalyticsConfigIn(platforms=[{"platform": "pinterest", "analytics_id": "2612345678901", "server_mode": True}])
+
+
+def _restore(client, original):
+    if original.get("platforms"):
+        client.put(
+            "/config",
+            json={
+                "platforms": original["platforms"],
+                "custom_params": original["custom_params"],
+                "user_properties": original["user_properties"],
+                "customer_match_data": original.get("customer_match_data", []),
+                "require_consent": original["require_consent"],
+                "google_tag_gateway_enabled": original["google_tag_gateway_enabled"],
+                "google_tag_gateway_url": original["google_tag_gateway_url"],
+            },
+        )
+    else:
+        client.delete("/config")
+
+
+def _payload(platforms, require_consent=False):
+    return {
+        "platforms": platforms,
+        "custom_params": [],
+        "user_properties": [{"key": "user_id", "value": "cust_demo_1042"}],
+        "customer_match_data": MATCH,
+        "require_consent": require_consent,
+        "google_tag_gateway_enabled": False,
+        "google_tag_gateway_url": None,
+    }
+
+
+def test_config_redacts_token_and_blank_preserves_it(client):
+    original = client.get("/config").json()
+    try:
+        saved = client.put("/config", json=_payload([{"platform": "fbpixel", "analytics_id": "123456789012345", "server_mode": True, "server_token": "dummy-secret-123", "user_data_enabled": True}]))
+        assert saved.status_code == 200
+        setting = saved.json()["platforms"][0]
+        assert setting["server_token"] is None
+        assert setting["has_server_token"] is True
+        assert setting["server_mode"] is True
+
+        got = client.get("/config").json()["platforms"][0]
+        assert got["server_token"] is None and got["has_server_token"] is True
+
+        # Blank token on re-save keeps the stored one (write-only field semantics).
+        again = client.put("/config", json=_payload([{"platform": "fbpixel", "analytics_id": "123456789012345", "server_mode": True, "server_token": None, "user_data_enabled": True}]))
+        assert again.json()["platforms"][0]["has_server_token"] is True
+    finally:
+        _restore(client, original)
+
+
+def test_collect_with_dummy_token_is_really_attempted_and_failed(client):
+    original = client.get("/config").json()
+    try:
+        client.put("/config", json=_payload([{"platform": "fbpixel", "analytics_id": "123456789012345", "server_mode": True, "server_token": "dummy-secret-123", "user_data_enabled": True}]))
+        res = client.post(
+            "/collect",
+            json={
+                "platform": "fbpixel",
+                "event_id": "evt-dummy-1",
+                "name": "purchase",
+                "params": PURCHASE,
+                "page_url": "https://shop.example/thank-you/ORD-TEST-1",
+                "require_consent": False,
+                "identity": {"user_id": "cust_demo_1042"},
+            },
+        )
+        assert res.status_code == 200
+        body = res.json()
+        assert body["status"] == "failed"  # vendor rejected the dummy token (or was unreachable)
+        assert "dummy-secret-123" not in repr(body)
+        assert "***" in body["endpoint"]
+        assert body["payload"]["data"][0]["user_data"]["em"] == [hashlib.sha256(b"budi@example.com").hexdigest()]
+    finally:
+        _restore(client, original)
+
+
+def test_collect_consent_denied_is_dropped_without_send(client):
+    original = client.get("/config").json()
+    try:
+        client.put("/config", json=_payload([{"platform": "tiktok", "analytics_id": "C4DEMO1234567890", "server_mode": True, "server_token": "dummy"}], require_consent=True))
+        res = client.post(
+            "/collect",
+            json={
+                "platform": "tiktok",
+                "event_id": "evt-dummy-2",
+                "name": "purchase",
+                "params": PURCHASE,
+                "require_consent": True,
+                "consent": {"analytics": True, "advertising": False, "personalization": False},
+                "identity": {},
+            },
+        )
+        assert res.json()["status"] == "dropped"
+    finally:
+        _restore(client, original)
+
+
+def test_collect_in_browser_mode_is_skipped(client):
+    original = client.get("/config").json()
+    try:
+        client.put("/config", json=_payload([{"platform": "ga4", "analytics_id": "G-DEMO123456", "server_mode": False}]))
+        res = client.post("/collect", json={"platform": "ga4", "event_id": "evt-dummy-3", "name": "page_view", "params": {}, "require_consent": False, "identity": {"ga_client_id": "1.2"}})
+        assert res.json()["status"] == "skipped"
+    finally:
+        _restore(client, original)

@@ -86,6 +86,8 @@ const PATTERNS: Record<Platform, RegExp> = {
   optimizely: /cdn\.optimizely\.com\//i,
   adobetarget: /tt\.omtrdc\.net\//i,
   launchdarkly: /(events|clientstream|stream)\.launchdarkly\.com\//i,
+  pinterest: /ct\.pinterest\.com\/(v3|user)\//i,
+  reddit: /alb\.reddit\.com\/rp/i,
 };
 let googleGatewayPattern: RegExp | null = null;
 

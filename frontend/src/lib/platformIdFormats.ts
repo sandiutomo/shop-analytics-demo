@@ -46,6 +46,8 @@ export const PLATFORM_ID_FORMATS: Partial<Record<Platform, IdFormatHint>> = {
   spotify: { pattern: /^\d{6,}$/, example: "1234567890" },
   linkedin: { pattern: /^\d{4,}$/, example: "1234567" },
   snappixel: UUID,
+  pinterest: { pattern: /^\d{10,}$/, example: "2612345678901" },
+  reddit: { pattern: /^t2_[A-Za-z0-9]+$/, example: "t2_abc123def456" },
   countly: { pattern: /^[0-9a-f]{40}$/i, example: "0123456789abcdef0123456789abcdef01234567" },
 };
 

@@ -5,7 +5,7 @@ import { Activity, ArrowRight, ArrowUpRight, Braces, Check, ChevronDown, Code2, 
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, MATCH_KEY_DEFS, clearLastShipping, effectiveMatchData, ensureRequiredMatchKeys, normalizeMatchKey, PRESETS, type MatchKeyDef, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
-import { EXPERIMENTATION_PLATFORMS, PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, REPLAY_STOPS, SIMULATED_EXPERIMENT_PRESET, installCode, kvToObject, parseGroupSpec, parsePosthogExtra, snapReplaySample, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
+import { EXPERIMENTATION_PLATFORMS, PLATFORM_GROUPS, PLATFORM_META, PLATFORM_ORDER, REPLAY_DEFAULT, REPLAY_STOPS, SERVER_PLATFORMS, SERVER_TOKEN_LABEL, SIMULATED_EXPERIMENT_PRESET, installCode, kvToObject, parseGroupSpec, parsePosthogExtra, snapReplaySample, validateGoogleTagGateway, DEFAULT_GOOGLE_TAG_GATEWAY_URL, type GatewayValidation } from "@/lib/analytics";
 import { DEBUG_DEFAULT, debugSupported } from "@/lib/platformDebug";
 import { userDataSupported } from "@/lib/userData";
 import { detectPlatformConflicts } from "@/lib/platformConflicts";
@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 
-type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; allocation: number; autocapture: Record<string, boolean> }>;
+type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; allocation: number; autocapture: Record<string, boolean>; server: boolean; serverToken: string; hasServerToken: boolean }>;
 const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
 const GROUP_SHORT_LABEL: Record<string, string> = { web: "Web", tagcdp: "Tag/CDP", product: "Product", replay: "Replay", engagement: "Engagement", experimentation: "Experimentation", ads: "Ads" };
 // Tag-management / pipeline platforms load a library or collector hook: the
@@ -87,6 +87,8 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
   openai: "Advanced matching",
   snappixel: "Advanced matching",
   xpixel: "Advanced matching",
+  pinterest: "Advanced matching",
+  reddit: "Advanced matching",
 };
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   ga4: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
@@ -96,9 +98,11 @@ const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   openai: "Sends SHA-256 hashed Customer match data (em, ph, fn, ln, external_id + ct/st/zp/country geo) in the oaiq init user object. Sent only with advertising consent.",
   snappixel: "Sends SHA-256 hashed em/ph from Customer match data in the snaptr init call. Sent only with advertising consent.",
   xpixel: "Sends Customer match data (em→email_address, ph→phone_number, fn→first_name, ln→last_name, external_id) in the twq config call for matching; the pixel hashes values in-browser. Sent only with advertising consent.",
+  pinterest: "Sends Customer match data (em, ph, fn, ln, ct, st, zp, country, external_id) in the pintrk load call for matching; the tag hashes values in-browser. Sent only with advertising consent.",
+  reddit: "Sends Customer match data (em→email, ph→phoneNumber, external_id→externalId) in the rdt init call for matching; the pixel hashes values in-browser. Sent only with advertising consent.",
 };
 const emptyDraft = (): Draft =>
-  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p) }])) as Draft;
+  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p), server: false, serverToken: "", hasServerToken: false }])) as Draft;
 
 function isSecureGatewayUrl(value: string) {
   try {
@@ -224,7 +228,7 @@ export default function Config() {
     if (!config?.configured) return;
     const d = emptyDraft();
     for (const s of config.platforms)
-      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100, debug: s.debug_mode ?? DEBUG_DEFAULT[s.platform] ?? false, userData: s.user_data_enabled ?? false, simulated: s.simulated_mode ?? false, allocation: s.simulated_allocation ?? 50, autocapture: { ...autocaptureDefaults(s.platform), ...s.autocapture_options } };
+      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100, debug: s.debug_mode ?? DEBUG_DEFAULT[s.platform] ?? false, userData: s.user_data_enabled ?? false, simulated: s.simulated_mode ?? false, allocation: s.simulated_allocation ?? 50, autocapture: { ...autocaptureDefaults(s.platform), ...s.autocapture_options }, server: s.server_mode ?? false, serverToken: "", hasServerToken: Boolean(s.has_server_token) };
     setDraft(d);
     const loadedCustom = config.custom_params.filter((row) => row.key !== "campaign_name");
     const isUserIdRow = (row: KeyValue) => row.key.trim().toLowerCase() === "user_id";
@@ -286,18 +290,25 @@ export default function Config() {
   );
   const invalidGatewayUrl = googleTagGatewayEnabled && enabledGoogleTags && !isSecureGatewayUrl(googleTagGatewayUrl);
   const gatewayUrlMalformed = Boolean(googleTagGatewayUrl.trim()) && !isSecureGatewayUrl(googleTagGatewayUrl);
-  const settings: PlatformSetting[] = enabled.map((p) => ({
-    platform: p,
-    analytics_id: draft[p].id.trim(),
-    extra: draft[p].extra.trim() || null,
-    session_replay: p in REPLAY_DEFAULT ? draft[p].replay : null,
-    replay_sample: p in REPLAY_DEFAULT ? draft[p].sample : null,
-    debug_mode: debugSupported(p) ? draft[p].debug : null,
-    user_data_enabled: userDataSupported(p) ? draft[p].userData : null,
-    autocapture_options: autocaptureSupported(p) ? draft[p].autocapture : null,
-    simulated_mode: EXPERIMENTATION_PLATFORMS.includes(p) ? draft[p].simulated : null,
-    simulated_allocation: EXPERIMENTATION_PLATFORMS.includes(p) && draft[p].simulated ? draft[p].allocation : null,
-  }));
+  const settings: PlatformSetting[] = enabled.map((p) => {
+    const serverOn = SERVER_PLATFORMS.includes(p) && draft[p].server;
+    return {
+      platform: p,
+      analytics_id: draft[p].id.trim(),
+      extra: draft[p].extra.trim() || null,
+      // Browser-only settings are not sent in Server mode (no tag runs them).
+      session_replay: !serverOn && p in REPLAY_DEFAULT ? draft[p].replay : null,
+      replay_sample: !serverOn && p in REPLAY_DEFAULT ? draft[p].sample : null,
+      debug_mode: !serverOn && debugSupported(p) ? draft[p].debug : null,
+      user_data_enabled: userDataSupported(p) ? draft[p].userData : null,
+      autocapture_options: !serverOn && autocaptureSupported(p) ? draft[p].autocapture : null,
+      simulated_mode: EXPERIMENTATION_PLATFORMS.includes(p) ? draft[p].simulated : null,
+      simulated_allocation: EXPERIMENTATION_PLATFORMS.includes(p) && draft[p].simulated ? draft[p].allocation : null,
+      server_mode: SERVER_PLATFORMS.includes(p) ? draft[p].server : null,
+      // Write-only token: blank keeps the saved one (API never returns it).
+      server_token: serverOn && draft[p].serverToken.trim() ? draft[p].serverToken.trim() : null,
+    };
+  });
   const shown = preview && draft[preview].enabled ? preview : enabled[0];
   const focusedPlatform = focusPlatform && draft[focusPlatform].enabled ? focusPlatform : enabled[0] ?? null;
   const pricingCounts = pricingTierCounts(PLATFORM_ORDER);
@@ -356,7 +367,7 @@ export default function Config() {
     }
     const d = emptyDraft();
     for (const [p, v] of Object.entries(ps.platforms) as [Platform, NonNullable<Preset["platforms"][Platform]>][])
-      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p) };
+      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p), server: false, serverToken: "", hasServerToken: false };
     setDraft(d);
     setCustom(ps.custom);
     setUserId(ps.userId || DEMO_USER_ID);
@@ -411,6 +422,7 @@ export default function Config() {
     const autocaptureOptions = autocaptureDefs(p);
     const autocaptureEnabledCount = autocaptureOptions.filter((option) => draft[p].autocapture[option.key]).length;
     const autocaptureSummary = autocaptureEnabledCount === 0 ? "None on" : autocaptureEnabledCount === autocaptureOptions.length ? "All on" : `${autocaptureEnabledCount} of ${autocaptureOptions.length} on`;
+    const isServer = SERVER_PLATFORMS.includes(p) && draft[p].server;
     return (
       <div className="mt-3 animate-fade-up space-y-1.5">
       {EXPERIMENTATION_SETUP[p] && (
@@ -478,17 +490,47 @@ export default function Config() {
           )}
         </div>
       )}
+      {SERVER_PLATFORMS.includes(p) && (
+        <div className="rounded-lg border border-[#C7DFFA] bg-[#EFF6FF] px-2.5 py-1.5" data-testid={`config-server-row-${p}`}>
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 text-xs font-medium">Measurement delivery</p>
+            <div className="flex shrink-0 rounded-full bg-white p-0.5 ring-1 ring-[#D6E4F5]" role="group" aria-label={`Measurement delivery for ${meta.short}`}>
+              <button type="button" aria-pressed={!draft[p].server} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], server: false } }))} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${!draft[p].server ? "bg-[#0071E3] text-white" : "text-[#6E6E73] hover:text-[#1D1D1F]"}`} data-testid={`config-channel-browser-${p}`}>
+                Browser
+              </button>
+              <button type="button" aria-pressed={draft[p].server} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], server: true } }))} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${draft[p].server ? "bg-[#0071E3] text-white" : "text-[#6E6E73] hover:text-[#1D1D1F]"}`} data-testid={`config-channel-server-${p}`}>
+                Server
+              </button>
+            </div>
+          </div>
+          <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">
+            {draft[p].server
+              ? `No ${meta.short} tag or cookies load in the browser: the demo server sends each event to the vendor API instead, so ad blockers cannot stop it. Identity matching is weaker without SDK cookies, and consent is re-checked on the server. Browser-only settings below do not apply.`
+              : "The browser tag loads on the page and sends events itself. Switch to Server to send from the demo server instead: never both at once."}
+          </p>
+          {draft[p].server && p !== "mixpanel" && (
+            <div className="mt-1.5">
+              <Label htmlFor={`server-token-${p}`} className="text-xs text-[#6E6E73]">{SERVER_TOKEN_LABEL[p]} (optional)</Label>
+              <Input id={`server-token-${p}`} type="password" autoComplete="off" value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved on the server: leave blank to keep it" : "Paste a token (a dummy token is accepted: the vendor will reject it)"} className="mt-1 h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
+              <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Stored on the server only and never shown again. The demo still makes the real API call with whatever token is saved: a dummy token earns the vendor&apos;s rejection, exactly like a fake pixel ID in the browser.</p>
+            </div>
+          )}
+          {draft[p].server && p === "mixpanel" && (
+            <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">No token needed: Mixpanel server ingest uses the project token (the ID above). The Group Analytics extra field is browser-only and is not sent in Server mode.</p>
+          )}
+        </div>
+      )}
       {debugSupported(p) && (
-        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7]`} data-testid={`config-debug-row-${p}`}>
+        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7] ${isServer ? "opacity-60" : ""}`} data-testid={`config-debug-row-${p}`} title={isServer ? "Browser-only: no tag loads in Server mode" : undefined}>
           <p className="min-w-0 flex-1 truncate text-xs font-medium">Debug mode</p>
-          <MiniSwitch checked={draft[p].debug} ariaLabel={`Debug mode for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], debug: !d[p].debug } }))} testId={`config-debug-switch-${p}`} />
+          <MiniSwitch checked={draft[p].debug} disabled={isServer} ariaLabel={`Debug mode for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], debug: !d[p].debug } }))} testId={`config-debug-switch-${p}`} />
         </div>
       )}
       {userDataSupported(p) && (
         <div className={`${TOGGLE_ROW_CLASS} ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
-            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={USER_DATA_ROW_HINT[p]}>{USER_DATA_ROW_HINT[p]}</p>
+            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={isServer ? "Server-side: the demo server SHA-256 hashes Customer match data before sending." : USER_DATA_ROW_HINT[p]}>{isServer ? "Server-side: the demo server SHA-256 hashes Customer match data before sending to the vendor. Sent only with consent." : USER_DATA_ROW_HINT[p]}</p>
           </div>
           <MiniSwitch checked={draft[p].userData} ariaLabel={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))} testId={`config-userdata-switch-${p}`} />
         </div>
@@ -540,7 +582,7 @@ export default function Config() {
         </div>
       )}
       {p in REPLAY_DEFAULT && (
-        <div className="rounded-lg bg-[#F5F5F7] px-2.5 py-1.5" data-testid={`config-replay-row-${p}`}>
+        <div className={`rounded-lg bg-[#F5F5F7] px-2.5 py-1.5 ${isServer ? "opacity-60" : ""}`} data-testid={`config-replay-row-${p}`} title={isServer ? "Browser-only: no tag loads in Server mode" : undefined}>
           <div className="flex items-center gap-2">
             <Label htmlFor={`sample-${p}`} className="whitespace-nowrap text-xs font-medium text-[#1D1D1F]">Session replay</Label>
             <div className="min-w-0 flex-1">
@@ -555,7 +597,8 @@ export default function Config() {
                   const stop = snapReplaySample(Number(e.target.value));
                   setDraft((d) => ({ ...d, [p]: { ...d[p], replay: stop > 0, sample: stop } }));
                 }}
-                className="h-1 w-full cursor-pointer rounded-full accent-[#0071E3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40"
+                disabled={isServer}
+                className="h-1 w-full cursor-pointer rounded-full accent-[#0071E3] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 disabled:cursor-not-allowed"
                 aria-label={`Session replay sample rate for ${meta.short}: 0 is off`}
                 data-testid={`config-replay-sample-slider-${p}`}
               />
@@ -582,7 +625,8 @@ export default function Config() {
                   const stop = snapReplaySample(Number(e.target.value) || 0);
                   setDraft((d) => ({ ...d, [p]: { ...d[p], replay: stop > 0, sample: stop } }));
                 }}
-                className="h-6 w-10 bg-transparent text-right font-mono text-xs outline-none"
+                disabled={isServer}
+                className="h-6 w-10 bg-transparent text-right font-mono text-xs outline-none disabled:cursor-not-allowed"
                 aria-label="Session replay sample rate percent: 0 is off"
                 data-testid={`config-replay-sample-input-${p}`}
               />
@@ -592,11 +636,12 @@ export default function Config() {
         </div>
       )}
       {autocaptureSupported(p) && (
-        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7]`} data-testid={`config-autocapture-row-${p}`}>
+        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7] ${isServer ? "opacity-60" : ""}`} data-testid={`config-autocapture-row-${p}`} title={isServer ? "Browser-only: no tag loads in Server mode" : undefined}>
           <p className="min-w-0 flex-1 truncate text-xs font-medium">Autocapture</p>
           <DropdownMenu>
             <DropdownMenuTrigger
               type="button"
+              disabled={isServer}
               aria-label={`Autocapture event types for ${meta.short}: ${autocaptureSummary}`}
               className="flex h-7 shrink-0 items-center justify-between gap-1 rounded-md border border-[#D2D2D7] bg-white px-2 text-[11px] text-[#1D1D1F] transition-colors hover:border-[#C7C7CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40"
               data-testid={`config-autocapture-${p}-dropdown`}
@@ -630,7 +675,7 @@ export default function Config() {
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
-          <MiniSwitch checked={autocaptureEnabledCount > 0} ariaLabel={`All autocapture for ${meta.short}`} onClick={() => setDraft((d) => {
+          <MiniSwitch checked={autocaptureEnabledCount > 0} disabled={isServer} ariaLabel={`All autocapture for ${meta.short}`} onClick={() => setDraft((d) => {
               const next = !Object.values(d[p].autocapture).some(Boolean);
               return { ...d, [p]: { ...d[p], autocapture: Object.fromEntries(autocaptureDefs(p).map((option) => [option.key, next])) } };
             })} testId={`config-autocapture-switch-${p}`} />
@@ -835,7 +880,7 @@ export default function Config() {
               </div>
               <div className="pt-6" data-testid="config-match-data-section">
                 <div className="rounded-xl border border-[#D6E2EE] bg-[#F4F8FB] px-3.5 py-3">
-                <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap, X: when toggled on" title="Meta · TikTok · OpenAI · Snap · X, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><PlatformIcon platform="xpixel" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country): em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
+                <KVEditor title="Customer match data" hint={<span className="inline-flex items-center gap-1.5" role="img" aria-label="Meta, TikTok, OpenAI, Snap, X, Pinterest, Reddit: when toggled on" title="Meta · TikTok · OpenAI · Snap · X · Pinterest · Reddit, when toggled on"><PlatformIcon platform="fbpixel" size={14} /><PlatformIcon platform="tiktok" size={14} /><PlatformIcon platform="openai" size={14} /><PlatformIcon platform="snappixel" size={14} /><PlatformIcon platform="xpixel" size={14} /><PlatformIcon platform="pinterest" size={14} /><PlatformIcon platform="reddit" size={14} /><span>when toggled on</span></span>} rows={match} onChange={setMatch} testid="config-match-prop" keyPlaceholder="em" valuePlaceholder="budi@example.com" addLabel="Add field" icon={<ShieldCheck className="size-4" />} columns2 staticKeys={["em", "ph"]} leadingKeys={["em", "ph", "fn", "ln"]} keyOptions={MATCH_KEY_DEFS} note="Sent only with advertising consent. Prefills locked checkout shipping (edit here, not at checkout); defaults to your last order's customer. Keys are the predefined advanced-matching set (em, ph, fn, ln, external_id, ge, db, ct, st, zp, country): em and ph are required, so their keys are fixed (values stay editable); value formats are normalized when sent." />
                 </div>
               </div>
             </div>
