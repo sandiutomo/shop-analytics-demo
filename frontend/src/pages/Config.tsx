@@ -69,11 +69,11 @@ const TOGGLE_ROW_CLASS = "flex items-center gap-2 rounded-lg px-2.5 py-1.5";
 // A/B testing platforms: the experiment must exist in the platform, with the
 // exact hero_cta_v1 / control / treatment naming the demo resolves.
 const EXPERIMENTATION_SETUP: Partial<Record<Platform, ReactNode>> = {
-  statsig: <>Use a Statsig <SetupCode>client-</SetupCode> SDK key. Create <SetupCode>hero_cta_v1</SetupCode> (promo CTA copy) and <SetupCode>free_express_threshold_v1</SetupCode> (free Express shipping in cart) experiments, each with a <SetupCode>variant</SetupCode> parameter set to <SetupCode>control</SetupCode> or <SetupCode>treatment</SetupCode>, both groups in allocation. The demo resolves hero on /shop and the shipping threshold on /cart, and fires <SetupCode>experiment_exposure</SetupCode> for each (sticky per browser: clear <SetupCode>sdc.visitor.id</SetupCode> to retest).</>,
-  abtasty: <>Name the campaign <SetupCode>hero_cta_v1</SetupCode> with variations exactly <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>, and enter its campaign ID below. The demo resolves your variation on /shop and fires <SetupCode>experiment_exposure</SetupCode>. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> real AB Tasty resolves hero only (one campaign ID): the cart threshold needs real Statsig or Simulated A/B test.</>,
-  launchdarkly: <>Create the <SetupCode>hero_cta_v1</SetupCode> flag/experiment in LaunchDarkly with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> unlike Statsig/AB Tasty, it only initializes the SDK and sends <SetupCode>track</SetupCode> events: no flag evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
-  optimizely: <>Create the <SetupCode>hero_cta_v1</SetupCode> experiment in Optimizely with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> variations. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> like LaunchDarkly, it only loads the project script and sends <SetupCode>trackEvent</SetupCode> events: no experiment evaluation, variant assignment, or <SetupCode>experiment_exposure</SetupCode>.</>,
-  adobetarget: <>Create the <SetupCode>hero_cta_v1</SetupCode> activity in Adobe Target with <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode> experiences and enter your <SetupCode>at.js</SetupCode> script URL below. <span className="font-medium text-[#1D1D1F]">Demo limit:</span> it only loads at.js and sends <SetupCode>sendEvents</SetupCode> calls: no offer evaluation or variant assignment.</>,
+  statsig: <>Use a Statsig <SetupCode>client-</SetupCode> key. Create two experiments in Statsig: <SetupCode>hero_cta_v1</SetupCode> (hero banner copy on /shop) and <SetupCode>free_express_threshold_v1</SetupCode> (free Express shipping in cart). In each experiment, set the <SetupCode>variant</SetupCode> parameter to <SetupCode>control</SetupCode> or <SetupCode>treatment</SetupCode> and put both groups in allocation. Paste your client- key below. The demo reads both experiments and fires <SetupCode>experiment_exposure</SetupCode> (sticky per browser: clear <SetupCode>sdc.visitor.id</SetupCode> to retest).</>,
+  abtasty: <>Create a campaign in AB Tasty named <SetupCode>hero_cta_v1</SetupCode> with two variations named exactly <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>. Paste the campaign ID below. The demo reads your variation on /shop and fires <SetupCode>experiment_exposure</SetupCode>.</>,
+  launchdarkly: <>Create a flag in LaunchDarkly named <SetupCode>hero_cta_v1</SetupCode> with two variations: <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>. Paste the client-side ID below.</>,
+  optimizely: <>Create an experiment in Optimizely named <SetupCode>hero_cta_v1</SetupCode> with two variations: <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>. Paste the project ID below.</>,
+  adobetarget: <>Create an activity in Adobe Target named <SetupCode>hero_cta_v1</SetupCode> with two experiences: <SetupCode>control</SetupCode> and <SetupCode>treatment</SetupCode>. Paste the <SetupCode>at.js</SetupCode> script URL below.</>,
 };
 // Platforms whose extra field must be filled before saving (labelled "(required)" in the UI).
 const REQUIRED_EXTRA: Platform[] = ["piano", "googleads", "abtasty", "insider", "pug", "countly"];
@@ -89,8 +89,8 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
   xpixel: "Advanced matching",
 };
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
-  ga4: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
-  googleads: "Sends consented checkout email, phone, and address as user_data on purchase for Google matching. Requires user-provided data collection turned on in GA4 Admin.",
+  ga4: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
+  googleads: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
   fbpixel: "Sends Customer match data (em, ph, fn, ln, ct, zp, country, external_id) with fbq init for matching; the pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
   tiktok: "Sends Customer match data (em→email, ph→phone_number, external_id) via ttq.identify for matching. Sent only with advertising consent.",
   openai: "Sends SHA-256 hashed Customer match data (em, ph, fn, ln, external_id + ct/st/zp/country geo) in the oaiq init user object. Sent only with advertising consent.",
@@ -413,6 +413,12 @@ export default function Config() {
     const autocaptureSummary = autocaptureEnabledCount === 0 ? "None on" : autocaptureEnabledCount === autocaptureOptions.length ? "All on" : `${autocaptureEnabledCount} of ${autocaptureOptions.length} on`;
     return (
       <div className="mt-3 animate-fade-up space-y-1.5">
+      {EXPERIMENTATION_SETUP[p] && (
+        <div className={`space-y-0.5 rounded-md px-2.5 py-1.5 text-[10px] leading-snug ring-1 ${draft[p].simulated ? "bg-[#F5F3FF] text-[#5B21B6] ring-[#DDD6FE]" : "bg-[#FFF7E6] text-[#7A4A00] ring-[#F2D492]"}`} data-testid={`config-${p}-disclaimer`}>
+          <p className={`font-medium ${draft[p].simulated ? "text-[#5B21B6]" : "text-[#7A4A00]"}`}>A/B testing setup</p>
+          <p>{draft[p].simulated ? <>Simulated A/B test is on. The demo fills a fake preset ID and assigns <SetupCode>hero_cta_v1</SetupCode> and <SetupCode>free_express_threshold_v1</SetupCode> locally: no experiment needs to exist in {meta.short}, and no vendor script is loaded. Turn the toggle off to use a real {meta.short} configuration.</> : EXPERIMENTATION_SETUP[p]}</p>
+        </div>
+      )}
       <div>
         <Label htmlFor={`id-${p}`} className="text-xs font-medium text-[#D32F2F]">{meta.idLabel} (required)</Label>
         <div className="relative mt-1">
@@ -430,12 +436,6 @@ export default function Config() {
             </div>
           )}
         </div>
-        {EXPERIMENTATION_SETUP[p] && (
-          <div className="mt-1.5 space-y-0.5 rounded-md bg-[#FFF7E6] px-2.5 py-1.5 text-[10px] leading-snug text-[#7A4A00] ring-1 ring-[#F2D492]" data-testid={`config-${p}-disclaimer`}>
-            <p className="font-medium text-[#7A4A00]">A/B testing setup</p>
-            <p>{draft[p].simulated ? <>Simulated A/B test is on. The demo fills a fake preset ID and assigns <SetupCode>hero_cta_v1</SetupCode> and <SetupCode>free_express_threshold_v1</SetupCode> locally: no experiment needs to exist in {meta.short}, and no vendor script is loaded. Turn the toggle off to use a real {meta.short} configuration.</> : EXPERIMENTATION_SETUP[p]}</p>
-          </div>
-        )}
         {TAG_MANAGEMENT_DISCLAIMER[p] && (
           <div className={DISCLAIMER_CLASS} data-testid={`config-${p}-disclaimer`}>
             <p>{TAG_MANAGEMENT_DISCLAIMER[p]}</p>
@@ -488,15 +488,15 @@ export default function Config() {
         <div className={`${TOGGLE_ROW_CLASS} ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
-            <p className="mt-px line-clamp-2 text-[10px] leading-snug text-[#6E6E73]" title={USER_DATA_ROW_HINT[p]}>{USER_DATA_ROW_HINT[p]}</p>
+            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={USER_DATA_ROW_HINT[p]}>{USER_DATA_ROW_HINT[p]}</p>
           </div>
           <MiniSwitch checked={draft[p].userData} ariaLabel={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))} testId={`config-userdata-switch-${p}`} />
         </div>
       )}
       {EXPERIMENTATION_PLATFORMS.includes(p) && (
-        <div className={`${TOGGLE_ROW_CLASS} border border-[#F2D492] bg-[#FFF7E6]`} data-testid={`config-simulated-row-${p}`}>
+        <div className={`${TOGGLE_ROW_CLASS} border border-[#DDD6FE] bg-[#F5F3FF]`} data-testid={`config-simulated-row-${p}`}>
           <div className="min-w-0 flex-1">
-            <p className="truncate text-xs font-medium text-[#7A4A00]">Simulated A/B test</p>
+            <p className="truncate text-xs font-medium text-[#5B21B6]">Simulated A/B test</p>
             <p className="mt-px line-clamp-2 text-[10px] leading-snug text-[#6E6E73]" title="Fake preset ID; assigns hero_cta_v1 + free_express_threshold_v1 locally. No vendor script loaded.">Fake preset ID; assigns <span className="font-mono">hero_cta_v1</span> + <span className="font-mono">free_express_threshold_v1</span> locally. No vendor script loaded.</p>
           </div>
           <MiniSwitch checked={draft[p].simulated} ariaLabel={`Simulated A/B test for ${meta.short}`} onClick={() => setDraft((d) => {
@@ -507,7 +507,7 @@ export default function Config() {
         </div>
       )}
       {EXPERIMENTATION_PLATFORMS.includes(p) && draft[p].simulated && (
-        <div className="space-y-1 rounded-lg border border-[#F2D492] bg-white px-2.5 py-1.5" data-testid={`config-simulated-allocation-row-${p}`}>
+        <div className="space-y-1 rounded-lg border border-[#DDD6FE] bg-white px-2.5 py-1.5" data-testid={`config-simulated-allocation-row-${p}`}>
           <div className="flex items-center gap-2">
             <Label htmlFor={`allocation-${p}`} className="whitespace-nowrap text-[11px] text-[#6E6E73]">Treatment allocation</Label>
             <input
@@ -518,7 +518,7 @@ export default function Config() {
               step={10}
               value={draft[p].allocation}
               onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], allocation: Number(e.target.value) } }))}
-              className="h-1 flex-1 cursor-pointer rounded-full accent-[#B54708] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#B54708]/40"
+              className="h-1 flex-1 cursor-pointer rounded-full accent-[#7C3AED] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]/40"
               aria-label={`Treatment allocation percent for ${meta.short}`}
               data-testid={`config-simulated-allocation-slider-${p}`}
             />
