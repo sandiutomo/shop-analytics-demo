@@ -28,6 +28,7 @@ describe("server installCode", () => {
     expect(out).not.toContain("tok-secret-123");
     expect(out).not.toContain("fbq('init'");
     expect(out).toContain("no Meta tag loads");
+    expect(out).toContain('"s2s_event": true');
   });
 
   it("shows each vendor API endpoint in Server mode", () => {

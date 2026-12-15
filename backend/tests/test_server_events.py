@@ -90,8 +90,25 @@ class BuilderTests(unittest.TestCase):
         self.assertNotIn("dummy-token", repr(built["body"]))
         params = built["body"]["events"][0]["params"]
         self.assertEqual(built["body"]["user_id"], "cust_demo_1042")
-        self.assertEqual(params["user_data"]["sha256_email_address"], hashlib.sha256(b"budi@example.com").hexdigest())
+        # MP user_data is top-level; inside params it fails validation as an unsupported struct.
+        self.assertEqual(built["body"]["user_data"]["sha256_email_address"], hashlib.sha256(b"budi@example.com").hexdigest())
+        self.assertNotIn("user_data", params)
         self.assertEqual(params["items"][0]["quantity"], 7)
+        self.assertNotIn("item_category", params["items"][0])  # absent fields are omitted, never null
+
+    def test_ga4_consent_object_uses_ad_keys_only(self):
+        built = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"}, consent={"advertising": False})
+        self.assertEqual(built["body"]["consent"], {"ad_user_data": "DENIED", "ad_personalization": "DENIED"})
+
+    def test_every_server_payload_flags_s2s_event(self):
+        meta = _build("fbpixel")
+        self.assertIs(meta["body"]["data"][0]["custom_data"]["s2s_event"], True)
+        tiktok = _build("tiktok", analytics_id="C4DEMO1234567890")
+        self.assertIs(tiktok["body"]["data"][0]["properties"]["s2s_event"], True)
+        ga4 = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"})
+        self.assertIs(ga4["body"]["events"][0]["params"]["s2s_event"], True)
+        mixpanel = _build("mixpanel", analytics_id="demo-project-token")
+        self.assertIs(mixpanel["body"][0]["properties"]["s2s_event"], True)
 
     def test_ga4_debug_sets_debug_mode_param_on_regular_endpoint(self):
         # /debug/mp/collect is the validation server only (discards hits, never
@@ -268,6 +285,9 @@ def test_collect_ga4_debug_sets_debug_mode_param(client):
         params = body["payload"]["events"][0]["params"]
         assert params["debug_mode"] is True
         assert params["engagement_time_msec"] > 0
+        assert params["s2s_event"] is True
+        assert "user_data" not in params
+        assert body["payload"]["consent"]["ad_user_data"] == "GRANTED"
         assert "dummy-secret-456" not in repr(body)
         # /mp/collect answers 204 even for a dummy secret (silently dropped by
         # Google); a network failure records failed instead. Either proves the call.

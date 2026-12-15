@@ -175,6 +175,11 @@ async def collect(body: CollectIn, request: Request):
             match_data=(config_doc or {}).get("customer_match_data", []),
             user_data_enabled=bool(setting.user_data_enabled),
             debug=bool(setting.debug_mode),
+            consent=(
+                {"advertising": bool(body.consent.advertising)}
+                if (body.require_consent and body.consent)
+                else {"advertising": True}
+            ),
         )
     except ValueError as exc:
         result = ServerEventResult(

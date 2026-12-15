@@ -151,6 +151,7 @@ def build_send(
     user_data_enabled: bool,
     event_time: Optional[int] = None,
     debug: bool = False,
+    consent: Optional[dict] = None,
 ):
     """Build one vendor request. Returns dict(url, query, headers, body, vendor_event_name,
     endpoint) where endpoint is token-redacted. Raises ValueError when a required
@@ -188,6 +189,7 @@ def build_send(
             user_data["client_user_agent"] = user_agent
         custom_data = {
             **rest,
+            "s2s_event": True,
             "content_type": "product",
             "content_ids": [str(i.get("item_id", "")) for i in items if isinstance(i, dict)],
             "contents": _contents(items),
@@ -229,6 +231,7 @@ def build_send(
             user["user_agent"] = user_agent
         properties = {
             **rest,
+            "s2s_event": True,
             "content_type": "product",
             "contents": [
                 {
@@ -265,17 +268,22 @@ def build_send(
         for i in items:
             if not isinstance(i, dict):
                 continue
-            mp_items.append(
-                {
-                    "item_id": str(i.get("item_id", "")),
-                    "item_name": i.get("item_name", ""),
-                    "item_brand": i.get("item_brand"),
-                    "item_category": i.get("item_category"),
-                    "price": i.get("price", 0),
-                    "quantity": i.get("quantity", 1),
-                }
-            )
+            # Null item fields fail MP validation; omit brand/category when absent.
+            item = {
+                "item_id": str(i.get("item_id", "")),
+                "item_name": i.get("item_name", ""),
+                "price": i.get("price", 0),
+                "quantity": i.get("quantity", 1),
+            }
+            if i.get("item_brand") is not None:
+                item["item_brand"] = i["item_brand"]
+            if i.get("item_category") is not None:
+                item["item_category"] = i["item_category"]
+            mp_items.append(item)
         mp_params = {k: v for k, v in rest.items()}
+        # Server-delivery flag so server hits can be filtered/flagged apart from
+        # browser-tag hits (e.g. ep.s2s_event=true in DebugView/Realtime).
+        mp_params["s2s_event"] = True
         if debug:
             # DebugView visibility comes from event params on the regular
             # /mp/collect endpoint (debug_mode + a positive engagement_time_msec),
@@ -289,16 +297,23 @@ def build_send(
                 mp_params["engagement_time_msec"] = 100
         if mp_items:
             mp_params["items"] = mp_items
+        body = {"client_id": client_id, "events": [{"name": name, "params": mp_params}]}
+        if identity.get("user_id"):
+            body["user_id"] = identity["user_id"]
+        # MP user_data is a top-level body field. Nesting the object inside
+        # event params fails validation (unsupported struct value param).
         if hashed.get("em") or hashed.get("ph"):
             user_data = {}
             if hashed.get("em"):
                 user_data["sha256_email_address"] = hashed["em"]
             if hashed.get("ph"):
                 user_data["sha256_phone_number"] = hashed["ph"]
-            mp_params["user_data"] = user_data
-        body = {"client_id": client_id, "events": [{"name": name, "params": mp_params}]}
-        if identity.get("user_id"):
-            body["user_id"] = identity["user_id"]
+            body["user_data"] = user_data
+        # MP consent object accepts only ad_user_data/ad_personalization
+        # (analytics_storage/ad_storage are invalid fields here and break parsing).
+        if consent is not None:
+            ad_state = "GRANTED" if consent.get("advertising") else "DENIED"
+            body["consent"] = {"ad_user_data": ad_state, "ad_personalization": ad_state}
         endpoint = f"{GA4_ENDPOINT}?measurement_id={analytics_id}&api_secret=***" if token else f"{GA4_ENDPOINT}?measurement_id={analytics_id}"
         return {
             "url": GA4_ENDPOINT,
@@ -317,6 +332,7 @@ def build_send(
         "$insert_id": event_id,
         "mp_lib": "shop-analytics-demo (server)",
         **rest,
+        "s2s_event": True,
     }
     if items:
         properties["items"] = items
