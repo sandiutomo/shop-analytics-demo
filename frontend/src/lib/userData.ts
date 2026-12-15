@@ -133,9 +133,8 @@ export function buildUserData(source: UserDataSource): UserDataObject | undefine
  * under ad_user_data (the advertising purpose). GTM has no destination of
  * its own: its container may fire GA4 and/or Ads tags: so GTM requires
  * BOTH analytics_storage and ad_user_data granted. Without a consent
- * requirement everything attaches. The GA4 debug-mode override (which
- * grants analytics_storage for DebugView) must NOT unlock user data, so
- * this reads the raw visitor choice.
+ * requirement everything attaches. GA4 debug mode does not change
+ * consent, so this simply reads the raw visitor choice.
  */
 export function userDataAllowed(platform: Platform, consent: Consent | null, requireConsent: boolean): boolean {
   // GTM is toggle-less (always stashed under consent), so it bypasses the

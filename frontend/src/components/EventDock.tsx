@@ -53,12 +53,22 @@ const googleSignalGloss = (signal: string) => `${GOOGLE_SIGNAL_GLOSS[signal] ?? 
 const MIN_DOCK_WIDTH = 320;
 const MAX_DOCK_WIDTH = 720;
 
-function StatusDot({ state, size = 8 }: { state: NetState; size?: number }) {
+/** Google tags send only cookieless pings while the relevant consent is
+ *  denied: once such a ping has left, show an orange circle (instead of the
+ *  green "sent") so the degraded state reads at a glance. DebugView also
+ *  stays empty in this state. */
+function displayState(d: Dispatch): { color: string; label: string; pulse?: boolean } {
+  if (d.cookieless && d.status === "sent") return { color: "#FF9F0A", label: "Sent as cookieless ping" };
+  return STATE[d.status];
+}
+
+function StatusDot({ state, size = 8, color }: { state: NetState; size?: number; color?: string }) {
   const st = STATE[state];
+  const c = color ?? st.color;
   return (
     <span className="relative inline-flex shrink-0" style={{ width: size, height: size }}>
-      {st.pulse && <span className="absolute inline-flex size-full animate-ping-soft rounded-full" style={{ background: st.color }} />}
-      <span className="relative inline-flex size-full rounded-full ring-2 ring-[#121214]" style={{ background: st.color }} />
+      {st.pulse && <span className="absolute inline-flex size-full animate-ping-soft rounded-full" style={{ background: c }} />}
+      <span className="relative inline-flex size-full rounded-full ring-2 ring-[#121214]" style={{ background: c }} />
     </span>
   );
 }
@@ -70,14 +80,14 @@ function decodeGcdTitle(gcd: string): string | undefined {
 }
 
 function StatusBar({ d, index }: { d: Dispatch; index: number }) {
-  const st = STATE[d.status];
+  const st = displayState(d);
   // EC badge lives in the row header beside the event name (aggregated across
   // dispatches, like the GTG badge): see EventRow.ecBadge.
   const decodedGcs = d.consentCodes ? decodeGcs(d.consentCodes.gcs) : null;
   return (
-    <div className="mb-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px]" data-testid={`event-log-item-${index}-net-${d.platform}`}>
+    <div className="mb-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px]" data-cookieless={d.cookieless || undefined} data-testid={`event-log-item-${index}-net-${d.platform}`}>
       <div className="flex items-center gap-2">
-        <StatusDot state={d.status} />
+        <StatusDot state={d.status} color={st.color} />
         <span className="font-medium" style={{ color: st.color }} data-testid={`event-log-item-${index}-net-status-${d.platform}`}>{st.label}</span>
         {d.hit && (
           <span className="ml-auto font-mono text-[#98989D]">
@@ -217,12 +227,13 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
           {evt.dispatches.map((d) => (
             <span
               key={d.platform}
-              title={`${PLATFORM_META[d.platform].short}: ${STATE[d.status].label}`}
+              title={`${PLATFORM_META[d.platform].short}: ${displayState(d).label}`}
               className="inline-flex"
               data-testid={`event-log-item-${index}-light-${d.platform}`}
               data-status={d.status}
+              data-cookieless={d.cookieless || undefined}
             >
-              <StatusDot state={d.status} size={8} />
+              <StatusDot state={d.status} size={8} color={displayState(d).color} />
             </span>
           ))}
         </span>
@@ -245,7 +256,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
                 >
                   <PlatformIcon platform={d.platform} size={11} light />
                   {PLATFORM_META[d.platform].short}
-                  <StatusDot state={d.status} size={6} />
+                  <StatusDot state={d.status} size={6} color={displayState(d).color} />
                 </button>
               ))}
             </div>
@@ -280,7 +291,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
                     <div className="flex items-center gap-1.5">
                       <PlatformIcon platform={dispatch.platform} size={11} light />
                       <span className="font-medium text-[#D1D1D6]">{PLATFORM_META[dispatch.platform].short}</span>
-                      <span className="ml-auto text-[#98989D]">Request: {STATE[dispatch.status].label}</span>
+                      <span className="ml-auto text-[#98989D]">Request: {displayState(dispatch).label}</span>
                     </div>
                     <p className="mt-1 text-[#98989D]">
                       Requires: {required.length

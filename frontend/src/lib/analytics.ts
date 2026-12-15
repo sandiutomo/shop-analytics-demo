@@ -1230,15 +1230,12 @@ function allowed(p: Platform): boolean | null {
 
 export const googleConsent = googleConsentSignals;
 
-/** Google consent signals for the enabled Google tags. GA4 debug is the one deliberate
- *  test-mode override: Google hides DebugView events while analytics_storage is denied,
- *  so with the GA4 debug toggle on, analytics_storage is granted for the Google tags
- *  (the Event Log note on each GA4 dispatch says so). */
+/** Google consent signals for the enabled Google tags, straight from the
+ *  visitor's choice. GA4 debug mode never changes consent: with Analytics
+ *  denied the signals stay denied, Google sends only cookieless pings, and
+ *  debug events stay hidden in DebugView. */
 function googleSignalsFor(c: Consent | null): GoogleConsentSignals {
-  const signals = googleConsentSignals(c ?? scenarioDefaultConsent);
-  if (requireConsent && settings.some((s) => s.platform === "ga4" && debugOn(s)))
-    signals.analytics_storage = "granted";
-  return signals;
+  return googleConsentSignals(c ?? scenarioDefaultConsent);
 }
 
 /** The four gcd-encoded signals out of a full Google signal set. */
@@ -2850,9 +2847,9 @@ function googleNote(p: Platform, s: PlatformSetting): { note: string; cookieless
     return { note: `Consent Mode v2: ad_storage ${consent?.advertising ? "granted" : "denied"}, ad_user_data ${consent?.advertising ? "granted" : "denied"}, ad_personalization ${consent?.personalization ? "granted" : "denied"}.${ecNote}`, cookieless: true };
   }
   if (!requireConsent || !GOOGLE_TAG_PLATFORMS.has(p) || (p === "gtm" ? consent?.analytics && consent?.advertising : consent?.analytics)) return undefined;
-  if (p === "ga4" && debugOn(s))
-    return { note: "GA4 debug mode is on, so this demo pretends Analytics consent was granted for Google tags. That keeps events visible in DebugView, which Google would otherwise hide while Analytics consent is denied. Turn GA4 debug off in Config to follow the visitor's banner choice exactly.", cookieless: false };
   const gaEcNote = p === "ga4" && s.user_data_enabled ? " Enhanced-conversions user data withheld until analytics consent is granted." : p === "gtm" ? " Enhanced-conversions user data withheld until analytics and advertising consent are granted." : "";
+  if (p === "ga4" && debugOn(s))
+    return { note: `GA4 debug mode is on, but Analytics consent is denied. Google sends only cookieless pings in that state and hides debug events, so DebugView stays empty: debug mode cannot override the visitor's consent. Grant Analytics consent to see events in DebugView.${gaEcNote}`, cookieless: true };
   return { note: `Consent Mode: Analytics consent is denied, so Google tags may only send cookieless pings. DebugView stays empty until Analytics consent is granted.${gaEcNote}`, cookieless: true };
 }
 
@@ -2939,15 +2936,13 @@ export function updateConsent(
 
   const consentRows: Dispatch[] = [];
   const g = googleSignalsFor(c);
-  const debugOverride = requireConsent && !c.analytics && settings.some((s) => s.platform === "ga4" && debugOn(s));
-  // Current gcs/gcd diagnostic for this consent choice: the visitor's raw signals
-  // (googleConsentSignals, deliberately NOT the GA4 debug override in `g` above:
-  // that only keeps hits visible in DebugView) encoded over the demo's denied-all
-  // consent default. No default at all when consent gating is off.
+  // Current gcs/gcd diagnostic for this consent choice, encoded over the
+  // demo's denied-all consent default. No default at all when consent
+  // gating is off.
   const codes = consentCodesForUpdate(gcdSignalValues(googleConsentSignals(c)), requireConsent ? ALL_DENIED_SIGNALS : null);
   for (const s of settings) {
     if (GOOGLE_TAG_PLATFORMS.has(s.platform)) {
-      consentRows.push({ platform: s.platform, code: call("gtag", "consent", "update", g), status: "na", consentCodes: codes, note: debugOverride && s.platform === "ga4" ? "Consent Mode signals updated for every Google tag. GA4 debug is on, so this demo keeps treating Analytics as granted and events keep showing in DebugView." : "Consent Mode signals updated for every Google tag." });
+      consentRows.push({ platform: s.platform, code: call("gtag", "consent", "update", g), status: "na", consentCodes: codes, note: "Consent Mode signals updated for every Google tag." });
     } else if (allowed(s.platform)) {
       consentRows.push({ platform: s.platform, code: `// Required purposes granted → ${PLATFORM_META[s.platform].label} SDK loaded`, status: "na" });
     } else {

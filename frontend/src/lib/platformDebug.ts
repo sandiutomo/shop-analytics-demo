@@ -25,7 +25,7 @@ export const DEBUG_DEFAULT: Partial<Record<Platform, boolean>> = {
 };
 
 export const DEBUG_HINT: Partial<Record<Platform, string>> = {
-  ga4: "Shows GA4 events in DebugView by adding debug_mode to the GA4 config and to every event (ep.debug_mode=true on /g/collect; Google Ads hits also carry _dbg=1). While it is on, this demo also treats Analytics consent as granted for Google tags, because Google hides DebugView events when Analytics consent is denied.",
+  ga4: "Shows GA4 events in DebugView by adding debug_mode to the GA4 config and to every event (ep.debug_mode=true on /g/collect; Google Ads hits also carry _dbg=1). Debug mode never overrides consent: while Analytics consent is denied, Google sends only cookieless pings and hides debug events, so DebugView stays empty until consent is granted.",
   googleads: "Adds debug_mode to the Google tag config and purchase conversion (Ads hits then carry _dbg=1) for conversion diagnostics.",
   mixpanel: "Enables Mixpanel SDK debug logging in the browser console.",
   amplitude: "Sets the Amplitude SDK log level to debug.",
