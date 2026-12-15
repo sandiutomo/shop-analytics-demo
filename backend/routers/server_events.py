@@ -130,7 +130,7 @@ async def collect(body: CollectIn, request: Request):
             platform=body.platform,
             event_id=body.event_id,
             status="skipped",
-            note="This platform is not in Server mode in Config, so the server did not send anything.",
+            note="Platform is not in Server mode, so the server sent nothing.",
         )
         await _record({**result.model_dump(), "event_name": body.name, "at": now})
         return result
@@ -146,7 +146,7 @@ async def collect(body: CollectIn, request: Request):
             status="dropped",
             endpoint=None,
             payload={"event_id": body.event_id, "event_name": body.name, "note": "Consent denied on the server: nothing was sent."},
-            note="Consent denied: the server checked again and did not send this event.",
+            note="Consent denied on the server: nothing sent.",
         )
         await _record({**result.model_dump(), "event_name": body.name, "transaction_id": body.params.get("transaction_id"), "at": now})
         return result
@@ -155,7 +155,7 @@ async def collect(body: CollectIn, request: Request):
     if body.platform == "mixpanel":
         token = setting.analytics_id  # the project token already is the ID
     elif not token:
-        base_note = "No access token saved in Config: the server built the payload but sent nothing. Add a token (a dummy one is accepted: the vendor will reject it) to attempt a real send."
+        base_note = "No token saved in Config: payload built, nothing sent. Save any token (a dummy works) to attempt the call."
 
     params = await _enrich_purchase(dict(body.params))
     identity = body.identity.model_dump()
@@ -207,7 +207,7 @@ async def collect(body: CollectIn, request: Request):
             endpoint=built["endpoint"],
             vendor_event_name=built["vendor_event_name"],
             payload=built["body"],
-            note=f"The server could not reach the vendor API ({error}).",
+            note=f"Could not reach the vendor API ({error}).",
         )
     elif 200 <= http_status < 300:
         result = ServerEventResult(
@@ -218,7 +218,7 @@ async def collect(body: CollectIn, request: Request):
             endpoint=built["endpoint"],
             vendor_event_name=built["vendor_event_name"],
             payload=built["body"],
-            note="The vendor API accepted this event (HTTP success).",
+            note="Vendor API accepted it.",
         )
     else:
         result = ServerEventResult(
@@ -229,7 +229,7 @@ async def collect(body: CollectIn, request: Request):
             endpoint=built["endpoint"],
             vendor_event_name=built["vendor_event_name"],
             payload=built["body"],
-            note="The vendor API rejected this request. With a dummy token or fake ID this is expected: the call really happened, the vendor simply has no real account to store it in.",
+            note="Vendor rejected the call. Expected with a dummy token: no real account to store it in.",
         )
     await _record({**result.model_dump(), "event_name": body.name, "transaction_id": params.get("transaction_id"), "at": now})
     return result

@@ -271,7 +271,13 @@ export default function Config() {
   });
 
   const enabled = PLATFORM_ORDER.filter((p) => draft[p].enabled);
-  const enabledGoogleTags = enabled.some((p) => GOOGLE_TAG_PLATFORMS.includes(p));
+  // Server-mode GA4 sends via Measurement Protocol and never loads a tag, so it
+  // cannot use the Google Tag Gateway (which only proxies browser tags).
+  const enabledGoogleTags = enabled.some((p) => GOOGLE_TAG_PLATFORMS.includes(p) && !draft[p].server);
+  const ga4ServerOnly = enabled.includes("ga4") && draft.ga4.server && !enabledGoogleTags;
+  useEffect(() => {
+    if (!enabledGoogleTags) setGoogleTagGatewayEnabled(false);
+  }, [enabledGoogleTags]);
   const minLen = (p: Platform) => (p === "matomo" || p === "rybbit" ? 1 : 3);
   const invalid = enabled.filter((p) =>
     draft[p].id.trim().length < minLen(p) ||
@@ -505,18 +511,18 @@ export default function Config() {
           </div>
           <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">
             {draft[p].server
-              ? `No ${meta.short} tag or cookies load in the browser: the demo server sends each event to the vendor API instead, so ad blockers cannot stop it. Identity matching is weaker without SDK cookies, and consent is re-checked on the server. Browser-only settings below do not apply.`
-              : "The browser tag loads on the page and sends events itself. Switch to Server to send from the demo server instead: never both at once."}
+              ? `No ${meta.short} tag loads. The demo server sends each event to the vendor API, so blockers can't stop it. Matching is weaker without cookies; consent is checked again on the server.${p === "ga4" ? " Google Tag Gateway does not apply: it only proxies browser tags." : ""}`
+              : "The tag loads in the browser and sends events itself. Pick one delivery, never both."}
           </p>
           {draft[p].server && p !== "mixpanel" && (
             <div className="mt-1.5">
               <Label htmlFor={`server-token-${p}`} className="text-xs text-[#6E6E73]">{SERVER_TOKEN_LABEL[p]} (optional)</Label>
               <Input id={`server-token-${p}`} type="password" autoComplete="off" value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved on the server: leave blank to keep it" : "Paste a token (a dummy token is accepted: the vendor will reject it)"} className="mt-1 h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
-              <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Stored on the server only and never shown again. The demo still makes the real API call with whatever token is saved: a dummy token earns the vendor&apos;s rejection, exactly like a fake pixel ID in the browser.</p>
+              <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Saved on the server only, never shown again. A dummy token works here too: the vendor rejects the call, just like a fake pixel ID in the browser.</p>
             </div>
           )}
           {draft[p].server && p === "mixpanel" && (
-            <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">No token needed: Mixpanel server ingest uses the project token (the ID above). The Group Analytics extra field is browser-only and is not sent in Server mode.</p>
+            <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">No token needed: server ingest uses the project token (the ID above).</p>
           )}
         </div>
       )}
@@ -1005,7 +1011,13 @@ export default function Config() {
                     </ul>
                   )}
               </div>
-              {!enabledGoogleTags && <p className="mt-2 text-xs text-[#86868B]">Enable GA4, GTM, or Google Ads to turn this on.</p>}
+              {!enabledGoogleTags && (
+                <p className="mt-2 text-xs text-[#86868B]" data-testid="config-google-tag-gateway-hint">
+                  {ga4ServerOnly
+                    ? "GA4 in Server mode sends via Measurement Protocol, which bypasses the browser: the gateway has nothing to proxy. Use GTM, Google Ads, or GA4 in Browser mode."
+                    : "Enable GA4, GTM, or Google Ads to turn this on."}
+                </p>
+              )}
             </section>
 
             <section className="border-t border-[#F0F0F2] px-4 py-3" data-testid="config-consent-section">

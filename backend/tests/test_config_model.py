@@ -47,6 +47,22 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
                 google_tag_gateway_url="https://shop.example.com/metrics?key=value",
             )
 
+    def test_gateway_rejected_when_only_ga4_and_it_is_in_server_mode(self):
+        # GA4 Server mode sends via Measurement Protocol: no browser tag for the gateway to proxy.
+        with self.assertRaisesRegex(ValidationError, "requires a Google tag"):
+            AnalyticsConfigIn(
+                platforms=[{"platform": "ga4", "analytics_id": "G-DEMO123", "server_mode": True}],
+                google_tag_gateway_enabled=True,
+                google_tag_gateway_url="https://shop.example.com/metrics",
+            )
+        # A browser-loaded GTM alongside server-mode GA4 still qualifies.
+        config = AnalyticsConfigIn(
+            platforms=[{"platform": "ga4", "analytics_id": "G-DEMO123", "server_mode": True}, self.gtm],
+            google_tag_gateway_enabled=True,
+            google_tag_gateway_url="https://shop.example.com/metrics",
+        )
+        self.assertTrue(config.google_tag_gateway_enabled)
+
     def test_gateway_can_be_disabled_without_a_url(self):
         config = AnalyticsConfigIn(
             platforms=[self.gtm],

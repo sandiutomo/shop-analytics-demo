@@ -3244,7 +3244,7 @@ export function updateConsent(
   const codes = consentCodesForUpdate(gcdSignalValues(googleConsentSignals(c)), requireConsent ? ALL_DENIED_SIGNALS : null);
   for (const s of settings) {
     if (serverMode(s)) {
-      consentRows.push({ platform: s.platform, code: `// Server-side mode: the ${PLATFORM_META[s.platform].short} tag never loads. The demo server re-checks consent on every relayed event before sending to the vendor API.`, status: "na", channel: "server" });
+      consentRows.push({ platform: s.platform, code: `// No ${PLATFORM_META[s.platform].short} tag loads in Server mode. The server re-checks consent before sending.`, status: "na", channel: "server" });
     } else if (GOOGLE_TAG_PLATFORMS.has(s.platform)) {
       consentRows.push({ platform: s.platform, code: call("gtag", "consent", "update", g), status: "na", consentCodes: codes, note: "Consent Mode signals updated for every Google tag." });
     } else if (allowed(s.platform)) {
@@ -3270,7 +3270,7 @@ export function updateConsent(
     } else if (h.b.server) {
       // Server mode: still relay once so the server records (and drops) it.
       const d = execute(h.eventId, h.s, h.b);
-      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Visitor declined this consent category: relayed to the demo server, which recorded it as dropped and sent nothing to the vendor." });
+      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Declined: relayed to the server, recorded as dropped, nothing sent to the vendor." });
     } else {
       onStatus(h.eventId, h.s.platform, { status: "dropped", note: "Discarded: visitor declined this consent category." });
     }

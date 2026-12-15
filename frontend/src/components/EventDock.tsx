@@ -102,7 +102,7 @@ function StatusBar({ d, index }: { d: Dispatch; index: number }) {
           <span className="rounded-full border border-[#2997FF]/40 bg-[#2997FF]/10 px-1.5 py-px text-[9px] font-medium text-[#64B5F6]" data-testid={`event-log-item-${index}-channel-${d.platform}`}>Server-side</span>
         )}
         {d.server && d.server.httpStatus != null ? (
-          <span className="ml-auto font-mono text-[#98989D]">vendor API · HTTP {d.server.httpStatus}</span>
+          <span className="ml-auto font-mono text-[#98989D]">HTTP {d.server.httpStatus}</span>
         ) : d.hit && (
           <span className="ml-auto font-mono text-[#98989D]">
             {d.hit.transport}
@@ -112,16 +112,14 @@ function StatusBar({ d, index }: { d: Dispatch; index: number }) {
       </div>
       {d.server && (
         <div className="mt-1.5 space-y-0.5" data-testid={`event-log-item-${index}-server-${d.platform}`} data-server-status={d.server.status}>
-          <p className="text-[#98989D]">No browser tag was loaded for this platform. The demo server relayed this event and sent it to the vendor API instead.</p>
-          {d.server.endpoint && <p className="truncate font-mono text-[10.5px] text-[#98989D]" title={d.server.endpoint}>Endpoint: {d.server.endpoint}</p>}
-          <p className="font-mono text-[10.5px] text-[#98989D]">
-            Event ID: {d.server.eventId}
-            {d.server.vendorEventName ? ` · Vendor event: ${d.server.vendorEventName}` : ""}
-            {d.server.httpStatus != null ? ` · HTTP ${d.server.httpStatus}` : ""}
+          {d.server.endpoint && <p className="truncate font-mono text-[10.5px] text-[#98989D]" title={d.server.endpoint}>{d.server.endpoint.replace(/^https:\/\//, "")}</p>}
+          <p className="font-mono text-[10.5px] text-[#98989D]" title={`Event ID: ${d.server.eventId}`}>
+            {d.server.vendorEventName ?? "event"}
+            {` · ID ${d.server.eventId.length > 12 ? `${d.server.eventId.slice(0, 8)}…` : d.server.eventId}`}
           </p>
           {d.server.payload !== undefined && (
             <details>
-              <summary className="cursor-pointer text-[#D1D1D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70">Payload sent by the server (identifiers hashed)</summary>
+              <summary className="cursor-pointer text-[#D1D1D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70">Payload sent (IDs hashed)</summary>
               <pre className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap rounded-md bg-black/30 p-2 font-mono text-[10px] leading-relaxed text-[#D1D1D6] [overflow-wrap:anywhere]">{JSON.stringify(d.server.payload, null, 2)}</pre>
             </details>
           )}

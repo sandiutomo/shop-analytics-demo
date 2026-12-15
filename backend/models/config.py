@@ -52,8 +52,14 @@ class AnalyticsConfigIn(BaseModel):
     def validate_google_tag_gateway(self):
         if self.google_tag_gateway_enabled:
             google_platforms = {"gtm", "ga4", "googleads"}
-            if not any(platform.platform in google_platforms for platform in self.platforms):
-                raise ValueError("Google Tag Gateway requires a Google tag, GTM, GA4 or Google Ads")
+            # GA4 in Server mode sends via Measurement Protocol from the server and
+            # loads no browser tag, so the gateway (a browser-tag proxy) cannot serve it.
+            browser_google = [
+                p for p in self.platforms
+                if p.platform in google_platforms and not (p.platform == "ga4" and p.server_mode)
+            ]
+            if not browser_google:
+                raise ValueError("Google Tag Gateway requires a Google tag loaded in the browser (GTM, GA4 in Browser mode, or Google Ads); GA4 in Server mode sends via Measurement Protocol and cannot use it")
             if not self.google_tag_gateway_url:
                 raise ValueError("Google Tag Gateway URL is required when enabled")
             url = urlsplit(self.google_tag_gateway_url)

@@ -34,6 +34,27 @@ test('Config: Meta Server switch shows the write-only token field', async ({ pag
   await expect(page.getByTestId('config-server-row-fbpixel')).toContainText('demo server sends each event to the vendor API');
 });
 
+test('Config: Google Tag Gateway unavailable when GA4 is in Server mode', async ({ page }) => {
+  await deleteTestConfig(page);
+  await page.goto('/');
+  await waitForAppReady(page);
+
+  await page.getByTestId('config-platform-option-ga4').click();
+  await page.getByTestId('config-analytics-id-input-ga4').fill('G-DEMO123456');
+
+  const gatewaySwitch = page.getByTestId('config-google-tag-gateway-switch');
+  await expect(gatewaySwitch).toBeEnabled();
+
+  // GA4 Server mode sends via Measurement Protocol: nothing for the gateway to proxy.
+  await page.getByTestId('config-channel-server-ga4').click();
+  await expect(gatewaySwitch).toBeDisabled();
+  await expect(page.getByTestId('config-google-tag-gateway-hint')).toContainText('Measurement Protocol');
+
+  // Back in Browser mode the gateway becomes available again.
+  await page.getByTestId('config-channel-browser-ga4').click();
+  await expect(gatewaySwitch).toBeEnabled();
+});
+
 test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without token skipped', async ({ page }) => {
   await putTestConfig(
     page,
@@ -102,7 +123,7 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
 
   const serverBlock = page.getByTestId('event-log-item-0-server-fbpixel');
   await expect(serverBlock).toContainText('graph.facebook.com/v21.0/123456789012345/events?access_token=***');
-  await expect(serverBlock).toContainText('Vendor event: Purchase');
+  await expect(serverBlock).toContainText('Purchase');
 
   // Payload carries SHA-256 hashes only, and the order's real total (server-enriched).
   const payloadText = await serverBlock.locator('pre').textContent();
