@@ -511,7 +511,7 @@ export default function Config() {
           </div>
           <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">
             {draft[p].server
-              ? `Events are sent via the server to the vendor API.${p === "ga4" ? " Google Tag Gateway does not apply for server-delivered measurement." : ""}`
+              ? `Events are sent via the server to the vendor API. Consent is checked again on the server.${p === "ga4" ? " Google Tag Gateway does not apply for server-delivered measurement." : ""}`
               : `The ${meta.short} SDK loads in the browser and sends events to the vendor API.`}
           </p>
           {draft[p].server && p !== "mixpanel" && (

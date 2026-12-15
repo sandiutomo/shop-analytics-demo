@@ -50,6 +50,7 @@ test('Config: Google Tag Gateway unavailable when GA4 is in Server mode', async 
   await expect(gatewaySwitch).toBeDisabled();
   await expect(page.getByTestId('config-google-tag-gateway-hint')).toContainText('Unavailable while GA4 is in Server mode');
   await expect(page.getByTestId('config-server-row-ga4')).toContainText('Google Tag Gateway does not apply for server-delivered measurement');
+  await expect(page.getByTestId('config-server-row-ga4')).toContainText('Consent is checked again on the server');
   await expect(page.getByTestId('config-server-token-input-ga4')).toHaveAttribute('placeholder', 'Measurement Protocol API secret');
 
   // Back in Browser mode the gateway becomes available again.
