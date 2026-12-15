@@ -71,7 +71,7 @@ export interface PlatformSetting {
   simulated_allocation?: number | null;
   server_mode?: boolean | null; // Meta/TikTok/GA4/Mixpanel only: true = no browser tag, demo server sends via vendor API
   server_token?: string | null; // write-only: API responses always carry null here
-  test_event_code?: string | null; // Meta Server mode only: CAPI test_event_code for Events Manager Test Events
+  test_event_code?: string | null; // Meta only, either mode: Events Manager Test Events code
   has_server_token?: boolean | null; // response-only: a token is saved in Config
 }
 

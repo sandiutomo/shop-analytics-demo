@@ -31,7 +31,7 @@ class PlatformSetting(BaseModel):
     simulated_allocation: Optional[int] = Field(default=None, ge=10, le=90)  # simulated mode only: % of visitors assigned to treatment (rest control); None = 50
     server_mode: Optional[bool] = None  # Meta/TikTok/GA4/Mixpanel only: True = no browser tag; the demo server sends events to the vendor API instead. None/False = Browser mode
     server_token: Optional[str] = Field(default=None, max_length=500)  # server-mode credential (Meta/TikTok access token, GA4 api_secret; Mixpanel uses analytics_id). Write-only: GET redacts it to has_server_token
-    test_event_code: Optional[str] = Field(default=None, max_length=100)  # Meta Server mode only: CAPI test_event_code (Events Manager Test Events code), sent top-level with each request
+    test_event_code: Optional[str] = Field(default=None, max_length=100)  # Meta only, either mode: Events Manager Test Events code (browser: track parameter; server: top-level CAPI field)
     has_server_token: bool = False  # response-only flag computed by the config router; never trust a client-sent value
 
 

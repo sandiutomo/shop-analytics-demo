@@ -61,4 +61,12 @@ describe("server installCode", () => {
     expect(installCode({ platform: "fbpixel", analytics_id: "123456789012345" }, user)).toContain("fbq('init'");
     expect(installCode({ platform: "ga4", analytics_id: "G-DEMO123" }, user)).toContain("gtag('config'");
   });
+
+  it("adds test_event_code to the browser PageView track only when saved", () => {
+    const plain = installCode({ platform: "fbpixel", analytics_id: "123456789012345" }, user);
+    expect(plain).toContain("fbq('track', 'PageView');");
+    expect(plain).not.toContain("test_event_code");
+    const withCode = installCode({ platform: "fbpixel", analytics_id: "123456789012345", test_event_code: "TEST12345" }, user);
+    expect(withCode).toContain("fbq('track', 'PageView', {\"test_event_code\":\"TEST12345\"});");
+  });
 });

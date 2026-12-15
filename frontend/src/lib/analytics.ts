@@ -998,7 +998,8 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       return `<script defer src="${s.extra || UMAMI_SRC}"\n  data-website-id="${id}"></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
     case "fbpixel": {
       const fb = s.user_data_enabled ? fbUser(matchSrc) : {};
-      return `<script>/* Meta Pixel base code */</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending: this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView');\n</script>`;
+      const testCode = s.test_event_code?.trim();
+      return `<script>/* Meta Pixel base code */</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending: this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView'${testCode ? `, ${JSON.stringify({ test_event_code: testCode })}` : ""});\n</script>`;
     }
     case "tiktok": {
       const tt = s.user_data_enabled ? ttUser(matchSrc) : {};
@@ -1435,7 +1436,9 @@ function load(s: PlatformSetting) {
         // Meta's user profile = advanced matching, which must be passed to init (toggle + consent gated)
         const fb = matchAllowed(s) ? fbUser(matchSource()) : {};
         w.fbq("init", id, hasKeys(fb) ? fb : undefined);
-        w.fbq("track", "PageView");
+        const testCode = browserMetaTestCode(s);
+        if (testCode) w.fbq("track", "PageView", { test_event_code: testCode });
+        else w.fbq("track", "PageView");
         break;
       }
       case "tiktok":
@@ -2445,8 +2448,10 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       return { code: call("umami.track", name, params), run: () => whenReady("umami", () => w.umami?.track(name, params)), tests: [word(name)] };
     case "fbpixel": {
       const { items, rest } = splitItems(params);
+      const testCode = browserMetaTestCode(s);
       const fb = {
         ...rest,
+        ...(testCode ? { test_event_code: testCode } : {}),
         content_type: "product",
         content_ids: items.map((i) => i.item_id),
         contents: items.map((i) => ({ id: i.item_id, quantity: i.quantity, item_price: i.price })),
@@ -3092,6 +3097,17 @@ function persistedClickId(param: string, storageKey: string): string | null {
   } catch {
     return fromUrl;
   }
+}
+
+/** Meta Test Events code for browser hits: the saved Config code wins;
+ *  otherwise a landing ?test_event_code= (how Events Manager opens the site
+ *  for browser testing) persisted like click IDs so later SPA events keep it.
+ *  Browser events carry it as a track parameter (cd[test_event_code] on the
+ *  /tr hit); Server mode sends it as the top-level CAPI field instead. */
+function browserMetaTestCode(s: PlatformSetting): string | null {
+  const saved = s.test_event_code?.trim();
+  if (saved) return saved;
+  return persistedClickId("test_event_code", "aura.meta.test_event_code");
 }
 
 function serverIdentityHints() {

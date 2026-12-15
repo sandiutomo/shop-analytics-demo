@@ -12,6 +12,16 @@ async function collapseEventDock(page: Page) {
   }
 }
 
+async function firstEventIndex(page: Page, wanted: string[]): Promise<number> {
+  const names = page.locator('[data-testid^="event-log-item-name-"]');
+  await expect.poll(async () => names.count(), { timeout: 15_000 }).toBeGreaterThan(0);
+  for (let i = 0; i < (await names.count()); i++) {
+    const text = (await names.nth(i).textContent())?.trim();
+    if (text && wanted.includes(text)) return i;
+  }
+  return -1;
+}
+
 // Server-side measurement: Meta/TikTok/GA4/Mixpanel in Server mode load no browser
 // tag; the demo server sends to the vendor API. A dummy token still makes the real
 // call and the vendor rejects it: EventDock must show that honestly (failed),
@@ -29,6 +39,11 @@ test('Config: Meta Server switch shows the write-only token field', async ({ pag
   await page.getByTestId('config-platform-option-fbpixel').click();
   await page.getByTestId('config-analytics-id-input-fbpixel').fill('123456789012345');
 
+  // Meta Test Events code is available in Browser mode too, not only Server.
+  const testCode = page.getByTestId('config-meta-test-event-code-input-fbpixel');
+  await expect(testCode).toBeVisible();
+  await expect(testCode).toHaveAttribute('placeholder', 'TEST12345');
+
   const serverButton = page.getByTestId('config-channel-server-fbpixel');
   await expect(serverButton).toBeVisible();
   await serverButton.click();
@@ -39,10 +54,8 @@ test('Config: Meta Server switch shows the write-only token field', async ({ pag
   await expect(token).toHaveAttribute('placeholder', 'Meta access token');
   await token.fill('dummy-test-token');
 
-  // Meta Test Events code sits beside the token, Server mode only.
-  const testCode = page.getByTestId('config-meta-test-event-code-input-fbpixel');
+  // The test code stays beside the token in Server mode too.
   await expect(testCode).toBeVisible();
-  await expect(testCode).toHaveAttribute('placeholder', 'TEST12345');
   await testCode.fill('TEST12345');
   await expect(page.getByTestId('config-server-row-fbpixel')).toContainText('Events Manager Test Events');
 
@@ -285,4 +298,47 @@ test('Mixpanel Server mode: events relay to the Track API, no SDK', async ({ pag
   expect(payload.properties.token).toBe('demo-project-token');
   expect(payload.properties.$insert_id.length).toBeGreaterThan(0);
   expect(payload.properties.s2s_event).toBe(true);
+});
+
+test('Meta Browser mode: saved test_event_code rides on browser events', async ({ page }) => {
+  await putTestConfig(
+    page,
+    [{ platform: 'fbpixel', analytics_id: '123456789012345', test_event_code: 'TEST12345' }],
+    { requireConsent: false },
+  );
+
+  await page.goto('/shop');
+  await waitForAppReady(page);
+  await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
+
+  const idx = await firstEventIndex(page, ['view_item_list', 'page_view']);
+  expect(idx).toBeGreaterThanOrEqual(0);
+  await expect(page.getByTestId(`event-log-item-${idx}-light-fbpixel`)).toHaveAttribute('data-channel', 'browser');
+
+  const rowToggle = page.getByTestId(`event-log-item-toggle-${idx}`);
+  await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
+  await expect(page.getByTestId(`event-log-item-code-${idx}`)).toContainText('"test_event_code": "TEST12345"');
+});
+
+test('Meta Browser mode: landing ?test_event_code= rides on browser events', async ({ page }) => {
+  await putTestConfig(
+    page,
+    [{ platform: 'fbpixel', analytics_id: '123456789012345' }],
+    { requireConsent: false },
+  );
+
+  // The Events Manager Test Events "open website" flow lands with the code in
+  // the URL: the demo picks it up like a click ID, no Config value needed.
+  await page.goto('/shop?test_event_code=URLCODE789');
+  await waitForAppReady(page);
+  await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
+
+  const idx = await firstEventIndex(page, ['view_item_list', 'page_view']);
+  expect(idx).toBeGreaterThanOrEqual(0);
+
+  const rowToggle = page.getByTestId(`event-log-item-toggle-${idx}`);
+  await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
+  await expect(page.getByTestId(`event-log-item-code-${idx}`)).toContainText('"test_event_code": "URLCODE789"');
 });
