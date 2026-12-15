@@ -52,6 +52,7 @@ async def save_config(body: AnalyticsConfigIn):
                 update={
                     "analytics_id": p.analytics_id.strip(),
                     "extra": (p.extra or "").strip() or None,
+                    "test_event_code": (p.test_event_code or "").strip() or None,
                     "server_token": token or None,
                     "has_server_token": bool(token),
                 }

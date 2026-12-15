@@ -179,6 +179,7 @@ def build_send(
     event_time: Optional[int] = None,
     debug: bool = False,
     consent: Optional[dict] = None,
+    test_event_code: Optional[str] = None,
 ):
     """Build one vendor request. Returns dict(url, query, headers, body, vendor_event_name,
     endpoint) where endpoint is token-redacted. Raises ValueError when a required
@@ -236,6 +237,11 @@ def build_send(
                 }
             ]
         }
+        # Test Events routing is a top-level CAPI field (not per-event): with a
+        # code, Meta shows the events in Events Manager > Test Events.
+        code = (test_event_code or "").strip()
+        if code:
+            body["test_event_code"] = code
         endpoint = f"{url}?access_token=***" if token else url
         return {"url": url, "query": {"access_token": token} if token else {}, "headers": {}, "body": body, "vendor_event_name": vendor, "endpoint": endpoint}
 

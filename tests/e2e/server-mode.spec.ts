@@ -39,6 +39,13 @@ test('Config: Meta Server switch shows the write-only token field', async ({ pag
   await expect(token).toHaveAttribute('placeholder', 'Meta access token');
   await token.fill('dummy-test-token');
 
+  // Meta Test Events code sits beside the token, Server mode only.
+  const testCode = page.getByTestId('config-meta-test-event-code-input-fbpixel');
+  await expect(testCode).toBeVisible();
+  await expect(testCode).toHaveAttribute('placeholder', 'TEST12345');
+  await testCode.fill('TEST12345');
+  await expect(page.getByTestId('config-server-row-fbpixel')).toContainText('Events Manager Test Events');
+
   // Browser-only settings are disabled in Server mode.
   const debugSwitch = page.getByTestId('config-debug-switch-fbpixel');
   if (await debugSwitch.count()) await expect(debugSwitch).toBeDisabled();
@@ -75,7 +82,7 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   await putTestConfig(
     page,
     [
-      { platform: 'fbpixel', analytics_id: '123456789012345', server_mode: true, server_token: 'dummy-test-token', user_data_enabled: true },
+      { platform: 'fbpixel', analytics_id: '123456789012345', server_mode: true, server_token: 'dummy-test-token', user_data_enabled: true, test_event_code: 'TEST12345' },
       { platform: 'ga4', analytics_id: 'G-DEMO123456', server_mode: true, user_data_enabled: true },
     ],
     {
@@ -150,7 +157,8 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   // Payload carries SHA-256 hashes only, and the order's real total (server-enriched).
   const payloadText = await serverBlock.locator('pre').textContent();
   expect(payloadText).not.toContain('budi@example.com');
-  const payload = JSON.parse(payloadText ?? '{}') as { data: { user_data: { em: string[]; fbc?: string }; custom_data: { value: number } }[] };
+  const payload = JSON.parse(payloadText ?? '{}') as { test_event_code?: string; data: { user_data: { em: string[]; fbc?: string }; custom_data: { value: number } }[] };
+  expect(payload.test_event_code).toBe('TEST12345');
   expect(payload.data[0].user_data.em[0]).toMatch(/^[0-9a-f]{64}$/);
   expect(payload.data[0].user_data.fbc).toMatch(/^fb\.1\.\d+\.probe12345$/);
   const receiptTotal = Number((await page.getByTestId('thank-you-total').textContent())?.replace(/[^0-9]/g, ''));

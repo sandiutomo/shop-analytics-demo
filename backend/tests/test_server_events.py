@@ -12,6 +12,7 @@ import json
 import unittest
 
 import httpx
+import pytest
 from pydantic import ValidationError
 
 from lib.server_events import build_send, hashed_match, send_built
@@ -74,6 +75,16 @@ class BuilderTests(unittest.TestCase):
     def test_meta_without_toggle_sends_no_match_data(self):
         built = _build("fbpixel", user_data_enabled=False)
         self.assertNotIn("em", built["body"]["data"][0]["user_data"])
+
+    def test_meta_test_event_code_rides_top_level_only_when_set(self):
+        # Test Events routing is the top-level CAPI field, not a per-event field.
+        built = _build("fbpixel", test_event_code="TEST12345")
+        self.assertEqual(built["body"]["test_event_code"], "TEST12345")
+        self.assertNotIn("test_event_code", built["body"]["data"][0])
+        plain = _build("fbpixel")
+        self.assertNotIn("test_event_code", plain["body"])
+        other = _build("tiktok", analytics_id="C4DEMO1234567890", test_event_code="TEST12345")
+        self.assertNotIn("test_event_code", other["body"])
 
     def test_tiktok_events_api_shape(self):
         built = _build("tiktok", analytics_id="C4DEMO1234567890", identity={"ttclid": "tt-1"})
@@ -269,6 +280,34 @@ def test_collect_with_dummy_token_is_really_attempted_and_failed(client):
         assert body["payload"]["data"][0]["user_data"]["em"] == [hashlib.sha256(b"budi@example.com").hexdigest()]
     finally:
         _restore(client, original)
+
+
+def test_collect_meta_sends_test_event_code_when_saved(client):
+    original = client.get("/config").json()
+    try:
+        saved = client.put("/config", json=_payload([{"platform": "fbpixel", "analytics_id": "123456789012345", "server_mode": True, "server_token": "dummy-secret-123", "test_event_code": "TEST12345"}]))
+        assert saved.json()["platforms"][0]["test_event_code"] == "TEST12345"
+        res = client.post(
+            "/collect",
+            json={
+                "platform": "fbpixel",
+                "event_id": "evt-testcode-1",
+                "name": "purchase",
+                "params": PURCHASE,
+                "require_consent": False,
+                "identity": {"user_id": "cust_demo_1042"},
+            },
+        )
+        body = res.json()
+        assert body["payload"]["test_event_code"] == "TEST12345"
+        assert body["status"] == "failed"  # dummy token: Meta rejects before Test Events routing
+    finally:
+        _restore(client, original)
+
+
+def test_test_event_code_rejected_for_other_platforms():
+    with pytest.raises(ValidationError):
+        AnalyticsConfigIn(platforms=[{"platform": "tiktok", "analytics_id": "C4DEMO", "server_mode": True, "test_event_code": "TEST1"}])
 
 
 def test_collect_consent_denied_is_dropped_without_send(client):

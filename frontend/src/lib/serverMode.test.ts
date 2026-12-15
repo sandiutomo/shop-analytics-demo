@@ -29,6 +29,15 @@ describe("server installCode", () => {
     expect(out).not.toContain("fbq('init'");
     expect(out).toContain("no Meta tag loads");
     expect(out).toContain('"s2s_event": true');
+    expect(out).not.toContain("test_event_code");
+  });
+
+  it("adds the top-level test_event_code to the Meta snippet only when saved", () => {
+    const withCode = installCode({ platform: "fbpixel", analytics_id: "123456789012345", server_mode: true, test_event_code: "TEST12345" }, user);
+    expect(withCode).toContain('"test_event_code": "TEST12345"');
+    expect(withCode).toContain("Test Events");
+    // The token still stays a placeholder beside it.
+    expect(withCode).toContain("<META_ACCESS_TOKEN>");
   });
 
   it("shows each vendor API endpoint in Server mode", () => {

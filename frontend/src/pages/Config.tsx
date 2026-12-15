@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 
-type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; allocation: number; autocapture: Record<string, boolean>; server: boolean; serverToken: string; hasServerToken: boolean }>;
+type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; allocation: number; autocapture: Record<string, boolean>; server: boolean; serverToken: string; hasServerToken: boolean; testEventCode: string }>;
 const GOOGLE_TAG_PLATFORMS: Platform[] = ["gtm", "ga4", "googleads"];
 const GROUP_SHORT_LABEL: Record<string, string> = { web: "Web", tagcdp: "Tag/CDP", product: "Product", replay: "Replay", engagement: "Engagement", experimentation: "Experimentation", ads: "Ads" };
 // Tag-management / pipeline platforms load a library or collector hook: the
@@ -102,7 +102,7 @@ const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   reddit: "Sends Customer match data (em→email, ph→phoneNumber, external_id→externalId) in the rdt init call for matching; the pixel hashes values in-browser. Sent only with advertising consent.",
 };
 const emptyDraft = (): Draft =>
-  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p), server: false, serverToken: "", hasServerToken: false }])) as Draft;
+  Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p), server: false, serverToken: "", hasServerToken: false, testEventCode: "" }])) as Draft;
 
 function isSecureGatewayUrl(value: string) {
   try {
@@ -228,7 +228,7 @@ export default function Config() {
     if (!config?.configured) return;
     const d = emptyDraft();
     for (const s of config.platforms)
-      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100, debug: s.debug_mode ?? DEBUG_DEFAULT[s.platform] ?? false, userData: s.user_data_enabled ?? false, simulated: s.simulated_mode ?? false, allocation: s.simulated_allocation ?? 50, autocapture: { ...autocaptureDefaults(s.platform), ...s.autocapture_options }, server: s.server_mode ?? false, serverToken: "", hasServerToken: Boolean(s.has_server_token) };
+      d[s.platform] = { enabled: true, id: s.analytics_id, extra: s.extra ?? "", replay: s.session_replay ?? REPLAY_DEFAULT[s.platform] ?? false, sample: s.replay_sample ?? 100, debug: s.debug_mode ?? DEBUG_DEFAULT[s.platform] ?? false, userData: s.user_data_enabled ?? false, simulated: s.simulated_mode ?? false, allocation: s.simulated_allocation ?? 50, autocapture: { ...autocaptureDefaults(s.platform), ...s.autocapture_options }, server: s.server_mode ?? false, serverToken: "", hasServerToken: Boolean(s.has_server_token), testEventCode: s.test_event_code ?? "" };
     setDraft(d);
     const loadedCustom = config.custom_params.filter((row) => row.key !== "campaign_name");
     const isUserIdRow = (row: KeyValue) => row.key.trim().toLowerCase() === "user_id";
@@ -314,6 +314,8 @@ export default function Config() {
       server_mode: SERVER_PLATFORMS.includes(p) ? draft[p].server : null,
       // Write-only token: blank keeps the saved one (API never returns it).
       server_token: serverOn && draft[p].serverToken.trim() ? draft[p].serverToken.trim() : null,
+      // Meta Test Events code rides on every CAPI request in Server mode.
+      test_event_code: serverOn && p === "fbpixel" && draft[p].testEventCode.trim() ? draft[p].testEventCode.trim() : null,
     };
   });
   const shown = preview && draft[preview].enabled ? preview : enabled[0];
@@ -374,7 +376,7 @@ export default function Config() {
     }
     const d = emptyDraft();
     for (const [p, v] of Object.entries(ps.platforms) as [Platform, NonNullable<Preset["platforms"][Platform]>][])
-      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p), server: false, serverToken: "", hasServerToken: false };
+      d[p] = { enabled: true, id: v.id, extra: v.extra ?? "", replay: v.replay ?? REPLAY_DEFAULT[p] ?? false, sample: v.sample ?? 100, debug: DEBUG_DEFAULT[p] ?? false, userData: v.userData ?? false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p), server: false, serverToken: "", hasServerToken: false, testEventCode: "" };
     setDraft(d);
     setCustom(ps.custom);
     setUserId(ps.userId || DEMO_USER_ID);
@@ -518,6 +520,12 @@ export default function Config() {
           {draft[p].server && p !== "mixpanel" && (
             <div className="mt-1.5">
               <Input id={`server-token-${p}`} type="password" autoComplete="off" aria-label={`${SERVER_TOKEN_LABEL[p]} (optional)`} value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : SERVER_TOKEN_LABEL[p]} className="h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
+            </div>
+          )}
+          {draft[p].server && p === "fbpixel" && (
+            <div className="mt-1.5">
+              <Input id={`meta-test-event-code-${p}`} type="text" autoComplete="off" aria-label="Meta test event code (optional)" value={draft[p].testEventCode} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], testEventCode: e.target.value } }))} placeholder="TEST12345" className="h-9 bg-white font-mono text-sm" data-testid={`config-meta-test-event-code-input-${p}`} />
+              <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Test event code from Events Manager Test Events: events sent with it show there.</p>
             </div>
           )}
           {draft[p].server && p === "mixpanel" && (
