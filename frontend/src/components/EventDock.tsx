@@ -254,7 +254,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
           <details className="mb-2 rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2" data-testid={`event-log-item-${index}-consent-inspector`}>
             <summary className="cursor-pointer rounded text-[11px] font-medium text-[#D1D1D6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#2997FF]/70">Consent decision inspector</summary>
             <p className="mt-1 text-[10px] text-[#98989D]">
-              Purpose decision and network outcome are shown separately. The consent snapshot is from when this event was created.
+              What consent allowed or blocked this event, and what actually happened on the network. The consent shown is from the moment this event was created.
             </p>
             <ul className="mt-2 space-y-2">
               {evt.dispatches.map((dispatch) => {
@@ -268,8 +268,8 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
                     ? "Purpose gate disabled; consent did not block this event."
                     : google
                       ? evt.consent
-                        ? "Google tag remains loaded; consent is passed through Consent Mode signals."
-                        : "Google tag remains loaded; default Consent Mode signals are denied until a choice."
+                        ? "Not blocked. The Google tag loads right away, and your choice is sent to Google as Consent Mode signals: they tell Google what the tag may store and use."
+                        : "Not blocked yet. The Google tag loads right away, but every signal starts denied until the visitor answers. The choice is then sent to Google as an update."
                       : !evt.consent
                         ? "Held until a consent choice is made."
                         : missing.length
