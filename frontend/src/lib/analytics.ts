@@ -3137,14 +3137,14 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
 function buildServerBuilt(s: PlatformSetting, name: string, params: Params, userData?: UserDataObject): Built {
   const gaUserData = s.platform === "ga4" ? attachableUserData(s, name === "purchase" && userData ? userData : activeUserData) : undefined;
   const relayParams: Params = gaUserData ? { ...params, user_data: gaUserData } : params;
-  const displayParams: Params = gaUserData ? { ...params, user_data: "[checkout user data: sent to the demo server, hashed before forwarding]" } : params;
+  const displayParams: Params = gaUserData ? { ...params, user_data: "[checkout user data: sent to the server, hashed before forwarding]" } : params;
   const vendor = s.platform === "fbpixel" ? "Meta Conversions API" : s.platform === "tiktok" ? "TikTok Events API" : s.platform === "ga4" ? "GA4 Measurement Protocol" : "Mixpanel Ingest API";
   return {
-    code: `// No ${PLATFORM_META[s.platform].short} tag loads. The event is relayed to the demo server, which sends it to ${vendor}.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
+    code: `// No ${PLATFORM_META[s.platform].short} tag loads. The event is relayed to the server, which sends it to ${vendor}.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
     run: () => undefined,
     tests: null,
     server: { name, params: relayParams },
-    note: `Sent via the demo server to ${vendor}.`,
+    note: `Sent via the server to ${vendor}.`,
   };
 }
 

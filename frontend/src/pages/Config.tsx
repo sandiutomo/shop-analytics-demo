@@ -511,14 +511,13 @@ export default function Config() {
           </div>
           <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">
             {draft[p].server
-              ? `No ${meta.short} tag loads. Events are sent via the demo server to the vendor API.${p === "ga4" ? " Google Tag Gateway does not apply: Measurement Protocol bypasses the browser." : ""}`
-              : "The tag loads via SDK in the browser and sends events itself."}
+              ? `Events are sent via the server to the vendor API.${p === "ga4" ? " Google Tag Gateway does not apply for server-delivered measurement." : ""}`
+              : `The ${meta.short} SDK loads in the browser and sends events to the vendor API.`}
           </p>
           {draft[p].server && p !== "mixpanel" && (
             <div className="mt-1.5">
               <Label htmlFor={`server-token-${p}`} className="text-xs text-[#6E6E73]">{SERVER_TOKEN_LABEL[p]} (optional)</Label>
               <Input id={`server-token-${p}`} type="password" autoComplete="off" value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : "Paste token"} className="mt-1 h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
-              <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Saved on the server only, never shown again.</p>
             </div>
           )}
           {draft[p].server && p === "mixpanel" && (
@@ -954,8 +953,8 @@ export default function Config() {
                 <h2 className="flex-1 text-[13px] font-semibold text-[#1D1D1F]">Google Tag Gateway</h2>
                 <MiniSwitch checked={googleTagGatewayEnabled} disabled={!enabledGoogleTags} ariaLabel="Google Tag Gateway" onClick={() => setGoogleTagGatewayEnabled((value) => !value)} testId="config-google-tag-gateway-switch" />
               </div>
-              <p className="mt-1 text-[11px] leading-snug text-[#6E6E73]">
-                First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only.
+              <p className="mt-1 text-[11px] leading-snug text-[#6E6E73]" data-testid={ga4ServerOnly ? "config-google-tag-gateway-hint" : undefined}>
+                {ga4ServerOnly ? "Unavailable while GA4 is in Server mode." : <>First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only.</>}
               </p>
               <div className="mt-2">
                   <Label htmlFor="google-tag-gateway-url" className={googleTagGatewayEnabled ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>First-party gateway base URL{googleTagGatewayEnabled ? " (required)" : " (optional)"}</Label>
@@ -1011,13 +1010,7 @@ export default function Config() {
                     </ul>
                   )}
               </div>
-              {!enabledGoogleTags && (
-                <p className="mt-2 text-xs text-[#86868B]" data-testid="config-google-tag-gateway-hint">
-                  {ga4ServerOnly
-                    ? "Unavailable while GA4 is in Server mode."
-                    : "Enable GA4, GTM, or Google Ads to turn this on."}
-                </p>
-              )}
+              {!enabledGoogleTags && !ga4ServerOnly && <p className="mt-2 text-xs text-[#86868B]">Enable GA4, GTM, or Google Ads to turn this on.</p>}
             </section>
 
             <section className="border-t border-[#F0F0F2] px-4 py-3" data-testid="config-consent-section">

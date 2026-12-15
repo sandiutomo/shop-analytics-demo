@@ -31,7 +31,7 @@ test('Config: Meta Server switch shows the write-only token field', async ({ pag
   // Browser-only settings are disabled in Server mode.
   const debugSwitch = page.getByTestId('config-debug-switch-fbpixel');
   if (await debugSwitch.count()) await expect(debugSwitch).toBeDisabled();
-  await expect(page.getByTestId('config-server-row-fbpixel')).toContainText('sent via the demo server to the vendor API');
+  await expect(page.getByTestId('config-server-row-fbpixel')).toContainText('sent via the server to the vendor API');
 });
 
 test('Config: Google Tag Gateway unavailable when GA4 is in Server mode', async ({ page }) => {
@@ -49,7 +49,7 @@ test('Config: Google Tag Gateway unavailable when GA4 is in Server mode', async 
   await page.getByTestId('config-channel-server-ga4').click();
   await expect(gatewaySwitch).toBeDisabled();
   await expect(page.getByTestId('config-google-tag-gateway-hint')).toContainText('Unavailable while GA4 is in Server mode');
-  await expect(page.getByTestId('config-server-row-ga4')).toContainText('Measurement Protocol bypasses the browser');
+  await expect(page.getByTestId('config-server-row-ga4')).toContainText('Google Tag Gateway does not apply for server-delivered measurement');
 
   // Back in Browser mode the gateway becomes available again.
   await page.getByTestId('config-channel-browser-ga4').click();
