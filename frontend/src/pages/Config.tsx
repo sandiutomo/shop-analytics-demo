@@ -516,8 +516,7 @@ export default function Config() {
           </p>
           {draft[p].server && p !== "mixpanel" && (
             <div className="mt-1.5">
-              <Label htmlFor={`server-token-${p}`} className="text-xs text-[#6E6E73]">{SERVER_TOKEN_LABEL[p]} (optional)</Label>
-              <Input id={`server-token-${p}`} type="password" autoComplete="off" value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : "Paste token"} className="mt-1 h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
+              <Input id={`server-token-${p}`} type="password" autoComplete="off" aria-label={`${SERVER_TOKEN_LABEL[p]} (optional)`} value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : SERVER_TOKEN_LABEL[p]} className="h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
             </div>
           )}
           {draft[p].server && p === "mixpanel" && (
