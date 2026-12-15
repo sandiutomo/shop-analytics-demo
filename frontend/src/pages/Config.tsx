@@ -535,7 +535,7 @@ export default function Config() {
         <div className={`${TOGGLE_ROW_CLASS} ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
-            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={isServer ? "Server-side: match data is SHA-256 hashed before sending." : USER_DATA_ROW_HINT[p]}>{isServer ? "Server-side: match data is SHA-256 hashed before sending." : USER_DATA_ROW_HINT[p]}</p>
+            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={isServer ? (p === "ga4" ? "Server-side: checkout email and phone are SHA-256 hashed before sending, from checkout on." : "Server-side: match data is SHA-256 hashed before sending.") : USER_DATA_ROW_HINT[p]}>{isServer ? (p === "ga4" ? "Server-side: checkout email and phone are SHA-256 hashed before sending, from checkout on." : "Server-side: match data is SHA-256 hashed before sending.") : USER_DATA_ROW_HINT[p]}</p>
           </div>
           <MiniSwitch checked={draft[p].userData} ariaLabel={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))} testId={`config-userdata-switch-${p}`} />
         </div>

@@ -117,6 +117,31 @@ def hashed_match(match_data) -> dict:
     return out
 
 
+def hashed_ec_user_data(ud) -> dict:
+    """Hash relayed Google user_data (plain checkout object from the browser) for GA4 MP.
+
+    Mirrors browser Enhanced Conversions sourcing: the frontend only relays
+    user_data from checkout entry onward (attachableUserData gate), so server
+    EC starts at checkout exactly like the tag. Values are normalized then
+    SHA-256 hashed here; plain values never enter the vendor payload.
+    """
+    if not isinstance(ud, dict):
+        return {}
+    out = {}
+    email = normalize_email(ud.get("email"))
+    if email:
+        out["sha256_email_address"] = _sha256(email)
+    raw_phone = ud.get("phone_number") or ud.get("phone")
+    if isinstance(raw_phone, str) and raw_phone.strip():
+        digits = normalize_phone(raw_phone)
+        if digits:
+            # Google hashes the E.164 form (with +) for user-provided phone data.
+            out["sha256_phone_number"] = _sha256(f"+{digits}")
+    # MP top-level user_data accepts only hashed email/phone (name/address
+    # hashed fields exist in gtag's em param but fail MP payload parsing).
+    return out
+
+
 def pascal(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in name.split("_") if part)
 
@@ -302,13 +327,14 @@ def build_send(
             body["user_id"] = identity["user_id"]
         # MP user_data is a top-level body field. Nesting the object inside
         # event params fails validation (unsupported struct value param).
-        if hashed.get("em") or hashed.get("ph"):
-            user_data = {}
-            if hashed.get("em"):
-                user_data["sha256_email_address"] = hashed["em"]
-            if hashed.get("ph"):
-                user_data["sha256_phone_number"] = hashed["ph"]
-            body["user_data"] = user_data
+        # EC sourcing mirrors the browser tag: only the relayed checkout
+        # user_data (present from checkout entry onward, toggle + consent
+        # gated in the browser) is hashed and sent. Config match rows do
+        # not feed GA4 EC, and pre-checkout events carry no user_data.
+        ec_ud = params.get("user_data") if isinstance(params.get("user_data"), dict) else None
+        ec_hashed = hashed_ec_user_data(ec_ud) if user_data_enabled else {}
+        if ec_hashed:
+            body["user_data"] = ec_hashed
         # MP consent object accepts only ad_user_data/ad_personalization
         # (analytics_storage/ad_storage are invalid fields here and break parsing).
         if consent is not None:

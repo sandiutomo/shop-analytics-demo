@@ -1,5 +1,16 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 import { putTestConfig, deleteTestConfig, waitForAppReady } from '../fixtures/helpers';
+
+async function collapseEventDock(page: Page) {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    const collapseBtn = page.getByTestId('event-dock-collapse-button');
+    const toggleBtn = page.getByTestId('event-dock-toggle-button');
+    if (await toggleBtn.isVisible().catch(() => false)) break;
+    if (!(await collapseBtn.isVisible().catch(() => false))) break;
+    await collapseBtn.click().catch(() => {});
+    await toggleBtn.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
+  }
+}
 
 // Server-side measurement: Meta/TikTok/GA4/Mixpanel in Server mode load no browser
 // tag; the demo server sends to the vendor API. A dummy token still makes the real
@@ -65,7 +76,7 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
     page,
     [
       { platform: 'fbpixel', analytics_id: '123456789012345', server_mode: true, server_token: 'dummy-test-token', user_data_enabled: true },
-      { platform: 'ga4', analytics_id: 'G-DEMO123456', server_mode: true },
+      { platform: 'ga4', analytics_id: 'G-DEMO123456', server_mode: true, user_data_enabled: true },
     ],
     {
       requireConsent: false,
@@ -82,15 +93,7 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   await waitForAppReady(page);
 
   // Collapse the EventDock so its panel cannot intercept page clicks.
-  // Best-effort with retries: a fresh event can reopen the panel mid-click.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const collapseBtn = page.getByTestId('event-dock-collapse-button');
-    const toggleBtn = page.getByTestId('event-dock-toggle-button');
-    if (await toggleBtn.isVisible().catch(() => false)) break;
-    if (!(await collapseBtn.isVisible().catch(() => false))) break;
-    await collapseBtn.click().catch(() => {});
-    await toggleBtn.waitFor({ state: 'visible', timeout: 3_000 }).catch(() => {});
-  }
+  await collapseEventDock(page);
 
   await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
   expect(await page.evaluate(() => typeof (window as unknown as Record<string, unknown>).fbq)).toBe('undefined');
@@ -121,6 +124,18 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   await expect(gaLight).toHaveAttribute('data-channel', 'server');
   await expect(gaLight).toHaveAttribute('data-server-status', 'skipped', { timeout: 15_000 });
 
+  // Server badge sits beside the event name in the row header (like GTG),
+  // aggregating this event's server dispatches: Meta failed, GA4 skipped.
+  const serverBadge = page.getByTestId('event-log-item-0-server-badge');
+  await expect(serverBadge).toBeVisible();
+  await expect(serverBadge).toContainText('Server failed');
+  const nameBox = await page.getByTestId('event-log-item-name-0').boundingBox();
+  const badgeBox = await serverBadge.boundingBox();
+  expect(nameBox).not.toBeNull();
+  expect(badgeBox).not.toBeNull();
+  expect(badgeBox!.x).toBeGreaterThan(nameBox!.x + nameBox!.width - 1);
+  expect(Math.abs(badgeBox!.y - nameBox!.y)).toBeLessThan(nameBox!.height);
+
   // Expand the purchase row so the server detail (endpoint + payload) renders.
   const rowToggle = page.getByTestId('event-log-item-toggle-0');
   await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
@@ -138,6 +153,85 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   const receiptTotal = Number((await page.getByTestId('thank-you-total').textContent())?.replace(/[^0-9]/g, ''));
   expect(payload.data[0].custom_data.value).toBe(receiptTotal);
 
+  // GA4 (skipped: no token) still builds the MP payload: checkout user_data is
+  // hashed server-side into top-level user_data, never plain in params.
+  await page.getByTestId('event-log-item-0-tab-ga4').click();
+  const gaServerBlock = page.getByTestId('event-log-item-0-server-ga4');
+  await expect(gaServerBlock).toContainText('mp/collect');
+  const gaPayloadText = await gaServerBlock.locator('pre').textContent();
+  expect(gaPayloadText).not.toContain('budi@example.com');
+  expect(gaPayloadText).not.toContain('+6281234567890');
+  const gaPayload = JSON.parse(gaPayloadText ?? '{}') as {
+    user_data: { sha256_email_address: string; sha256_phone_number: string };
+    events: { params: Record<string, unknown> }[];
+  };
+  expect(gaPayload.user_data.sha256_email_address).toMatch(/^[0-9a-f]{64}$/);
+  expect(gaPayload.user_data.sha256_phone_number).toMatch(/^[0-9a-f]{64}$/);
+  expect(gaPayload.events[0].params).not.toHaveProperty('user_data');
+  expect(gaPayload.events[0].params.s2s_event).toBe(true);
+
   // The dummy token never appears in the page (write-only, server-side only).
   expect(await page.content()).not.toContain('dummy-test-token');
+});
+
+test('GA4 Server mode: enhanced conversions start at checkout', async ({ page }) => {
+  await putTestConfig(
+    page,
+    [{ platform: 'ga4', analytics_id: 'G-DEMO123456', server_mode: true, server_token: 'dummy-secret-123', user_data_enabled: true }],
+    {
+      requireConsent: false,
+      customerMatchData: [
+        { key: 'em', value: 'budi@example.com' },
+        { key: 'ph', value: '+6281234567890' },
+      ],
+    },
+  );
+
+  await page.goto('/shop');
+  await waitForAppReady(page);
+  await collapseEventDock(page);
+  await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
+
+  await page.getByTestId('product-card-1').click();
+  await page.waitForURL('**/product/1');
+  await page.getByTestId('product-add-to-cart-button').click();
+  await page.waitForURL('**/cart');
+
+  // begin_checkout is the newest row: Cart stashes checkout user_data before it
+  // fires, and Server mode relays it for the backend to hash.
+  await page.waitForLoadState('domcontentloaded');
+  const toggle = page.getByTestId('event-dock-toggle-button');
+  await toggle.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
+  if (await toggle.isVisible()) await toggle.click({ force: true }).catch(() => {});
+
+  await expect(page.getByTestId('event-log-item-name-0')).toContainText('begin_checkout', { timeout: 15_000 });
+  const gaLight = page.getByTestId('event-log-item-0-light-ga4');
+  await expect(gaLight).toHaveAttribute('data-channel', 'server');
+  await expect.poll(async () => gaLight.getAttribute('data-server-status'), { timeout: 30_000 }).toMatch(/^(sent|failed)$/);
+
+  const serverBadge = page.getByTestId('event-log-item-0-server-badge');
+  await expect(serverBadge).toBeVisible();
+  const status = await gaLight.getAttribute('data-server-status');
+  if (status === 'sent') {
+    // MP answers 204 even for a dummy secret: the recorded payload proves EC.
+    await expect(serverBadge).toContainText('Via server');
+    await expect(page.getByTestId('event-log-item-0-ec-badge')).toContainText('EC sent', { timeout: 15_000 });
+  } else {
+    await expect(serverBadge).toContainText('Server failed');
+  }
+
+  const rowToggle = page.getByTestId('event-log-item-toggle-0');
+  await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
+  const gaServerBlock = page.getByTestId('event-log-item-0-server-ga4');
+  await expect(gaServerBlock).toContainText('mp/collect');
+  const gaPayloadText = await gaServerBlock.locator('pre').textContent();
+  expect(gaPayloadText).not.toContain('budi@example.com');
+  const gaPayload = JSON.parse(gaPayloadText ?? '{}') as {
+    user_data: { sha256_email_address: string };
+    events: { params: Record<string, unknown> }[];
+  };
+  expect(gaPayload.user_data.sha256_email_address).toMatch(/^[0-9a-f]{64}$/);
+  expect(gaPayload.events[0].params.s2s_event).toBe(true);
+  expect(await page.content()).not.toContain('dummy-secret-123');
 });

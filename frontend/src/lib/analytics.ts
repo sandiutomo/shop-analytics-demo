@@ -1,6 +1,6 @@
 // Real, hardcoded vendor integrations. Each enabled platform loads its own official
 // snippet/script and receives every funnel event through its native API.
-import type { Consent, Dispatch, KeyValue, Platform, PlatformSetting, ServerInfo } from "@/lib/types";
+import type { Consent, Dispatch, EcInfo, KeyValue, Platform, PlatformSetting, ServerInfo } from "@/lib/types";
 import { googleConsentSignals, purposeDecision, type GoogleConsentSignals } from "@/lib/consent";
 import { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 import { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, REPLAY_STOPS, replayOn, replaySample, snapReplaySample } from "@/lib/platformReplay";
@@ -3098,6 +3098,7 @@ interface ServerRelayResult {
   dispatchStatus: Dispatch["status"];
   note: string | null;
   info: ServerInfo;
+  ec?: EcInfo | null;
 }
 
 /** POST one canonical event to the demo server relay. The server re-checks consent,
@@ -3123,15 +3124,21 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = (await res.json()) as { status: ServerInfo["status"]; http_status?: number | null; endpoint?: string | null; vendor_event_name?: string | null; payload?: unknown; note?: string | null };
     const dispatchStatus: Dispatch["status"] = data.status === "sent" ? "sent" : data.status === "failed" ? "blocked" : data.status === "dropped" ? "dropped" : "na";
+    // GA4 EC parity with the tag: relayed checkout user_data attaches EC;
+    // the recorded top-level MP user_data carries the hashed email.
+    const payloadUserData = (data.payload as { user_data?: { sha256_email_address?: string } } | undefined)?.user_data;
+    const ec: EcInfo | null = s.platform === "ga4" && params.user_data ? { attached: true, emPresent: Boolean(payloadUserData?.sha256_email_address), errors: [] } : null;
     return {
       status: data.status,
       dispatchStatus,
       note: data.note ?? null,
       info: { status: data.status, eventId, endpoint: data.endpoint ?? serverEndpointPreview(s), vendorEventName: data.vendor_event_name ?? null, httpStatus: data.http_status ?? null, payload: data.payload, note: data.note ?? null },
+      ec,
     };
   } catch (err) {
     const note = `Relay failed (${err instanceof Error ? err.message : String(err)}). Vendor API not called.`;
-    return { status: "failed", dispatchStatus: "blocked", note, info: { status: "failed", eventId, endpoint: serverEndpointPreview(s), note } };
+    const ec: EcInfo | null = s.platform === "ga4" && params.user_data ? { attached: true, emPresent: false, errors: [] } : null;
+    return { status: "failed", dispatchStatus: "blocked", note, info: { status: "failed", eventId, endpoint: serverEndpointPreview(s), note }, ec };
   }
 }
 
@@ -3148,6 +3155,7 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
     tests: null,
     server: { name, params: relayParams },
     note: `Sent via the server to ${vendor}.`,
+    ecAttached: !!gaUserData,
   };
 }
 
@@ -3156,9 +3164,9 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
   if (b.server) {
     const pendingInfo: ServerInfo = { status: "pending", eventId, endpoint: serverEndpointPreview(s) };
     void fireServerRelay(eventId, s, b.server.name, b.server.params).then((r) =>
-      onStatus(eventId, s.platform, { status: r.dispatchStatus, note: r.note, server: r.info }),
+      onStatus(eventId, s.platform, { status: r.dispatchStatus, note: r.note, server: r.info, ec: r.ec ?? null }),
     );
-    return { platform: s.platform, code: b.code, status: "pending", note: b.note ?? null, channel: "server", server: pendingInfo };
+    return { platform: s.platform, code: b.code, status: "pending", note: b.note ?? null, channel: "server", server: pendingInfo, ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
   }
   const ecForHit = (em?: string | null) => {
     if (!b.ecAttached) return {};
@@ -3273,7 +3281,7 @@ export function updateConsent(
     } else if (h.b.server) {
       // Server mode: still relay once so the server records (and drops) it.
       const d = execute(h.eventId, h.s, h.b);
-      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Declined: server recorded it as dropped, nothing sent." });
+      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Declined: server recorded it as dropped, nothing sent.", ec: d.ec ?? null });
     } else {
       onStatus(h.eventId, h.s.platform, { status: "dropped", note: "Discarded: visitor declined this consent category." });
     }
@@ -3291,7 +3299,7 @@ export function dispatchAll(eventId: string, name: string, params: Params, userD
       const a = allowed(s.platform);
       if (a === null) {
         held.push({ eventId, s, b: sb });
-        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until consent is answered.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) } };
+        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until consent is answered.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) }, ec: sb.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
       }
       return execute(eventId, s, sb);
     }

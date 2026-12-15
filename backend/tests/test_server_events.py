@@ -90,11 +90,25 @@ class BuilderTests(unittest.TestCase):
         self.assertNotIn("dummy-token", repr(built["body"]))
         params = built["body"]["events"][0]["params"]
         self.assertEqual(built["body"]["user_id"], "cust_demo_1042")
-        # MP user_data is top-level; inside params it fails validation as an unsupported struct.
-        self.assertEqual(built["body"]["user_data"]["sha256_email_address"], hashlib.sha256(b"budi@example.com").hexdigest())
-        self.assertNotIn("user_data", params)
+        # EC mirrors the browser tag: no relayed checkout user_data (pre-checkout
+        # events), no user_data sent, even with Config match rows saved.
+        self.assertNotIn("user_data", built["body"])
         self.assertEqual(params["items"][0]["quantity"], 7)
         self.assertNotIn("item_category", params["items"][0])  # absent fields are omitted, never null
+
+        # With relayed checkout user_data: hashed top-level (MP accepts only
+        # sha256_email_address/sha256_phone_number), plain values never forwarded.
+        checkout = {"email": "Budi@Example.com", "phone_number": "+6281234567890", "address": {"first_name": "Budi", "country": "ID"}}
+        built = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"}, params={**PURCHASE, "user_data": checkout})
+        self.assertEqual(built["body"]["user_data"]["sha256_email_address"], hashlib.sha256(b"budi@example.com").hexdigest())
+        self.assertEqual(built["body"]["user_data"]["sha256_phone_number"], hashlib.sha256(b"+6281234567890").hexdigest())
+        self.assertNotIn("user_data", built["body"]["events"][0]["params"])
+        self.assertNotIn("Budi@Example.com", repr(built["body"]))
+        self.assertNotIn("+6281234567890", repr(built["body"]))
+
+        # Toggle off: relayed user_data is not sent either.
+        built = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"}, params={**PURCHASE, "user_data": checkout}, user_data_enabled=False)
+        self.assertNotIn("user_data", built["body"])
 
     def test_ga4_consent_object_uses_ad_keys_only(self):
         built = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"}, consent={"advertising": False})
@@ -287,10 +301,37 @@ def test_collect_ga4_debug_sets_debug_mode_param(client):
         assert params["engagement_time_msec"] > 0
         assert params["s2s_event"] is True
         assert "user_data" not in params
+        assert "user_data" not in body["payload"]  # pre-checkout: EC not attached yet
         assert body["payload"]["consent"]["ad_user_data"] == "GRANTED"
         assert "dummy-secret-456" not in repr(body)
         # /mp/collect answers 204 even for a dummy secret (silently dropped by
         # Google); a network failure records failed instead. Either proves the call.
+        assert body["status"] in ("sent", "failed")
+    finally:
+        _restore(client, original)
+
+
+def test_collect_ga4_ec_hashes_relayed_checkout_user_data(client):
+    original = client.get("/config").json()
+    try:
+        client.put("/config", json=_payload([{"platform": "ga4", "analytics_id": "G-DEMO123456", "server_mode": True, "server_token": "dummy-secret-456", "user_data_enabled": True}]))
+        res = client.post(
+            "/collect",
+            json={
+                "platform": "ga4",
+                "event_id": "evt-ec-1",
+                "name": "purchase",
+                "params": {"value": 1118880, "currency": "IDR", "user_data": {"email": "Budi@Example.com", "phone_number": "+6281234567890"}},
+                "require_consent": False,
+                "identity": {"ga_client_id": "123.456"},
+            },
+        )
+        body = res.json()
+        assert body["payload"]["user_data"]["sha256_email_address"] == hashlib.sha256(b"budi@example.com").hexdigest()
+        assert body["payload"]["user_data"]["sha256_phone_number"] == hashlib.sha256(b"+6281234567890").hexdigest()
+        assert "user_data" not in body["payload"]["events"][0]["params"]
+        assert "Budi@Example.com" not in repr(body)
+        assert "+6281234567890" not in repr(body)
         assert body["status"] in ("sent", "failed")
     finally:
         _restore(client, original)

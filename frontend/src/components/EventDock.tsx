@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { AnimatePresence, motion, useDragControls } from "motion/react";
-import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, Fingerprint, GripHorizontal, GripVertical, History, Minus, RotateCcw, Route, ShieldBan, Terminal, Trash2 } from "lucide-react";
+import { Activity, Check, ChevronDown, Cookie, Copy, ExternalLink, Fingerprint, GripHorizontal, GripVertical, History, Minus, RotateCcw, Route, Server, ShieldBan, Terminal, Trash2 } from "lucide-react";
 import ConsentReplay from "@/components/ConsentReplay";
 import { toast } from "sonner";
 import { useShop } from "@/context/ShopContext";
@@ -90,17 +90,14 @@ function decodeGcdTitle(gcd: string): string | undefined {
 
 function StatusBar({ d, index }: { d: Dispatch; index: number }) {
   const st = displayState(d);
-  // EC badge lives in the row header beside the event name (aggregated across
-  // dispatches, like the GTG badge): see EventRow.ecBadge.
+  // Server/GTG/EC badges live in the row header beside the event name
+  // (aggregated across dispatches): see EventRow.serverBadge/gtgBadge/ecBadge.
   const decodedGcs = d.consentCodes ? decodeGcs(d.consentCodes.gcs) : null;
   return (
     <div className="mb-2 rounded-lg border border-white/5 bg-white/[0.03] px-3 py-2 text-[11px]" data-cookieless={d.cookieless || undefined} data-channel={d.channel ?? "browser"} data-testid={`event-log-item-${index}-net-${d.platform}`}>
       <div className="flex items-center gap-2">
         <StatusDot state={d.status} color={st.color} />
         <span className="font-medium" style={{ color: st.color }} data-testid={`event-log-item-${index}-net-status-${d.platform}`}>{st.label}</span>
-        {(d.channel === "server" || d.server) && (
-          <span className="rounded-full border border-[#2997FF]/40 bg-[#2997FF]/10 px-1.5 py-px text-[9px] font-medium text-[#64B5F6]" data-testid={`event-log-item-${index}-channel-${d.platform}`}>Server-side</span>
-        )}
         {d.server && d.server.httpStatus != null ? (
           <span className="ml-auto font-mono text-[#98989D]">HTTP {d.server.httpStatus}</span>
         ) : d.hit && (
@@ -175,6 +172,20 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
   const [tab, setTab] = useState<Platform | undefined>(evt.dispatches[0]?.platform);
   const [copied, setCopied] = useState(false);
   const current = evt.dispatches.find((d) => d.platform === tab) ?? evt.dispatches[0];
+  // Server badge beside the event name (same slot/style as GTG): aggregates
+  // this event's server-mode dispatches: green when the vendor API accepted
+  // the server send, red on rejection, amber when consent dropped it.
+  const serverBadge = (() => {
+    const serverDispatches = evt.dispatches.filter((d) => d.channel === "server" || d.server);
+    if (!serverDispatches.length) return null;
+    if (serverDispatches.some((d) => d.server?.status === "sent"))
+      return { label: "Via server", color: "#30D158", title: "Sent via the demo server to the vendor API" };
+    if (serverDispatches.some((d) => d.server?.status === "failed"))
+      return { label: "Server failed", color: "#FF453A", title: "Server send failed: the vendor API call was rejected or unreachable" };
+    if (serverDispatches.some((d) => d.server?.status === "dropped"))
+      return { label: "Server dropped", color: "#FF9F0A", title: "Consent denied: the server recorded the event as dropped and sent nothing" };
+    return { label: "Server-side", color: "#98989D", title: "Server-side measurement: the demo server sends this event to the vendor API" };
+  })();
   // GTG badge beside the event name: aggregates this event's Google dispatches:
   // green when any Google hit left via the first-party gateway path and landed.
   const gtgBadge = (() => {
@@ -231,6 +242,16 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
         <span className="max-w-[42%] shrink truncate rounded-md bg-[#D2A8FF]/10 px-2 py-0.5 font-mono text-xs font-medium text-[#D2A8FF]" data-testid={`event-log-item-name-${index}`}>
           {evt.name}
         </span>
+        {serverBadge && (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[9px] font-medium"
+            style={{ color: serverBadge.color, borderColor: `${serverBadge.color}66`, background: `${serverBadge.color}14` }}
+            title={serverBadge.title}
+            data-testid={`event-log-item-${index}-server-badge`}
+          >
+            <Server className="size-3" /> {serverBadge.label}
+          </span>
+        )}
         {gtgBadge && (
           <span
             className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[9px] font-medium"
