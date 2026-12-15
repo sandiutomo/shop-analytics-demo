@@ -922,8 +922,10 @@ function serverInstallCode(s: PlatformSetting, id: string): string {
     return `${head}\n# server (Python) - TikTok Events API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {\n    "event_source": "web", "event_source_id": "${id}",\n    "data": [{"event": "Purchase", "event_id": ORDER_EVENT_ID, "event_time": int(time.time()),\n              "user": {"email": sha256("customer@example.com"), "ttclid": TTCLID_FROM_URL},\n              "properties": {"value": 1118880, "currency": "IDR", "contents": [{"content_id": "1", "content_name": "Aura Product", "quantity": 7, "price": 159840}]},\n              "page": {"url": "https://your-shop.example/thank-you/ORDER_ID"}}],\n}\nrequests.post("https://business-api.tiktok.com/openapi/v1.3/event/track/", headers={"Access-Token": "<TIKTOK_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
   }
   if (s.platform === "ga4") {
-    const ga4Url = `https://www.google-analytics.com/${s.debug_mode ? "debug/" : ""}mp/collect`;
-    return `${head}\n# server (Python) - GA4 Measurement Protocol${s.debug_mode ? " (debug endpoint: DebugView only, excluded from reports)" : ""}\nimport requests\n\npayload = {\n    "client_id": CLIENT_ID,  # normally the _ga cookie value; the demo mints a stable one when no tag loads\n    "events": [{"name": "purchase", "params": {"transaction_id": "ORD-...", "value": 1118880, "currency": "IDR", "items": [{"item_id": "1", "item_name": "Aura Product", "price": 159840, "quantity": 7}]}}],\n}\nrequests.post("${ga4Url}", params={"measurement_id": "${id}", "api_secret": "<GA4_API_SECRET>"}, json=payload, timeout=5)`;
+    // DebugView needs debug_mode (+ engagement_time_msec) in the params on the
+    // regular /mp/collect endpoint. /debug/mp/collect is validation-only.
+    const debugParams = s.debug_mode ? ', "debug_mode": true, "engagement_time_msec": 100' : "";
+    return `${head}\n# server (Python) - GA4 Measurement Protocol${s.debug_mode ? " (debug_mode params: shows in DebugView, excluded from reports)" : ""}\nimport requests\n\npayload = {\n    "client_id": CLIENT_ID,  # normally the _ga cookie value; the demo mints a stable one when no tag loads\n    "events": [{"name": "purchase", "params": {"transaction_id": "ORD-...", "value": 1118880, "currency": "IDR"${debugParams}, "items": [{"item_id": "1", "item_name": "Aura Product", "price": 159840, "quantity": 7}]}}],\n}\nrequests.post("https://www.google-analytics.com/mp/collect", params={"measurement_id": "${id}", "api_secret": "<GA4_API_SECRET>"}, json=payload, timeout=5)`;
   }
   return `${head}\n# server (Python) - Mixpanel Ingest API (the project token is the ID below; no separate secret)\nimport requests\n\npayload = [{"event": "purchase", "properties": {\n    "token": "${id}", "distinct_id": USER_ID, "$insert_id": ORDER_EVENT_ID,\n    "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...",\n}}]\nrequests.post("https://api.mixpanel.com/ingest", json=payload, timeout=5)`;
 }
@@ -3053,7 +3055,7 @@ export const serverEndpointPreview = (s: PlatformSetting): string => {
   switch (s.platform) {
     case "fbpixel": return `https://graph.facebook.com/v21.0/${s.analytics_id}/events?access_token=***`;
     case "tiktok": return "https://business-api.tiktok.com/openapi/v1.3/event/track/ (Access-Token header)";
-    case "ga4": return `https://www.google-analytics.com/${s.debug_mode ? "debug/" : ""}mp/collect?measurement_id=${s.analytics_id}&api_secret=***`;
+    case "ga4": return `https://www.google-analytics.com/mp/collect?measurement_id=${s.analytics_id}&api_secret=***`;
     case "mixpanel": return "https://api.mixpanel.com/ingest";
     default: return "";
   }

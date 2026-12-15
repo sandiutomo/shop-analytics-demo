@@ -39,7 +39,10 @@ describe("server installCode", () => {
   it("endpoint previews redact credentials", () => {
     expect(serverEndpointPreview({ platform: "fbpixel", analytics_id: "123", server_mode: true, server_token: "tok-secret-123" })).toContain("access_token=***");
     expect(serverEndpointPreview({ platform: "ga4", analytics_id: "G-1", server_mode: true, server_token: "tok-secret-123" })).toContain("api_secret=***");
-    expect(serverEndpointPreview({ platform: "ga4", analytics_id: "G-1", server_mode: true, debug_mode: true })).toContain("/debug/mp/collect");
+    // Debug still posts to the regular collection endpoint; debug_mode rides in the params.
+    expect(serverEndpointPreview({ platform: "ga4", analytics_id: "G-1", server_mode: true, debug_mode: true })).toContain("/mp/collect");
+    expect(serverEndpointPreview({ platform: "ga4", analytics_id: "G-1", server_mode: true, debug_mode: true })).not.toContain("/debug/mp/collect");
+    expect(installCode({ platform: "ga4", analytics_id: "G-DEMO123", server_mode: true, debug_mode: true }, user)).toContain('"debug_mode": true');
     expect(serverEndpointPreview({ platform: "fbpixel", analytics_id: "123", server_mode: true, server_token: "tok-secret-123" })).not.toContain("tok-secret-123");
   });
 

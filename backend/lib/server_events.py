@@ -34,7 +34,6 @@ TIKTOK_STANDARD = {
 META_ENDPOINT = "https://graph.facebook.com/v21.0/{pixel_id}/events"
 TIKTOK_ENDPOINT = "https://business-api.tiktok.com/openapi/v1.3/event/track/"
 GA4_ENDPOINT = "https://www.google-analytics.com/mp/collect"
-GA4_DEBUG_ENDPOINT = "https://www.google-analytics.com/debug/mp/collect"
 MIXPANEL_ENDPOINT = "https://api.mixpanel.com/ingest"
 
 
@@ -277,6 +276,17 @@ def build_send(
                 }
             )
         mp_params = {k: v for k, v in rest.items()}
+        if debug:
+            # DebugView visibility comes from event params on the regular
+            # /mp/collect endpoint (debug_mode + a positive engagement_time_msec),
+            # per Google's verify-implementation guide. The /debug/mp/collect
+            # endpoint is only the validation server: it discards the hit and
+            # does not validate api_secret/measurement_id, so posting there
+            # earns a 200 yet nothing ever appears in DebugView or reports.
+            mp_params["debug_mode"] = True
+            engagement = mp_params.get("engagement_time_msec")
+            if not isinstance(engagement, (int, float)) or engagement <= 0:
+                mp_params["engagement_time_msec"] = 100
         if mp_items:
             mp_params["items"] = mp_items
         if hashed.get("em") or hashed.get("ph"):
@@ -289,12 +299,9 @@ def build_send(
         body = {"client_id": client_id, "events": [{"name": name, "params": mp_params}]}
         if identity.get("user_id"):
             body["user_id"] = identity["user_id"]
-        # Debug mode posts to the debug endpoint: hits land in DebugView and are
-        # excluded from reports, exactly like browser debug_mode.
-        base = GA4_DEBUG_ENDPOINT if debug else GA4_ENDPOINT
-        endpoint = f"{base}?measurement_id={analytics_id}&api_secret=***" if token else f"{base}?measurement_id={analytics_id}"
+        endpoint = f"{GA4_ENDPOINT}?measurement_id={analytics_id}&api_secret=***" if token else f"{GA4_ENDPOINT}?measurement_id={analytics_id}"
         return {
-            "url": base,
+            "url": GA4_ENDPOINT,
             "query": {"measurement_id": analytics_id, "api_secret": token or ""},
             "headers": {},
             "body": body,
@@ -324,6 +331,8 @@ async def send_built(built: dict, transport=None):
 
     A dummy/invalid token simply earns the vendor's real 4xx: that response is the
     demo's truth, recorded by the caller. Network failure returns (None, message).
+    Note GA4 /mp/collect always answers 204, so acceptance there is not proof the
+    hit was ingested (a wrong api_secret is silently dropped by Google).
     """
     try:
         async with httpx.AsyncClient(timeout=5.0, transport=transport) as client:

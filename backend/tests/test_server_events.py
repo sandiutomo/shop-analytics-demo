@@ -93,11 +93,23 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(params["user_data"]["sha256_email_address"], hashlib.sha256(b"budi@example.com").hexdigest())
         self.assertEqual(params["items"][0]["quantity"], 7)
 
-    def test_ga4_debug_posts_to_debug_endpoint(self):
+    def test_ga4_debug_sets_debug_mode_param_on_regular_endpoint(self):
+        # /debug/mp/collect is the validation server only (discards hits, never
+        # checks the secret/ID). DebugView visibility instead needs debug_mode
+        # plus a positive engagement_time_msec in the params sent to /mp/collect.
         built = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"}, debug=True)
-        self.assertEqual(built["url"], "https://www.google-analytics.com/debug/mp/collect")
-        self.assertIn("/debug/mp/collect?measurement_id=G-DEMO123456&api_secret=***", built["endpoint"])
+        self.assertEqual(built["url"], "https://www.google-analytics.com/mp/collect")
+        self.assertIn("/mp/collect?measurement_id=G-DEMO123456&api_secret=***", built["endpoint"])
+        self.assertNotIn("/debug/mp/collect", built["endpoint"])
         self.assertEqual(built["query"], {"measurement_id": "G-DEMO123456", "api_secret": "dummy-token"})
+        params = built["body"]["events"][0]["params"]
+        self.assertIs(params["debug_mode"], True)
+        self.assertGreater(params["engagement_time_msec"], 0)
+
+    def test_ga4_without_debug_has_no_debug_mode_param(self):
+        built = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"})
+        params = built["body"]["events"][0]["params"]
+        self.assertNotIn("debug_mode", params)
 
     def test_mixpanel_ingest_shape(self):
         built = _build("mixpanel", analytics_id="demo-project-token", identity={"distinct_id": "cust_demo_1042"})
@@ -233,7 +245,7 @@ def test_collect_consent_denied_is_dropped_without_send(client):
         _restore(client, original)
 
 
-def test_collect_ga4_debug_uses_debug_endpoint(client):
+def test_collect_ga4_debug_sets_debug_mode_param(client):
     original = client.get("/config").json()
     try:
         client.put("/config", json=_payload([{"platform": "ga4", "analytics_id": "G-DEMO123456", "server_mode": True, "server_token": "dummy-secret-456", "debug_mode": True}]))
@@ -249,10 +261,16 @@ def test_collect_ga4_debug_uses_debug_endpoint(client):
             },
         )
         body = res.json()
-        assert "/debug/mp/collect" in body["endpoint"]
+        # Regular collection endpoint (never the validation-only /debug/ one),
+        # with debug_mode carried in the event params so DebugView can show it.
+        assert "/mp/collect" in body["endpoint"]
+        assert "/debug/mp/collect" not in body["endpoint"]
+        params = body["payload"]["events"][0]["params"]
+        assert params["debug_mode"] is True
+        assert params["engagement_time_msec"] > 0
         assert "dummy-secret-456" not in repr(body)
-        # The debug endpoint is validation-only: Google may answer 200 even for a
-        # dummy secret, so either an accepted or a rejected call proves the routing.
+        # /mp/collect answers 204 even for a dummy secret (silently dropped by
+        # Google); a network failure records failed instead. Either proves the call.
         assert body["status"] in ("sent", "failed")
     finally:
         _restore(client, original)

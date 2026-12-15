@@ -305,7 +305,7 @@ export default function Config() {
       // Browser-only settings are not sent in Server mode (no tag runs them).
       session_replay: !serverOn && p in REPLAY_DEFAULT ? draft[p].replay : null,
       replay_sample: !serverOn && p in REPLAY_DEFAULT ? draft[p].sample : null,
-      // GA4 debug stays live in Server mode: it routes Measurement Protocol to the debug endpoint.
+      // GA4 debug stays live in Server mode: the backend adds debug_mode params to Measurement Protocol.
       debug_mode: debugSupported(p) && (!serverOn || p === "ga4") ? draft[p].debug : null,
       user_data_enabled: userDataSupported(p) ? draft[p].userData : null,
       autocapture_options: !serverOn && autocaptureSupported(p) ? draft[p].autocapture : null,
