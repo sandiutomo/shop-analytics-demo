@@ -89,7 +89,9 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   // Even with the Ad Blocker Simulator blocking Meta in the browser, the server send happens.
   await page.addInitScript(() => localStorage.setItem('aura.adblock.sim', JSON.stringify(['fbpixel'])));
 
-  await page.goto('/shop');
+  // Landing click ID: SPA navigation drops the query, Server mode persists it
+  // (like the _fbc cookie Browser mode would set) so purchase keeps fbc.
+  await page.goto('/shop?fbclid=probe12345');
   await waitForAppReady(page);
 
   // Collapse the EventDock so its panel cannot intercept page clicks.
@@ -148,8 +150,9 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   // Payload carries SHA-256 hashes only, and the order's real total (server-enriched).
   const payloadText = await serverBlock.locator('pre').textContent();
   expect(payloadText).not.toContain('budi@example.com');
-  const payload = JSON.parse(payloadText ?? '{}') as { data: { user_data: { em: string[] }; custom_data: { value: number } }[] };
+  const payload = JSON.parse(payloadText ?? '{}') as { data: { user_data: { em: string[]; fbc?: string }; custom_data: { value: number } }[] };
   expect(payload.data[0].user_data.em[0]).toMatch(/^[0-9a-f]{64}$/);
+  expect(payload.data[0].user_data.fbc).toMatch(/^fb\.1\.\d+\.probe12345$/);
   const receiptTotal = Number((await page.getByTestId('thank-you-total').textContent())?.replace(/[^0-9]/g, ''));
   expect(payload.data[0].custom_data.value).toBe(receiptTotal);
 

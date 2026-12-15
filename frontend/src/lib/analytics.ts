@@ -3077,16 +3077,30 @@ function serverStorageId(key: string): string {
  *  landing URL, any cookies a previous Browser-mode visit left, and demo-minted
  *  stable IDs (GA4 client_id / Mixpanel distinct_id). SDK cookies (_fbp/_ga) will
  *  normally be absent in pure Server mode: that weaker matching is part of the lesson. */
+/** Click ID from the landing URL, persisted like the SDK cookies Browser mode
+ *  would set, so later SPA events (purchase) keep the click attribution. */
+function persistedClickId(param: string, storageKey: string): string | null {
+  const fromUrl = new URLSearchParams(window.location.search).get(param);
+  try {
+    if (fromUrl) {
+      localStorage.setItem(storageKey, fromUrl);
+      return fromUrl;
+    }
+    return localStorage.getItem(storageKey);
+  } catch {
+    return fromUrl;
+  }
+}
+
 function serverIdentityHints() {
-  const q = new URLSearchParams(window.location.search);
   const gaCookie = readCookie("_ga");
   const gaClientId = gaCookie && gaCookie.includes(".") ? gaCookie.split(".").slice(2).join(".") : null;
   return {
     fbp: readCookie("_fbp"),
     fbc: readCookie("_fbc"),
     ttp: readCookie("_ttp"),
-    ttclid: q.get("ttclid"),
-    fbclid: q.get("fbclid"),
+    ttclid: persistedClickId("ttclid", "aura.server.ttclid"),
+    fbclid: persistedClickId("fbclid", "aura.server.fbclid"),
     ga_client_id: gaClientId || serverStorageId("aura.server.client_id"),
     distinct_id: (userProps.user_id as string | undefined) || serverStorageId("aura.server.anonymous_id"),
     user_id: (userProps.user_id as string | undefined) ?? null,
