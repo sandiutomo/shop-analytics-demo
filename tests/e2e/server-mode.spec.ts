@@ -235,3 +235,43 @@ test('GA4 Server mode: enhanced conversions start at checkout', async ({ page })
   expect(gaPayload.events[0].params.s2s_event).toBe(true);
   expect(await page.content()).not.toContain('dummy-secret-123');
 });
+
+test('Mixpanel Server mode: events relay to the Track API, no SDK', async ({ page }) => {
+  await putTestConfig(page, [{ platform: 'mixpanel', analytics_id: 'demo-project-token', server_mode: true }], { requireConsent: false });
+
+  await page.goto('/shop');
+  await waitForAppReady(page);
+  await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => typeof (window as unknown as Record<string, unknown>).mixpanel)).toBe('undefined');
+
+  // The newest shop event (view_item_list, or its page_view) carries the relay.
+  const names = page.locator('[data-testid^="event-log-item-name-"]');
+  await expect.poll(async () => names.count(), { timeout: 15_000 }).toBeGreaterThan(0);
+  let idx = -1;
+  for (let i = 0; i < (await names.count()); i++) {
+    const text = (await names.nth(i).textContent())?.trim();
+    if (text === 'view_item_list' || text === 'page_view') {
+      idx = i;
+      break;
+    }
+  }
+  expect(idx).toBeGreaterThanOrEqual(0);
+
+  const light = page.getByTestId(`event-log-item-${idx}-light-mixpanel`);
+  await expect(light).toHaveAttribute('data-channel', 'server');
+  await expect.poll(async () => light.getAttribute('data-server-status'), { timeout: 30_000 }).toMatch(/^(sent|failed)$/);
+
+  const rowToggle = page.getByTestId(`event-log-item-toggle-${idx}`);
+  await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
+  const serverBlock = page.getByTestId(`event-log-item-${idx}-server-mixpanel`);
+  await expect(serverBlock).toContainText('api.mixpanel.com/track');
+  const payloadText = await serverBlock.locator('pre').textContent();
+  const payload = JSON.parse(payloadText ?? '{}') as {
+    event: string;
+    properties: { token: string; distinct_id: string; $insert_id: string; s2s_event: boolean };
+  };
+  expect(payload.properties.token).toBe('demo-project-token');
+  expect(payload.properties.$insert_id.length).toBeGreaterThan(0);
+  expect(payload.properties.s2s_event).toBe(true);
+});

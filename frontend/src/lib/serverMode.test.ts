@@ -34,7 +34,8 @@ describe("server installCode", () => {
   it("shows each vendor API endpoint in Server mode", () => {
     expect(installCode({ platform: "tiktok", analytics_id: "C4DEMO", server_mode: true }, user)).toContain("business-api.tiktok.com/openapi/v1.3/event/track/");
     expect(installCode({ platform: "ga4", analytics_id: "G-DEMO123", server_mode: true }, user)).toContain("google-analytics.com/mp/collect");
-    expect(installCode({ platform: "mixpanel", analytics_id: "proj-token", server_mode: true }, user)).toContain("api.mixpanel.com/ingest");
+    expect(installCode({ platform: "mixpanel", analytics_id: "proj-token", server_mode: true }, user)).toContain("api.mixpanel.com/track");
+    expect(installCode({ platform: "mixpanel", analytics_id: "proj-token", server_mode: true }, user)).toContain("base64");
   });
 
   it("endpoint previews redact credentials", () => {

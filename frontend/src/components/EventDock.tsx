@@ -59,7 +59,11 @@ const MAX_DOCK_WIDTH = 720;
  *  stays empty in this state. */
 function displayState(d: Dispatch): { color: string; label: string; pulse?: boolean } {
   if (d.channel === "server" || d.server) {
-    switch (d.server?.status) {
+    // Held events are not sending yet; consent rows carry channel=server with
+    // no server info and no send. Neither is the yellow "sending" state.
+    if (d.status === "held") return { color: "#8E8E93", label: "Held: awaiting consent", pulse: true };
+    if (!d.server) return STATE[d.status];
+    switch (d.server.status) {
       case "sent": return { color: "#30D158", label: "Sent via server" };
       case "failed": return { color: "#FF453A", label: "Server send failed" };
       case "dropped": return { color: "#FF453A", label: "Not sent: consent declined" };
@@ -176,7 +180,8 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
   // this event's server-mode dispatches: green when the vendor API accepted
   // the server send, red on rejection, amber when consent dropped it.
   const serverBadge = (() => {
-    const serverDispatches = evt.dispatches.filter((d) => d.channel === "server" || d.server);
+    // Require server info so the consent_update row (channel only, no send) gets no badge.
+    const serverDispatches = evt.dispatches.filter((d) => d.server);
     if (!serverDispatches.length) return null;
     if (serverDispatches.some((d) => d.server?.status === "sent"))
       return { label: "Via server", color: "#30D158", title: "Sent via the demo server to the vendor API" };

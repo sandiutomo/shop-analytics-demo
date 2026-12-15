@@ -6,7 +6,9 @@ token the real vendor API rejects the call, so the relay records `failed`.
 """
 
 import asyncio
+import base64
 import hashlib
+import json
 import unittest
 
 import httpx
@@ -122,7 +124,7 @@ class BuilderTests(unittest.TestCase):
         ga4 = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"})
         self.assertIs(ga4["body"]["events"][0]["params"]["s2s_event"], True)
         mixpanel = _build("mixpanel", analytics_id="demo-project-token")
-        self.assertIs(mixpanel["body"][0]["properties"]["s2s_event"], True)
+        self.assertIs(mixpanel["body"]["properties"]["s2s_event"], True)
 
     def test_ga4_debug_sets_debug_mode_param_on_regular_endpoint(self):
         # /debug/mp/collect is the validation server only (discards hits, never
@@ -142,12 +144,18 @@ class BuilderTests(unittest.TestCase):
         params = built["body"]["events"][0]["params"]
         self.assertNotIn("debug_mode", params)
 
-    def test_mixpanel_ingest_shape(self):
+    def test_mixpanel_track_shape(self):
+        # /track takes form data=<base64 JSON event>; /ingest is the bulk multipart
+        # upload API and rejects single JSON events with a 400.
         built = _build("mixpanel", analytics_id="demo-project-token", identity={"distinct_id": "cust_demo_1042"})
-        props = built["body"][0]["properties"]
+        self.assertEqual(built["url"], "https://api.mixpanel.com/track")
+        props = built["body"]["properties"]
         self.assertEqual(props["token"], "demo-project-token")
         self.assertEqual(props["distinct_id"], "cust_demo_1042")
         self.assertEqual(props["$insert_id"], "evt-test-1")
+        decoded = json.loads(base64.b64decode(built["form"]["data"]))
+        self.assertEqual(decoded, built["body"])
+        self.assertEqual(built["ok_text"], "1")
 
 
 class SenderTests(unittest.TestCase):
@@ -159,6 +167,14 @@ class SenderTests(unittest.TestCase):
 
         status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(handler)))
         self.assertEqual((status, error), (400, None))
+
+    def test_mixpanel_track_zero_body_is_rejection(self):
+        # Track answers HTTP 200 with body "0" on rejection, "1" on accept.
+        built = _build("mixpanel", analytics_id="demo-project-token")
+        status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(lambda r: httpx.Response(200, text="0"))))
+        self.assertEqual((status, error), (400, None))
+        status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(lambda r: httpx.Response(200, text="1"))))
+        self.assertEqual((status, error), (200, None))
 
     def test_network_failure_is_returned_not_raised(self):
         built = _build("fbpixel")
@@ -332,6 +348,36 @@ def test_collect_ga4_ec_hashes_relayed_checkout_user_data(client):
         assert "user_data" not in body["payload"]["events"][0]["params"]
         assert "Budi@Example.com" not in repr(body)
         assert "+6281234567890" not in repr(body)
+        assert body["status"] in ("sent", "failed")
+    finally:
+        _restore(client, original)
+
+
+def test_collect_mixpanel_relays_to_track_api(client):
+    original = client.get("/config").json()
+    try:
+        client.put("/config", json=_payload([{"platform": "mixpanel", "analytics_id": "demo-project-token", "server_mode": True}]))
+        res = client.post(
+            "/collect",
+            json={
+                "platform": "mixpanel",
+                "event_id": "evt-mp-1",
+                "name": "purchase",
+                "params": {"transaction_id": "ORD-MP-1", "value": 1118880, "currency": "IDR"},
+                "require_consent": False,
+                "identity": {"distinct_id": "cust_demo_1042"},
+            },
+        )
+        body = res.json()
+        assert body["endpoint"] == "https://api.mixpanel.com/track"
+        assert body["payload"]["event"] == "purchase"
+        props = body["payload"]["properties"]
+        assert props["token"] == "demo-project-token"
+        assert props["distinct_id"] == "cust_demo_1042"
+        assert props["$insert_id"] == "evt-mp-1"
+        assert props["s2s_event"] is True
+        # Track accepts any non-empty token syntactically (200/"1") and drops it
+        # server-side; a network failure records failed instead. Either proves the call.
         assert body["status"] in ("sent", "failed")
     finally:
         _restore(client, original)

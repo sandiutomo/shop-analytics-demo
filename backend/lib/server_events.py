@@ -1,4 +1,4 @@
-"""Server-side measurement senders (Meta CAPI, TikTok Events API, GA4 MP, Mixpanel Ingest).
+"""Server-side measurement senders (Meta CAPI, TikTok Events API, GA4 MP, Mixpanel Track).
 
 Builders are pure functions: canonical demo event + params in, vendor HTTP request out.
 A token is never placed in a recorded payload: Meta/GA4 tokens ride the request URL and
@@ -6,7 +6,9 @@ the redacted endpoint replaces them with ***. Dummy tokens are sent as-is: the v
 rejects them, exactly like a fake pixel ID in the browser.
 """
 
+import base64
 import hashlib
+import json
 import re
 import time
 from typing import Optional
@@ -34,7 +36,7 @@ TIKTOK_STANDARD = {
 META_ENDPOINT = "https://graph.facebook.com/v21.0/{pixel_id}/events"
 TIKTOK_ENDPOINT = "https://business-api.tiktok.com/openapi/v1.3/event/track/"
 GA4_ENDPOINT = "https://www.google-analytics.com/mp/collect"
-MIXPANEL_ENDPOINT = "https://api.mixpanel.com/ingest"
+MIXPANEL_ENDPOINT = "https://api.mixpanel.com/track"
 
 
 def _sha256(value: str) -> str:
@@ -350,7 +352,9 @@ def build_send(
             "endpoint": endpoint,
         }
 
-    # mixpanel: Ingest API. The project token is the analytics_id itself (already in the browser snippet).
+    # mixpanel: Track API, the single-event server endpoint the SDKs use. It takes
+    # form field data=<base64 JSON event>. /ingest is the bulk multipart upload API
+    # and rejects single JSON events. Project token is the analytics_id itself.
     distinct_id = identity.get("distinct_id") or identity.get("user_id") or event_id
     properties = {
         "token": analytics_id,
@@ -364,8 +368,9 @@ def build_send(
         properties["items"] = items
     if page_url:
         properties["$current_url"] = page_url
-    body = [{"event": name, "properties": properties}]
-    return {"url": MIXPANEL_ENDPOINT, "query": {}, "headers": {}, "body": body, "vendor_event_name": name, "endpoint": MIXPANEL_ENDPOINT}
+    body = {"event": name, "properties": properties}
+    form = {"data": base64.b64encode(json.dumps(body).encode()).decode()}
+    return {"url": MIXPANEL_ENDPOINT, "query": {}, "headers": {}, "form": form, "body": body, "ok_text": "1", "vendor_event_name": name, "endpoint": MIXPANEL_ENDPOINT}
 
 
 async def send_built(built: dict, transport=None):
@@ -378,7 +383,14 @@ async def send_built(built: dict, transport=None):
     """
     try:
         async with httpx.AsyncClient(timeout=5.0, transport=transport) as client:
-            res = await client.post(built["url"], params=built.get("query") or None, headers=built.get("headers") or None, json=built["body"])
+            if built.get("form"):
+                res = await client.post(built["url"], params=built.get("query") or None, headers=built.get("headers") or None, data=built["form"])
+            else:
+                res = await client.post(built["url"], params=built.get("query") or None, headers=built.get("headers") or None, json=built["body"])
+        # Mixpanel Track answers HTTP 200 with body "0" on rejection ("1" on accept):
+        # normalize a mismatch to 400 so the recorder marks it failed, not sent.
+        if built.get("ok_text") is not None and res.text.strip() != built["ok_text"]:
+            return 400, None
         return res.status_code, None
     except Exception as exc:  # vendor unreachable/timeout/DNS: the shop flow must not break
         return None, f"{type(exc).__name__}: {exc}"[:300]

@@ -927,7 +927,7 @@ function serverInstallCode(s: PlatformSetting, id: string): string {
     const debugParams = s.debug_mode ? ', "debug_mode": true, "engagement_time_msec": 100' : "";
     return `${head}\n# server (Python) - GA4 Measurement Protocol${s.debug_mode ? " (debug_mode params: shows in DebugView, excluded from reports)" : ""}\nimport requests\n\npayload = {\n    "client_id": CLIENT_ID,  # normally the _ga cookie value; the demo mints a stable one when no tag loads\n    "events": [{"name": "purchase", "params": {"s2s_event": true, "transaction_id": "ORD-...", "value": 1118880, "currency": "IDR"${debugParams}, "items": [{"item_id": "1", "item_name": "Aura Product", "price": 159840, "quantity": 7}]}}],\n}\nrequests.post("https://www.google-analytics.com/mp/collect", params={"measurement_id": "${id}", "api_secret": "<GA4_API_SECRET>"}, json=payload, timeout=5)`;
   }
-  return `${head}\n# server (Python) - Mixpanel Ingest API (the project token is the ID below; no separate secret)\nimport requests\n\npayload = [{"event": "purchase", "properties": {\n    "token": "${id}", "distinct_id": USER_ID, "$insert_id": ORDER_EVENT_ID,\n    "s2s_event": true, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...",\n}}]\nrequests.post("https://api.mixpanel.com/ingest", json=payload, timeout=5)`;
+  return `${head}\n# server (Python) - Mixpanel Track API (the project token is the ID below; no separate secret)\nimport base64, json, requests\n\npayload = {"event": "purchase", "properties": {\n    "token": "${id}", "distinct_id": USER_ID, "$insert_id": ORDER_EVENT_ID,\n    "s2s_event": true, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...",\n}}\nrequests.post("https://api.mixpanel.com/track", data={"data": base64.b64encode(json.dumps(payload).encode()).decode()}, timeout=5)`;
 }
 
 function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean, gatewayUrl: string | null, match: Params): string {
@@ -3056,7 +3056,7 @@ export const serverEndpointPreview = (s: PlatformSetting): string => {
     case "fbpixel": return `https://graph.facebook.com/v21.0/${s.analytics_id}/events?access_token=***`;
     case "tiktok": return "https://business-api.tiktok.com/openapi/v1.3/event/track/ (Access-Token header)";
     case "ga4": return `https://www.google-analytics.com/mp/collect?measurement_id=${s.analytics_id}&api_secret=***`;
-    case "mixpanel": return "https://api.mixpanel.com/ingest";
+    case "mixpanel": return "https://api.mixpanel.com/track";
     default: return "";
   }
 };
@@ -3148,7 +3148,7 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
   const gaUserData = s.platform === "ga4" ? attachableUserData(s, name === "purchase" && userData ? userData : activeUserData) : undefined;
   const relayParams: Params = gaUserData ? { ...params, user_data: gaUserData } : params;
   const displayParams: Params = gaUserData ? { ...params, user_data: "[checkout user data: sent to the server, hashed before forwarding]" } : params;
-  const vendor = s.platform === "fbpixel" ? "Meta Conversions API" : s.platform === "tiktok" ? "TikTok Events API" : s.platform === "ga4" ? "GA4 Measurement Protocol" : "Mixpanel Ingest API";
+  const vendor = s.platform === "fbpixel" ? "Meta Conversions API" : s.platform === "tiktok" ? "TikTok Events API" : s.platform === "ga4" ? "GA4 Measurement Protocol" : "Mixpanel Track API";
   return {
     code: `// No ${PLATFORM_META[s.platform].short} tag loads. The event is relayed to the server, which sends it to ${vendor}.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
     run: () => undefined,
