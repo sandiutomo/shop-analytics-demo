@@ -511,18 +511,18 @@ export default function Config() {
           </div>
           <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">
             {draft[p].server
-              ? `No ${meta.short} tag loads. The demo server sends each event to the vendor API, so blockers can't stop it. Matching is weaker without cookies; consent is checked again on the server.${p === "ga4" ? " Google Tag Gateway does not apply: it only proxies browser tags." : ""}`
-              : "The tag loads in the browser and sends events itself. Pick one delivery, never both."}
+              ? `No ${meta.short} tag loads. Events are sent via the demo server to the vendor API.${p === "ga4" ? " Google Tag Gateway does not apply: Measurement Protocol bypasses the browser." : ""}`
+              : "The tag loads via SDK in the browser and sends events itself."}
           </p>
           {draft[p].server && p !== "mixpanel" && (
             <div className="mt-1.5">
               <Label htmlFor={`server-token-${p}`} className="text-xs text-[#6E6E73]">{SERVER_TOKEN_LABEL[p]} (optional)</Label>
-              <Input id={`server-token-${p}`} type="password" autoComplete="off" value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved on the server: leave blank to keep it" : "Paste a token (a dummy token is accepted: the vendor will reject it)"} className="mt-1 h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
-              <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Saved on the server only, never shown again. A dummy token works here too: the vendor rejects the call, just like a fake pixel ID in the browser.</p>
+              <Input id={`server-token-${p}`} type="password" autoComplete="off" value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : "Paste token"} className="mt-1 h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
+              <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Saved on the server only, never shown again.</p>
             </div>
           )}
           {draft[p].server && p === "mixpanel" && (
-            <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">No token needed: server ingest uses the project token (the ID above).</p>
+            <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">No token needed: the ID above is the token.</p>
           )}
         </div>
       )}
@@ -536,7 +536,7 @@ export default function Config() {
         <div className={`${TOGGLE_ROW_CLASS} ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
-            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={isServer ? "Server-side: the demo server SHA-256 hashes Customer match data before sending." : USER_DATA_ROW_HINT[p]}>{isServer ? "Server-side: the demo server SHA-256 hashes Customer match data before sending to the vendor. Sent only with consent." : USER_DATA_ROW_HINT[p]}</p>
+            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={isServer ? "Server-side: match data is SHA-256 hashed before sending." : USER_DATA_ROW_HINT[p]}>{isServer ? "Server-side: match data is SHA-256 hashed before sending." : USER_DATA_ROW_HINT[p]}</p>
           </div>
           <MiniSwitch checked={draft[p].userData} ariaLabel={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))} testId={`config-userdata-switch-${p}`} />
         </div>
@@ -1014,7 +1014,7 @@ export default function Config() {
               {!enabledGoogleTags && (
                 <p className="mt-2 text-xs text-[#86868B]" data-testid="config-google-tag-gateway-hint">
                   {ga4ServerOnly
-                    ? "GA4 in Server mode sends via Measurement Protocol, which bypasses the browser: the gateway has nothing to proxy. Use GTM, Google Ads, or GA4 in Browser mode."
+                    ? "Unavailable while GA4 is in Server mode."
                     : "Enable GA4, GTM, or Google Ads to turn this on."}
                 </p>
               )}

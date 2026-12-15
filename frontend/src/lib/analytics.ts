@@ -914,7 +914,7 @@ export function installCode(s: PlatformSetting, user: Params, consentMode = fals
 /** Server-side install code for the Config preview when Server mode is on.
  *  Tokens are placeholders on purpose: real credentials live only on the server. */
 function serverInstallCode(s: PlatformSetting, id: string): string {
-  const head = `<!-- Server-side measurement: no ${PLATFORM_META[s.platform].short} tag is loaded in the browser. Your server sends events to the vendor API instead, so ad blockers cannot stop them. Keep the access token on the server only; never paste it into a page. A dummy token is stored the same way, but the vendor API will reject the call: that rejection is real, not simulated. -->`;
+  const head = `<!-- Server-side: no ${PLATFORM_META[s.platform].short} tag loads in the browser. Events are sent from your server to the vendor API. Keep the token on the server only. -->`;
   if (s.platform === "fbpixel") {
     return `${head}\n# server (Python) - Meta Conversions API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {"data": [{\n    "event_name": "Purchase", "event_time": int(time.time()), "event_id": ORDER_EVENT_ID,\n    "action_source": "website", "event_source_url": "https://your-shop.example/thank-you/ORDER_ID",\n    "user_data": {"em": [sha256("customer@example.com")], "ph": [sha256("6281234567890")]},  # normalized, then SHA-256 hashed on the server\n    "custom_data": {"value": 1118880, "currency": "IDR", "content_ids": ["1"], "contents": [{"id": "1", "quantity": 7, "item_price": 159840}]},\n}]}\nrequests.post("https://graph.facebook.com/v21.0/${id}/events", params={"access_token": "<META_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
   }
@@ -3127,7 +3127,7 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
       info: { status: data.status, eventId, endpoint: data.endpoint ?? serverEndpointPreview(s), vendorEventName: data.vendor_event_name ?? null, httpStatus: data.http_status ?? null, payload: data.payload, note: data.note ?? null },
     };
   } catch (err) {
-    const note = `Relay to the demo server failed (${err instanceof Error ? err.message : String(err)}). The vendor API was not called.`;
+    const note = `Relay failed (${err instanceof Error ? err.message : String(err)}). Vendor API not called.`;
     return { status: "failed", dispatchStatus: "blocked", note, info: { status: "failed", eventId, endpoint: serverEndpointPreview(s), note } };
   }
 }
@@ -3140,11 +3140,11 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
   const displayParams: Params = gaUserData ? { ...params, user_data: "[checkout user data: sent to the demo server, hashed before forwarding]" } : params;
   const vendor = s.platform === "fbpixel" ? "Meta Conversions API" : s.platform === "tiktok" ? "TikTok Events API" : s.platform === "ga4" ? "GA4 Measurement Protocol" : "Mixpanel Ingest API";
   return {
-    code: `// Server-side measurement: no ${PLATFORM_META[s.platform].short} tag is loaded in this browser.\n// The browser relays the canonical event to the demo server, which re-checks\n// consent, hashes match data, and sends it to ${vendor} with the saved token.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
+    code: `// No ${PLATFORM_META[s.platform].short} tag loads. The event is relayed to the demo server, which sends it to ${vendor}.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
     run: () => undefined,
     tests: null,
     server: { name, params: relayParams },
-    note: `Server-side: sent by the demo server to ${vendor}, not by a browser tag.`,
+    note: `Sent via the demo server to ${vendor}.`,
   };
 }
 
@@ -3270,7 +3270,7 @@ export function updateConsent(
     } else if (h.b.server) {
       // Server mode: still relay once so the server records (and drops) it.
       const d = execute(h.eventId, h.s, h.b);
-      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Declined: relayed to the server, recorded as dropped, nothing sent to the vendor." });
+      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Declined: server recorded it as dropped, nothing sent." });
     } else {
       onStatus(h.eventId, h.s.platform, { status: "dropped", note: "Discarded: visitor declined this consent category." });
     }
@@ -3288,7 +3288,7 @@ export function dispatchAll(eventId: string, name: string, params: Params, userD
       const a = allowed(s.platform);
       if (a === null) {
         held.push({ eventId, s, b: sb });
-        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until the visitor answers the consent banner. Then the demo server sends it.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) } };
+        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until consent is answered.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) } };
       }
       return execute(eventId, s, sb);
     }

@@ -27,7 +27,7 @@ describe("server installCode", () => {
     expect(out).toContain("<META_ACCESS_TOKEN>");
     expect(out).not.toContain("tok-secret-123");
     expect(out).not.toContain("fbq('init'");
-    expect(out).toContain("no Meta tag is loaded");
+    expect(out).toContain("no Meta tag loads");
   });
 
   it("shows each vendor API endpoint in Server mode", () => {

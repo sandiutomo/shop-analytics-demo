@@ -60,10 +60,10 @@ const MAX_DOCK_WIDTH = 720;
 function displayState(d: Dispatch): { color: string; label: string; pulse?: boolean } {
   if (d.channel === "server" || d.server) {
     switch (d.server?.status) {
-      case "sent": return { color: "#30D158", label: "Sent by the server to the vendor" };
+      case "sent": return { color: "#30D158", label: "Sent via server" };
       case "failed": return { color: "#FF453A", label: "Server send failed" };
-      case "dropped": return { color: "#FF453A", label: "Not sent: consent declined on the server" };
-      case "skipped": return { color: "#636366", label: "Server skipped: nothing sent" };
+      case "dropped": return { color: "#FF453A", label: "Not sent: consent declined" };
+      case "skipped": return { color: "#636366", label: "Skipped: nothing sent" };
       default: return { color: "#FFD60A", label: "Sending via the server…", pulse: true };
     }
   }
@@ -311,10 +311,10 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
                     ? "Purpose gate disabled; consent did not block this event."
                     : dispatch.channel === "server"
                       ? !evt.consent
-                        ? "Held until a consent choice is made, then checked again on the server."
+                        ? "Held until consent is chosen, then checked on the server."
                         : missing.length
-                          ? `Not allowed; denied purpose${missing.length > 1 ? "s" : ""}: ${missing.map((purpose) => CONSENT_PURPOSES.find((item) => item.key === purpose)?.label).join(", ")}. The demo server checked again and sent nothing to the vendor.`
-                          : "Allowed. The demo server re-checked consent before sending; no browser tag was loaded."
+                          ? `Denied purpose${missing.length > 1 ? "s" : ""}: ${missing.map((purpose) => CONSENT_PURPOSES.find((item) => item.key === purpose)?.label).join(", ")}. The server sent nothing.`
+                          : "Allowed. Consent re-checked on the server."
                       : google
                       ? evt.consent
                         ? "Not blocked. The Google tag loads right away, and your choice is sent to Google as Consent Mode signals: they tell Google what the tag may store and use."

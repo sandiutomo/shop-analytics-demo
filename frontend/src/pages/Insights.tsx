@@ -754,7 +754,7 @@ function ServerEventsSummary() {
     };
   });
   if (!records.length) {
-    return <p className="mt-3 text-xs leading-relaxed text-[#6E6E73]" data-testid="server-events-empty">No server-side sends recorded yet. Turn on Server mode for Meta, TikTok, GA4, or Mixpanel in Config, then place an order: each send (sent, rejected, dropped, or skipped) is recorded here.</p>;
+    return <p className="mt-3 text-xs leading-relaxed text-[#6E6E73]" data-testid="server-events-empty">No server sends yet. Enable Server mode in Config, then place an order.</p>;
   }
   return (
     <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="server-events-counts">
@@ -1814,26 +1814,23 @@ export default function Insights() {
       <section id="insights-server-side" className="mt-6 scroll-mt-36 rounded-2xl border border-[#E5E5EA] bg-white p-4 sm:mt-8 sm:p-6" data-testid="server-side-measurement" aria-label="Server-side measurement">
         <div className="flex items-center gap-2">
           <Database className="size-5 text-[#0071E3]" />
-          <h2 className="text-lg font-semibold">Server-side measurement: sending events from the server, not the browser</h2>
+          <h2 className="text-lg font-semibold">Server-side measurement</h2>
         </div>
         <div className="mt-1 max-w-3xl space-y-2 text-sm leading-relaxed text-[#6E6E73]">
           <p>
-            In Browser mode a vendor tag (for example the Meta Pixel) runs on the page and sends events itself. In{" "}
-            <strong className="text-[#424245]">Server mode</strong> this demo loads no tag at all for that platform: the browser relays each
-            event to the shop server, and the server sends it to the vendor&apos;s API (Meta Conversions API, TikTok Events API, GA4
-            Measurement Protocol, or Mixpanel Ingest). Each platform is one or the other in Config, never both.
+            Browser mode loads a vendor tag via SDK; the tag sends events itself. In{" "}
+            <strong className="text-[#424245]">Server mode</strong> no tag loads: the browser relays each event to the shop server, which
+            sends it to the vendor API (Meta Conversions API, TikTok Events API, GA4 Measurement Protocol, Mixpanel Ingest). One delivery per platform.
           </p>
           <p>
-            <strong className="text-[#424245]">Why teams switch.</strong> Server sends cannot be stopped by ad blockers, are not lost when
-            a visitor closes the tab mid-purchase, and survive browser storage limits (ITP-style cookie expiry). The server also knows the
-            order&apos;s real total, and it can hash contact details before sending. The demo backend really calls the vendor API: with a dummy
-            token the vendor rejects the request (typically HTTP 400/401), exactly like a fake pixel ID in the browser. Nothing is faked as sent.
+            <strong className="text-[#424245]">Why teams switch.</strong> Server sends can&apos;t be blocked by ad blockers, aren&apos;t lost
+            if the tab closes mid-purchase, and survive browser storage limits. The server knows the order&apos;s real total and hashes contact
+            details before sending. The call is real: a dummy token is rejected (HTTP 400/401), like a fake pixel ID. Nothing is faked as sent.
           </p>
           <p>
-            <strong className="text-[#424245]">What is lost.</strong> Without the browser tag there are no SDK cookies (_fbp, _ga, _ttp), no
-            autocapture, and no session replay for that platform, and identity matching relies on click IDs in the URL plus hashed contact
-            details, so matching is weaker. Consent is still checked twice: once in the browser, then again on the server before anything is sent.
-            Real production setups often run both channels and deduplicate with a shared event ID; this demo keeps them separate so the trade-off is visible.
+            <strong className="text-[#424245]">What is lost.</strong> SDK cookies (_fbp, _ga, _ttp), autocapture, session replay. Matching
+            falls back to click IDs and hashed contact data, so it is weaker. Consent is checked in the browser, then again on the server.
+            Production setups often run both channels and dedupe by event ID; this demo keeps them separate.
           </p>
         </div>
         <ServerEventsSummary />
