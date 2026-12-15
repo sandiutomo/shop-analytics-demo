@@ -93,6 +93,12 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(params["user_data"]["sha256_email_address"], hashlib.sha256(b"budi@example.com").hexdigest())
         self.assertEqual(params["items"][0]["quantity"], 7)
 
+    def test_ga4_debug_posts_to_debug_endpoint(self):
+        built = _build("ga4", analytics_id="G-DEMO123456", identity={"ga_client_id": "123.456"}, debug=True)
+        self.assertEqual(built["url"], "https://www.google-analytics.com/debug/mp/collect")
+        self.assertIn("/debug/mp/collect?measurement_id=G-DEMO123456&api_secret=***", built["endpoint"])
+        self.assertEqual(built["query"], {"measurement_id": "G-DEMO123456", "api_secret": "dummy-token"})
+
     def test_mixpanel_ingest_shape(self):
         built = _build("mixpanel", analytics_id="demo-project-token", identity={"distinct_id": "cust_demo_1042"})
         props = built["body"][0]["properties"]
@@ -223,6 +229,31 @@ def test_collect_consent_denied_is_dropped_without_send(client):
             },
         )
         assert res.json()["status"] == "dropped"
+    finally:
+        _restore(client, original)
+
+
+def test_collect_ga4_debug_uses_debug_endpoint(client):
+    original = client.get("/config").json()
+    try:
+        client.put("/config", json=_payload([{"platform": "ga4", "analytics_id": "G-DEMO123456", "server_mode": True, "server_token": "dummy-secret-456", "debug_mode": True}]))
+        res = client.post(
+            "/collect",
+            json={
+                "platform": "ga4",
+                "event_id": "evt-dbg-1",
+                "name": "page_view",
+                "params": {},
+                "require_consent": False,
+                "identity": {"ga_client_id": "123.456"},
+            },
+        )
+        body = res.json()
+        assert "/debug/mp/collect" in body["endpoint"]
+        assert "dummy-secret-456" not in repr(body)
+        # The debug endpoint is validation-only: Google may answer 200 even for a
+        # dummy secret, so either an accepted or a rejected call proves the routing.
+        assert body["status"] in ("sent", "failed")
     finally:
         _restore(client, original)
 

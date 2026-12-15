@@ -34,6 +34,7 @@ TIKTOK_STANDARD = {
 META_ENDPOINT = "https://graph.facebook.com/v21.0/{pixel_id}/events"
 TIKTOK_ENDPOINT = "https://business-api.tiktok.com/openapi/v1.3/event/track/"
 GA4_ENDPOINT = "https://www.google-analytics.com/mp/collect"
+GA4_DEBUG_ENDPOINT = "https://www.google-analytics.com/debug/mp/collect"
 MIXPANEL_ENDPOINT = "https://api.mixpanel.com/ingest"
 
 
@@ -150,6 +151,7 @@ def build_send(
     match_data,
     user_data_enabled: bool,
     event_time: Optional[int] = None,
+    debug: bool = False,
 ):
     """Build one vendor request. Returns dict(url, query, headers, body, vendor_event_name,
     endpoint) where endpoint is token-redacted. Raises ValueError when a required
@@ -287,9 +289,12 @@ def build_send(
         body = {"client_id": client_id, "events": [{"name": name, "params": mp_params}]}
         if identity.get("user_id"):
             body["user_id"] = identity["user_id"]
-        endpoint = f"{GA4_ENDPOINT}?measurement_id={analytics_id}&api_secret=***" if token else f"{GA4_ENDPOINT}?measurement_id={analytics_id}"
+        # Debug mode posts to the debug endpoint: hits land in DebugView and are
+        # excluded from reports, exactly like browser debug_mode.
+        base = GA4_DEBUG_ENDPOINT if debug else GA4_ENDPOINT
+        endpoint = f"{base}?measurement_id={analytics_id}&api_secret=***" if token else f"{base}?measurement_id={analytics_id}"
         return {
-            "url": GA4_ENDPOINT,
+            "url": base,
             "query": {"measurement_id": analytics_id, "api_secret": token or ""},
             "headers": {},
             "body": body,

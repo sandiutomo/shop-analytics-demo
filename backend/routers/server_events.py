@@ -174,6 +174,7 @@ async def collect(body: CollectIn, request: Request):
             identity=identity,
             match_data=(config_doc or {}).get("customer_match_data", []),
             user_data_enabled=bool(setting.user_data_enabled),
+            debug=bool(setting.debug_mode),
         )
     except ValueError as exc:
         result = ServerEventResult(

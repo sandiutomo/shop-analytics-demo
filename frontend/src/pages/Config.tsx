@@ -305,7 +305,8 @@ export default function Config() {
       // Browser-only settings are not sent in Server mode (no tag runs them).
       session_replay: !serverOn && p in REPLAY_DEFAULT ? draft[p].replay : null,
       replay_sample: !serverOn && p in REPLAY_DEFAULT ? draft[p].sample : null,
-      debug_mode: !serverOn && debugSupported(p) ? draft[p].debug : null,
+      // GA4 debug stays live in Server mode: it routes Measurement Protocol to the debug endpoint.
+      debug_mode: debugSupported(p) && (!serverOn || p === "ga4") ? draft[p].debug : null,
       user_data_enabled: userDataSupported(p) ? draft[p].userData : null,
       autocapture_options: !serverOn && autocaptureSupported(p) ? draft[p].autocapture : null,
       simulated_mode: EXPERIMENTATION_PLATFORMS.includes(p) ? draft[p].simulated : null,
@@ -525,9 +526,9 @@ export default function Config() {
         </div>
       )}
       {debugSupported(p) && (
-        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7] ${isServer ? "opacity-60" : ""}`} data-testid={`config-debug-row-${p}`} title={isServer ? "Browser-only: no tag loads in Server mode" : undefined}>
+        <div className={`${TOGGLE_ROW_CLASS} bg-[#F5F5F7] ${isServer && p !== "ga4" ? "opacity-60" : ""}`} data-testid={`config-debug-row-${p}`} title={isServer && p !== "ga4" ? "Browser-only: no tag loads in Server mode" : undefined}>
           <p className="min-w-0 flex-1 truncate text-xs font-medium">Debug mode</p>
-          <MiniSwitch checked={draft[p].debug} disabled={isServer} ariaLabel={`Debug mode for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], debug: !d[p].debug } }))} testId={`config-debug-switch-${p}`} />
+          <MiniSwitch checked={draft[p].debug} disabled={isServer && p !== "ga4"} ariaLabel={`Debug mode for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], debug: !d[p].debug } }))} testId={`config-debug-switch-${p}`} />
         </div>
       )}
       {userDataSupported(p) && (

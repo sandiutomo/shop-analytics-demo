@@ -52,6 +52,8 @@ test('Config: Google Tag Gateway unavailable when GA4 is in Server mode', async 
   await expect(page.getByTestId('config-server-row-ga4')).toContainText('Google Tag Gateway does not apply for server-delivered measurement');
   await expect(page.getByTestId('config-server-row-ga4')).toContainText('Consent is checked again on the server');
   await expect(page.getByTestId('config-server-token-input-ga4')).toHaveAttribute('placeholder', 'Measurement Protocol API secret');
+  // GA4 Debug stays usable in Server mode: it routes Measurement Protocol to the debug endpoint.
+  await expect(page.getByTestId('config-debug-switch-ga4')).toBeEnabled();
 
   // Back in Browser mode the gateway becomes available again.
   await page.getByTestId('config-channel-browser-ga4').click();
