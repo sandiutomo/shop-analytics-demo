@@ -77,4 +77,23 @@ describe("server installCode", () => {
     const withCode = installCode({ platform: "fbpixel", analytics_id: "123456789012345", test_event_code: "TEST12345" }, user);
     expect(withCode).toContain("fbq('track', 'PageView', {\"test_event_code\":\"TEST12345\"});");
   });
+
+  it("adds the top-level test_event_code to the TikTok server snippet only when saved", () => {
+    const plain = installCode({ platform: "tiktok", analytics_id: "C4DEMO1234567890", server_mode: true }, user);
+    expect(plain).not.toContain("test_event_code");
+    const withCode = installCode({ platform: "tiktok", analytics_id: "C4DEMO1234567890", server_mode: true, server_token: "tok-secret-123", test_event_code: "TEST12345" }, user);
+    expect(withCode).toContain('"test_event_code": "TEST12345"');
+    expect(withCode).toContain("Test Events");
+    // The token still stays a placeholder beside it.
+    expect(withCode).toContain("<TIKTOK_ACCESS_TOKEN>");
+    expect(withCode).not.toContain("tok-secret-123");
+  });
+
+  it("adds test_event_code to the TikTok browser page call only when saved", () => {
+    const plain = installCode({ platform: "tiktok", analytics_id: "C4DEMO1234567890" }, user);
+    expect(plain).toContain("ttq.page();");
+    expect(plain).not.toContain("test_event_code");
+    const withCode = installCode({ platform: "tiktok", analytics_id: "C4DEMO1234567890", test_event_code: "TEST12345" }, user);
+    expect(withCode).toContain('ttq.page({"test_event_code":"TEST12345"});');
+  });
 });

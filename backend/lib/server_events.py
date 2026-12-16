@@ -291,6 +291,12 @@ def build_send(
                 }
             ],
         }
+        # Test Events routing is a top-level Events API field beside data (like
+        # Meta CAPI), not per-event/per-property: with a code, TikTok shows the
+        # events in Events Manager > Test Events.
+        code = (test_event_code or "").strip()
+        if code:
+            body["test_event_code"] = code
         return {"url": TIKTOK_ENDPOINT, "query": {}, "headers": {"Access-Token": token or ""}, "body": body, "vendor_event_name": vendor, "endpoint": TIKTOK_ENDPOINT}
 
     if platform == "ga4":

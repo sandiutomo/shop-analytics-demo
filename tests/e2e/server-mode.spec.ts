@@ -354,3 +354,76 @@ test('Meta Browser mode: landing ?test_event_code= rides on browser events', asy
   if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
   await expect(page.getByTestId(`event-log-item-code-${idx}`)).toContainText('"test_event_code": "URLCODE789"');
 });
+
+test('Config: TikTok test event code input shows in both channels', async ({ page }) => {
+  await deleteTestConfig(page);
+  await page.goto('/');
+  await waitForAppReady(page);
+
+  await page.getByTestId('config-platform-option-tiktok').click();
+  await page.getByTestId('config-analytics-id-input-tiktok').fill('C4DEMO1234567890');
+
+  const testCode = page.getByTestId('config-tiktok-test-event-code-input-tiktok');
+  await expect(testCode).toBeVisible();
+  await expect(testCode).toHaveAttribute('placeholder', 'TEST12345');
+
+  await page.getByTestId('config-channel-server-tiktok').click();
+  await expect(page.getByTestId('config-channel-server-tiktok')).toHaveAttribute('aria-pressed', 'true');
+  await expect(testCode).toBeVisible();
+  await expect(page.getByTestId('config-server-row-tiktok')).toContainText('Events Manager Test Events');
+});
+
+test('TikTok Browser mode: saved test_event_code rides on browser events', async ({ page }) => {
+  await putTestConfig(
+    page,
+    [{ platform: 'tiktok', analytics_id: 'C4DEMO1234567890', test_event_code: 'TEST12345' }],
+    { requireConsent: false },
+  );
+
+  await page.goto('/shop');
+  await waitForAppReady(page);
+  await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
+
+  const idx = await firstEventIndex(page, ['view_item_list', 'page_view']);
+  expect(idx).toBeGreaterThanOrEqual(0);
+  await expect(page.getByTestId(`event-log-item-${idx}-light-tiktok`)).toHaveAttribute('data-channel', 'browser');
+
+  const rowToggle = page.getByTestId(`event-log-item-toggle-${idx}`);
+  await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
+  await expect(page.getByTestId(`event-log-item-code-${idx}`)).toContainText('"test_event_code": "TEST12345"');
+});
+
+test('TikTok Server mode: test_event_code rides top-level on the Events API payload', async ({ page }) => {
+  await putTestConfig(
+    page,
+    [{ platform: 'tiktok', analytics_id: 'C4DEMO1234567890', server_mode: true, server_token: 'dummy-test-token', test_event_code: 'TEST12345' }],
+    { requireConsent: false },
+  );
+
+  await page.goto('/shop');
+  await waitForAppReady(page);
+  await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => typeof (window as unknown as Record<string, unknown>).ttq)).toBe('undefined');
+
+  const idx = await firstEventIndex(page, ['view_item_list', 'page_view']);
+  expect(idx).toBeGreaterThanOrEqual(0);
+  const light = page.getByTestId(`event-log-item-${idx}-light-tiktok`);
+  await expect(light).toHaveAttribute('data-channel', 'server');
+  await expect.poll(async () => light.getAttribute('data-server-status'), { timeout: 30_000 }).toMatch(/^(sent|failed)$/);
+
+  const rowToggle = page.getByTestId(`event-log-item-toggle-${idx}`);
+  await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
+  const serverBlock = page.getByTestId(`event-log-item-${idx}-server-tiktok`);
+  await expect(serverBlock).toContainText('business-api.tiktok.com/openapi/v1.3/event/track/');
+  const payloadText = await serverBlock.locator('pre').textContent();
+  const payload = JSON.parse(payloadText ?? '{}') as {
+    test_event_code?: string;
+    data: { event: string; properties: Record<string, unknown> }[];
+  };
+  expect(payload.test_event_code).toBe('TEST12345');
+  expect(payload.data[0]).not.toHaveProperty('test_event_code');
+  expect(payload.data[0].properties).not.toHaveProperty('test_event_code');
+  expect(await page.content()).not.toContain('dummy-test-token');
+});

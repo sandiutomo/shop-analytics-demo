@@ -175,7 +175,7 @@ async def collect(body: CollectIn, request: Request):
             match_data=(config_doc or {}).get("customer_match_data", []),
             user_data_enabled=bool(setting.user_data_enabled),
             debug=bool(setting.debug_mode),
-            test_event_code=(setting.test_event_code if body.platform == "fbpixel" else None),
+            test_event_code=(setting.test_event_code if body.platform in ("fbpixel", "tiktok") else None),
             consent=(
                 {"advertising": bool(body.consent.advertising)}
                 if (body.require_consent and body.consent)
@@ -227,7 +227,7 @@ async def collect(body: CollectIn, request: Request):
             payload=built["body"],
             note=(
                 "Vendor API accepted it. Sent with test_event_code: check Events Manager Test Events."
-                if body.platform == "fbpixel" and built["body"].get("test_event_code")
+                if body.platform in ("fbpixel", "tiktok") and built["body"].get("test_event_code")
                 else "Vendor API accepted it."
             ),
         )

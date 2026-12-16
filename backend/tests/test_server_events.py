@@ -83,8 +83,6 @@ class BuilderTests(unittest.TestCase):
         self.assertNotIn("test_event_code", built["body"]["data"][0])
         plain = _build("fbpixel")
         self.assertNotIn("test_event_code", plain["body"])
-        other = _build("tiktok", analytics_id="C4DEMO1234567890", test_event_code="TEST12345")
-        self.assertNotIn("test_event_code", other["body"])
 
     def test_tiktok_events_api_shape(self):
         built = _build("tiktok", analytics_id="C4DEMO1234567890", identity={"ttclid": "tt-1"})
@@ -94,6 +92,15 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(event["event"], "Purchase")
         self.assertEqual(event["user"]["ttclid"], "tt-1")
         self.assertEqual(len(event["user"]["email"]), 64)
+
+    def test_tiktok_test_event_code_rides_top_level_only_when_set(self):
+        # Like Meta CAPI: top-level beside data, never per-event or in properties.
+        built = _build("tiktok", analytics_id="C4DEMO1234567890", test_event_code="TEST12345")
+        self.assertEqual(built["body"]["test_event_code"], "TEST12345")
+        self.assertNotIn("test_event_code", built["body"]["data"][0])
+        self.assertNotIn("test_event_code", built["body"]["data"][0]["properties"])
+        plain = _build("tiktok", analytics_id="C4DEMO1234567890")
+        self.assertNotIn("test_event_code", plain["body"])
 
     def test_ga4_requires_client_id_and_hashes_user_data(self):
         with self.assertRaises(ValueError):
@@ -305,9 +312,37 @@ def test_collect_meta_sends_test_event_code_when_saved(client):
         _restore(client, original)
 
 
+def test_collect_tiktok_sends_test_event_code_when_saved(client):
+    original = client.get("/config").json()
+    try:
+        saved = client.put("/config", json=_payload([{"platform": "tiktok", "analytics_id": "C4DEMO1234567890", "server_mode": True, "server_token": "dummy-secret-123", "test_event_code": "TEST12345"}]))
+        assert saved.json()["platforms"][0]["test_event_code"] == "TEST12345"
+        res = client.post(
+            "/collect",
+            json={
+                "platform": "tiktok",
+                "event_id": "evt-tt-testcode-1",
+                "name": "purchase",
+                "params": PURCHASE,
+                "require_consent": False,
+                "identity": {"user_id": "cust_demo_1042"},
+            },
+        )
+        body = res.json()
+        assert body["payload"]["test_event_code"] == "TEST12345"
+        assert "test_event_code" not in body["payload"]["data"][0]
+        assert "test_event_code" not in body["payload"]["data"][0]["properties"]
+        assert body["status"] in ("sent", "failed")  # real call: dummy token / egress decides
+    finally:
+        _restore(client, original)
+
+
 def test_test_event_code_rejected_for_other_platforms():
     with pytest.raises(ValidationError):
-        AnalyticsConfigIn(platforms=[{"platform": "tiktok", "analytics_id": "C4DEMO", "server_mode": True, "test_event_code": "TEST1"}])
+        AnalyticsConfigIn(platforms=[{"platform": "mixpanel", "analytics_id": "proj-token", "server_mode": True, "test_event_code": "TEST1"}])
+    # Meta and TikTok both accept it (either mode).
+    AnalyticsConfigIn(platforms=[{"platform": "tiktok", "analytics_id": "C4DEMO", "test_event_code": "TEST1"}])
+    AnalyticsConfigIn(platforms=[{"platform": "fbpixel", "analytics_id": "123456789012345", "test_event_code": "TEST1"}])
 
 
 def test_collect_consent_denied_is_dropped_without_send(client):

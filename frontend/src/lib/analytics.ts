@@ -921,7 +921,9 @@ function serverInstallCode(s: PlatformSetting, id: string): string {
     return `${head}\n# server (Python) - Meta Conversions API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {"data": [{\n    "event_name": "Purchase", "event_time": int(time.time()), "event_id": ORDER_EVENT_ID,\n    "action_source": "website", "event_source_url": "https://your-shop.example/thank-you/ORDER_ID",\n    "user_data": {"em": [sha256("customer@example.com")], "ph": [sha256("6281234567890")]},  # normalized, then SHA-256 hashed on the server\n    "custom_data": {"s2s_event": true, "value": 1118880, "currency": "IDR", "content_ids": ["1"], "contents": [{"id": "1", "quantity": 7, "item_price": 159840}]},\n}]${testLine}}\nrequests.post("https://graph.facebook.com/v21.0/${id}/events", params={"access_token": "<META_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
   }
   if (s.platform === "tiktok") {
-    return `${head}\n# server (Python) - TikTok Events API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {\n    "event_source": "web", "event_source_id": "${id}",\n    "data": [{"event": "Purchase", "event_id": ORDER_EVENT_ID, "event_time": int(time.time()),\n              "user": {"email": sha256("customer@example.com"), "ttclid": TTCLID_FROM_URL},\n              "properties": {"s2s_event": true, "value": 1118880, "currency": "IDR", "contents": [{"content_id": "1", "content_name": "Aura Product", "quantity": 7, "price": 159840}]},\n              "page": {"url": "https://your-shop.example/thank-you/ORDER_ID"}}],\n}\nrequests.post("https://business-api.tiktok.com/openapi/v1.3/event/track/", headers={"Access-Token": "<TIKTOK_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
+    const code = s.test_event_code?.trim();
+    const testLine = code ? `\n    "test_event_code": ${JSON.stringify(code)}  # Events Manager > Test Events` : "";
+    return `${head}\n# server (Python) - TikTok Events API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {\n    "event_source": "web", "event_source_id": "${id}",\n    "data": [{"event": "Purchase", "event_id": ORDER_EVENT_ID, "event_time": int(time.time()),\n              "user": {"email": sha256("customer@example.com"), "ttclid": TTCLID_FROM_URL},\n              "properties": {"s2s_event": true, "value": 1118880, "currency": "IDR", "contents": [{"content_id": "1", "content_name": "Aura Product", "quantity": 7, "price": 159840}]},\n              "page": {"url": "https://your-shop.example/thank-you/ORDER_ID"}}],${testLine}\n}\nrequests.post("https://business-api.tiktok.com/openapi/v1.3/event/track/", headers={"Access-Token": "<TIKTOK_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
   }
   if (s.platform === "ga4") {
     // DebugView needs debug_mode (+ engagement_time_msec) in the params on the
@@ -1003,7 +1005,8 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     }
     case "tiktok": {
       const tt = s.user_data_enabled ? ttUser(matchSrc) : {};
-      return `<script>/* TikTok Pixel base code */</script>\n<script>\n  ttq.load('${id}');${debugOn(s) ? "\n  ttq.debug(true);" : ""}\n  ttq.page();\n  // Advanced matching (needs the Advanced matching toggle in Config): ttq.identify({ email, phone_number, external_id }): the TikTok Pixel hashes values in-browser; this demo does not hash them. Send only with advertising consent.${hasKeys(tt) ? `\n  ttq.identify(${JSON.stringify(tt)});` : ""}\n</script>`;
+      const testCode = s.test_event_code?.trim();
+      return `<script>/* TikTok Pixel base code */</script>\n<script>\n  ttq.load('${id}');${debugOn(s) ? "\n  ttq.debug(true);" : ""}\n  ttq.page(${testCode ? JSON.stringify({ test_event_code: testCode }) : ""});\n  // Advanced matching (needs the Advanced matching toggle in Config): ttq.identify({ email, phone_number, external_id }): the TikTok Pixel hashes values in-browser; this demo does not hash them. Send only with advertising consent.${hasKeys(tt) ? `\n  ttq.identify(${JSON.stringify(tt)});` : ""}\n</script>`;
     }
     case "matomo":
       return `<script>\n  var _paq = window._paq = window._paq || [];${uid ? `\n  _paq.push(['setUserId', '${uid}']);` : ""}\n  _paq.push(['trackPageView']);\n  _paq.push(['enableLinkTracking']);\n  _paq.push(['setTrackerUrl', '${s.extra || MATOMO_URL}matomo.php']);\n  _paq.push(['setSiteId', '${id}']);\n</script>\n<script async src="${s.extra || MATOMO_URL}matomo.js"></script>`;
@@ -1445,12 +1448,17 @@ function load(s: PlatformSetting) {
         else w.fbq("track", "PageView");
         break;
       }
-      case "tiktok":
+      case "tiktok": {
         injectInline(TIKTOK_SNIPPET);
         w.ttq.load(id);
         if (debugOn(s)) w.ttq.debug(true);
-        w.ttq.page();
+        // Test Events code rides on the page properties when saved (or landed
+        // via ?test_event_code=, persisted by browserTikTokTestCode).
+        const testCode = browserTikTokTestCode(s);
+        if (testCode) w.ttq.page({ test_event_code: testCode });
+        else w.ttq.page();
         break;
+      }
       case "matomo": {
         const base = s.extra || MATOMO_URL;
         w._paq = w._paq || [];
@@ -2468,8 +2476,10 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
     }
     case "tiktok": {
       const { items, rest } = splitItems(params);
+      const testCode = browserTikTokTestCode(s);
       const tt = {
         ...rest,
+        ...(testCode ? { test_event_code: testCode } : {}),
         content_type: "product",
         contents: items.map((i) => ({ content_id: i.item_id, content_name: i.item_name, quantity: i.quantity, price: i.price })),
       };
@@ -3103,15 +3113,22 @@ function persistedClickId(param: string, storageKey: string): string | null {
   }
 }
 
-/** Meta Test Events code for browser hits: the saved Config code wins;
+/** Test Events code for browser hits: the saved Config code wins;
  *  otherwise a landing ?test_event_code= (how Events Manager opens the site
  *  for browser testing) persisted like click IDs so later SPA events keep it.
- *  Browser events carry it as a track parameter (cd[test_event_code] on the
- *  /tr hit); Server mode sends it as the top-level CAPI field instead. */
-function browserMetaTestCode(s: PlatformSetting): string | null {
+ *  Browser events carry it as a track/page property on the hit
+ *  (cd[test_event_code] on Meta's /tr, properties.test_event_code on TikTok);
+ *  Server mode sends it as the top-level vendor API field instead. */
+function browserTestCode(s: PlatformSetting, storageKey: string): string | null {
   const saved = s.test_event_code?.trim();
   if (saved) return saved;
-  return persistedClickId("test_event_code", "aura.meta.test_event_code");
+  return persistedClickId("test_event_code", storageKey);
+}
+function browserMetaTestCode(s: PlatformSetting): string | null {
+  return browserTestCode(s, "aura.meta.test_event_code");
+}
+function browserTikTokTestCode(s: PlatformSetting): string | null {
+  return browserTestCode(s, "aura.tiktok.test_event_code");
 }
 
 function serverIdentityHints() {

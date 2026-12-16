@@ -314,9 +314,10 @@ export default function Config() {
       server_mode: SERVER_PLATFORMS.includes(p) ? draft[p].server : null,
       // Write-only token: blank keeps the saved one (API never returns it).
       server_token: serverOn && draft[p].serverToken.trim() ? draft[p].serverToken.trim() : null,
-      // Meta Test Events code rides on every event in either mode: browser
-      // events carry it as a track parameter, server events top-level on CAPI.
-      test_event_code: p === "fbpixel" && draft[p].testEventCode.trim() ? draft[p].testEventCode.trim() : null,
+      // Meta/TikTok Test Events code rides on every event in either mode:
+      // browser events carry it as a track/page property, server events as the
+      // top-level vendor API field beside data.
+      test_event_code: (p === "fbpixel" || p === "tiktok") && draft[p].testEventCode.trim() ? draft[p].testEventCode.trim() : null,
     };
   });
   const shown = preview && draft[preview].enabled ? preview : enabled[0];
@@ -523,9 +524,9 @@ export default function Config() {
               <Input id={`server-token-${p}`} type="password" autoComplete="off" aria-label={`${SERVER_TOKEN_LABEL[p]} (optional)`} value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : SERVER_TOKEN_LABEL[p]} className="h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
             </div>
           )}
-          {p === "fbpixel" && (
+          {(p === "fbpixel" || p === "tiktok") && (
             <div className="mt-1.5">
-              <Input id={`meta-test-event-code-${p}`} type="text" autoComplete="off" aria-label="Meta test event code (optional)" value={draft[p].testEventCode} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], testEventCode: e.target.value } }))} placeholder="TEST12345" className="h-9 bg-white font-mono text-sm" data-testid={`config-meta-test-event-code-input-${p}`} />
+              <Input id={`${p === "fbpixel" ? "meta" : "tiktok"}-test-event-code-${p}`} type="text" autoComplete="off" aria-label={`${meta.short} test event code (optional)`} value={draft[p].testEventCode} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], testEventCode: e.target.value } }))} placeholder="TEST12345" className="h-9 bg-white font-mono text-sm" data-testid={`config-${p === "fbpixel" ? "meta" : "tiktok"}-test-event-code-input-${p}`} />
               <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Test event code from Events Manager Test Events: events sent with it show there.</p>
             </div>
           )}

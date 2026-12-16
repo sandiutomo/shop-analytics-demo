@@ -31,7 +31,7 @@ class PlatformSetting(BaseModel):
     simulated_allocation: Optional[int] = Field(default=None, ge=10, le=90)  # simulated mode only: % of visitors assigned to treatment (rest control); None = 50
     server_mode: Optional[bool] = None  # Meta/TikTok/GA4/Mixpanel only: True = no browser tag; the demo server sends events to the vendor API instead. None/False = Browser mode
     server_token: Optional[str] = Field(default=None, max_length=500)  # server-mode credential (Meta/TikTok access token, GA4 api_secret; Mixpanel uses analytics_id). Write-only: GET redacts it to has_server_token
-    test_event_code: Optional[str] = Field(default=None, max_length=100)  # Meta only, either mode: Events Manager Test Events code (browser: track parameter; server: top-level CAPI field)
+    test_event_code: Optional[str] = Field(default=None, max_length=100)  # Meta/TikTok only, either mode: Events Manager Test Events code (browser: track/page property; server: top-level vendor API field)
     has_server_token: bool = False  # response-only flag computed by the config router; never trust a client-sent value
 
 
@@ -74,8 +74,8 @@ class AnalyticsConfigIn(BaseModel):
         for platform in self.platforms:
             if platform.server_mode and platform.platform not in server_platforms:
                 raise ValueError("Server mode is only available for Meta, TikTok, GA4, and Mixpanel")
-            if (platform.test_event_code or "").strip() and platform.platform != "fbpixel":
-                raise ValueError("Test event code is only supported for Meta")
+            if (platform.test_event_code or "").strip() and platform.platform not in {"fbpixel", "tiktok"}:
+                raise ValueError("Test event code is only supported for Meta and TikTok")
         return self
 
     @model_validator(mode="after")
