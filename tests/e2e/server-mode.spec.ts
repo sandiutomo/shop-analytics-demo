@@ -114,6 +114,17 @@ test('Config: Google Tag Gateway unavailable when GA4 is in Server mode', async 
   // Back in Browser mode the gateway becomes available again.
   await page.getByTestId('config-channel-browser-ga4').click();
   await expect(gatewaySwitch).toBeEnabled();
+
+  // Caveats live behind the ? tooltip, not inline in the section hint.
+  const caveatsButton = page.getByTestId('config-google-tag-gateway-caveats-button');
+  await expect(caveatsButton).toBeVisible();
+  await expect(page.getByTestId('config-google-tag-gateway-section')).not.toContainText('single point of failure');
+  await caveatsButton.click();
+  const caveats = page.getByTestId('config-google-tag-gateway-caveats');
+  await expect(caveats).toContainText('single point of failure');
+  await expect(caveats).toContainText("proxy's headers only");
+  await expect(caveats).toContainText('regional endpoints');
+  await page.keyboard.press('Escape');
 });
 
 test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without token skipped', async ({ page }) => {

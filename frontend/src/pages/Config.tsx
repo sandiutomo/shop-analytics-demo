@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Activity, ArrowRight, ArrowUpRight, Braces, Check, ChevronDown, Code2, Fingerprint, LoaderCircle, Lock, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TriangleAlert, User, X } from "lucide-react";
+import { Activity, ArrowRight, ArrowUpRight, Braces, Check, ChevronDown, CircleHelp, Code2, Fingerprint, LoaderCircle, Lock, Plus, RotateCcw, Search, ShieldCheck, Sparkles, TriangleAlert, User, X } from "lucide-react";
 import { DEMO_CUSTOM_PARAMETERS, DEMO_MATCH_DATA, DEMO_USER_ID, DEMO_USER_PROPERTIES, MATCH_KEY_DEFS, clearLastShipping, effectiveMatchData, ensureRequiredMatchKeys, normalizeMatchKey, PRESETS, type MatchKeyDef, type Preset } from "@/lib/presets";
 import { toast } from "sonner";
 import { apiPut } from "@/lib/api";
@@ -21,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { AnalyticsConfig, AnalyticsConfigIn, KeyValue, Platform, PlatformSetting } from "@/lib/types";
 
 type Draft = Record<Platform, { enabled: boolean; id: string; extra: string; replay: boolean; sample: number; debug: boolean; userData: boolean; simulated: boolean; allocation: number; autocapture: Record<string, boolean>; server: boolean; serverToken: string; hasServerToken: boolean; testEventCode: string }>;
@@ -961,10 +962,30 @@ export default function Config() {
                         <section className="border-t border-[#F0F0F2] px-4 py-3" data-testid="config-google-tag-gateway-section">
               <div className="flex items-center gap-2">
                 <h2 className="flex-1 text-[13px] font-semibold text-[#1D1D1F]">Google Tag Gateway</h2>
+                {!ga4ServerOnly && (
+                  <Popover>
+                    <PopoverTrigger
+                      type="button"
+                      aria-label="Google Tag Gateway caveats"
+                      data-testid="config-google-tag-gateway-caveats-button"
+                      className="inline-flex size-6 shrink-0 items-center justify-center rounded-full text-[#86868B] transition-colors hover:text-[#1D1D1F] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40"
+                    >
+                      <CircleHelp className="size-4" />
+                    </PopoverTrigger>
+                    <PopoverContent side="bottom" align="end" sideOffset={6} className="w-72" data-testid="config-google-tag-gateway-caveats">
+                      <p className="text-[13px] font-semibold text-[#1D1D1F]">Caveats</p>
+                      <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-[#424245]">
+                        <li>The proxy is a single point of failure: no direct fallback when it is down.</li>
+                        <li>Google sees visitor geo from the proxy&apos;s headers only.</li>
+                        <li>Some hits may still go directly to Google regional endpoints.</li>
+                      </ul>
+                    </PopoverContent>
+                  </Popover>
+                )}
                 <MiniSwitch checked={googleTagGatewayEnabled} disabled={!enabledGoogleTags} ariaLabel="Google Tag Gateway" onClick={() => setGoogleTagGatewayEnabled((value) => !value)} testId="config-google-tag-gateway-switch" />
               </div>
               <p className="mt-1 text-[11px] leading-snug text-[#6E6E73]" data-testid={ga4ServerOnly ? "config-google-tag-gateway-hint" : undefined}>
-                {ga4ServerOnly ? "Unavailable while GA4 is in Server mode." : <>First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only. Caveats: the proxy is a single point of failure (no direct fallback when it is down), Google sees visitor geo from the proxy&apos;s headers only, and some hits may still go directly to Google regional endpoints.</>}
+                {ga4ServerOnly ? "Unavailable while GA4 is in Server mode." : <>First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only.</>}
               </p>
               <div className="mt-2">
                   <Label htmlFor="google-tag-gateway-url" className={googleTagGatewayEnabled ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>First-party gateway base URL{googleTagGatewayEnabled ? " (required)" : " (optional)"}</Label>
