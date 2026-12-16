@@ -386,10 +386,13 @@ def build_send(
 
 
 async def send_built(built: dict, transport=None):
-    """POST a built request. Returns (http_status_or_None, error_or_None).
+    """POST a built request. Returns (http_status_or_None, error_or_None, response_snippet).
 
     A dummy/invalid token simply earns the vendor's real 4xx: that response is the
-    demo's truth, recorded by the caller. Network failure returns (None, message).
+    demo's truth, recorded by the caller. The snippet is the vendor response body,
+    whitespace-collapsed and truncated (never contains the token: tokens ride the
+    URL query or headers, not the body; error bodies carry vendor codes/messages).
+    Network failure returns (None, message, None).
     Note GA4 /mp/collect always answers 204, so acceptance there is not proof the
     hit was ingested (a wrong api_secret is silently dropped by Google).
     """
@@ -399,10 +402,11 @@ async def send_built(built: dict, transport=None):
                 res = await client.post(built["url"], params=built.get("query") or None, headers=built.get("headers") or None, data=built["form"])
             else:
                 res = await client.post(built["url"], params=built.get("query") or None, headers=built.get("headers") or None, json=built["body"])
+        snippet = " ".join((res.text or "").split())[:300] or None
         # Mixpanel Track answers HTTP 200 with body "0" on rejection ("1" on accept):
         # normalize a mismatch to 400 so the recorder marks it failed, not sent.
         if built.get("ok_text") is not None and res.text.strip() != built["ok_text"]:
-            return 400, None
-        return res.status_code, None
+            return 400, None, snippet
+        return res.status_code, None, snippet
     except Exception as exc:  # vendor unreachable/timeout/DNS: the shop flow must not break
-        return None, f"{type(exc).__name__}: {exc}"[:300]
+        return None, f"{type(exc).__name__}: {exc}"[:300], None

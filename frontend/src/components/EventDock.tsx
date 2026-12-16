@@ -114,6 +114,7 @@ function StatusBar({ d, index }: { d: Dispatch; index: number }) {
       {d.server && (
         <div className="mt-1.5 space-y-0.5" data-testid={`event-log-item-${index}-server-${d.platform}`} data-server-status={d.server.status}>
           {d.server.endpoint && <p className="truncate font-mono text-[10.5px] text-[#98989D]" title={d.server.endpoint}>{d.server.endpoint.replace(/^https:\/\//, "")}</p>}
+          {d.server.vendorResponse && <p className="font-mono text-[10.5px] leading-snug text-[#98989D] [overflow-wrap:anywhere]" title={d.server.vendorResponse}>Vendor response: {d.server.vendorResponse}</p>}
           <p className="font-mono text-[10.5px] text-[#98989D]" title={`Event ID: ${d.server.eventId}`}>
             {d.server.vendorEventName ?? "event"}
             {` · ID ${d.server.eventId.length > 12 ? `${d.server.eventId.slice(0, 8)}…` : d.server.eventId}`}

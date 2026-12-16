@@ -3175,7 +3175,7 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
       }),
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = (await res.json()) as { status: ServerInfo["status"]; http_status?: number | null; endpoint?: string | null; vendor_event_name?: string | null; payload?: unknown; note?: string | null };
+    const data = (await res.json()) as { status: ServerInfo["status"]; http_status?: number | null; endpoint?: string | null; vendor_event_name?: string | null; payload?: unknown; note?: string | null; vendor_response?: string | null };
     const dispatchStatus: Dispatch["status"] = data.status === "sent" ? "sent" : data.status === "failed" ? "blocked" : data.status === "dropped" ? "dropped" : "na";
     // GA4 EC parity with the tag: relayed checkout user_data attaches EC;
     // the recorded top-level MP user_data carries the hashed email.
@@ -3185,7 +3185,7 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
       status: data.status,
       dispatchStatus,
       note: data.note ?? null,
-      info: { status: data.status, eventId, endpoint: data.endpoint ?? serverEndpointPreview(s), vendorEventName: data.vendor_event_name ?? null, httpStatus: data.http_status ?? null, payload: data.payload, note: data.note ?? null },
+      info: { status: data.status, eventId, endpoint: data.endpoint ?? serverEndpointPreview(s), vendorEventName: data.vendor_event_name ?? null, httpStatus: data.http_status ?? null, payload: data.payload, note: data.note ?? null, vendorResponse: data.vendor_response ?? null },
       ec,
     };
   } catch (err) {

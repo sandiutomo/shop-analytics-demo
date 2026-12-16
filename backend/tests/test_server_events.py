@@ -183,16 +183,20 @@ class SenderTests(unittest.TestCase):
         def handler(request):
             return httpx.Response(400, json={"error": {"message": "Invalid OAuth access token"}})
 
-        status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(handler)))
+        status, error, snippet = asyncio.run(send_built(built, transport=httpx.MockTransport(handler)))
         self.assertEqual((status, error), (400, None))
+        # The vendor error body rides along for the recorder/EventDock (token-free).
+        self.assertIn("Invalid OAuth access token", snippet)
 
     def test_mixpanel_track_zero_body_is_rejection(self):
         # Track answers HTTP 200 with body "0" on rejection, "1" on accept.
         built = _build("mixpanel", analytics_id="demo-project-token")
-        status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(lambda r: httpx.Response(200, text="0"))))
+        status, error, snippet = asyncio.run(send_built(built, transport=httpx.MockTransport(lambda r: httpx.Response(200, text="0"))))
         self.assertEqual((status, error), (400, None))
-        status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(lambda r: httpx.Response(200, text="1"))))
+        self.assertEqual(snippet, "0")
+        status, error, snippet = asyncio.run(send_built(built, transport=httpx.MockTransport(lambda r: httpx.Response(200, text="1"))))
         self.assertEqual((status, error), (200, None))
+        self.assertEqual(snippet, "1")
 
     def test_network_failure_is_returned_not_raised(self):
         built = _build("fbpixel")
@@ -200,9 +204,10 @@ class SenderTests(unittest.TestCase):
         def handler(request):
             raise httpx.ConnectError("nope", request=request)
 
-        status, error = asyncio.run(send_built(built, transport=httpx.MockTransport(handler)))
+        status, error, snippet = asyncio.run(send_built(built, transport=httpx.MockTransport(handler)))
         self.assertIsNone(status)
         self.assertIn("ConnectError", error)
+        self.assertIsNone(snippet)
 
 
 class ConfigModelTests(unittest.TestCase):
@@ -333,6 +338,11 @@ def test_collect_tiktok_sends_test_event_code_when_saved(client):
         assert "test_event_code" not in body["payload"]["data"][0]
         assert "test_event_code" not in body["payload"]["data"][0]["properties"]
         assert body["status"] in ("sent", "failed")  # real call: dummy token / egress decides
+        if body["status"] == "failed":
+            # The vendor's own error body is recorded verbatim (here the TikTok
+            # edge 403 page): diagnosis must not be guessed in copy.
+            assert body["vendor_response"]
+            assert "Vendor rejected the call (HTTP" in body["note"]
     finally:
         _restore(client, original)
 

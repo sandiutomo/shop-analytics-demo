@@ -62,6 +62,7 @@ class ServerEventResult(BaseModel):
     vendor_event_name: Optional[str] = None
     payload: Optional[Any] = None
     note: Optional[str] = None
+    vendor_response: Optional[str] = None  # vendor error body snippet on rejection (token-free)
 
 
 async def _record(doc: dict) -> None:
@@ -205,7 +206,7 @@ async def collect(body: CollectIn, request: Request):
         await _record({**result.model_dump(), "event_name": body.name, "transaction_id": params.get("transaction_id"), "at": now})
         return result
 
-    http_status, error = await send_built(built)
+    http_status, error, snippet = await send_built(built)
     if error:
         result = ServerEventResult(
             platform=body.platform,
@@ -232,6 +233,9 @@ async def collect(body: CollectIn, request: Request):
             ),
         )
     else:
+        # The vendor's own error body is the diagnosis (OAuth code, TikTok code +
+        # message, or an edge HTML page): record and show it verbatim instead of
+        # guessing dummy-token vs real-token causes in copy.
         result = ServerEventResult(
             platform=body.platform,
             event_id=body.event_id,
@@ -240,7 +244,8 @@ async def collect(body: CollectIn, request: Request):
             endpoint=built["endpoint"],
             vendor_event_name=built["vendor_event_name"],
             payload=built["body"],
-            note="Vendor rejected the call. Expected with a dummy token: no real account to store it in.",
+            vendor_response=snippet,
+            note=f"Vendor rejected the call (HTTP {http_status})." + ("" if snippet else " Expected with a dummy token: no real account to store it in."),
         )
     await _record({**result.model_dump(), "event_name": body.name, "transaction_id": params.get("transaction_id"), "at": now})
     return result

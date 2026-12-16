@@ -247,6 +247,7 @@ export interface ServerInfo {
   httpStatus?: number | null;
   payload?: unknown;
   note?: string | null;
+  vendorResponse?: string | null; // vendor error body snippet on rejection (token-free)
 }
 
 export interface Dispatch {

@@ -425,5 +425,10 @@ test('TikTok Server mode: test_event_code rides top-level on the Events API payl
   expect(payload.test_event_code).toBe('TEST12345');
   expect(payload.data[0]).not.toHaveProperty('test_event_code');
   expect(payload.data[0].properties).not.toHaveProperty('test_event_code');
+  // On rejection the vendor's own error body shows in the server block (here
+  // TikTok's edge 403 page from this egress), never a guessed cause.
+  if ((await light.getAttribute('data-server-status')) === 'failed') {
+    await expect(serverBlock).toContainText('Vendor response:');
+  }
   expect(await page.content()).not.toContain('dummy-test-token');
 });
