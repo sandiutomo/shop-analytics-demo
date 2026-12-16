@@ -507,7 +507,7 @@ export default function Config() {
             <p className="min-w-0 flex-1 text-xs font-medium">Measurement delivery</p>
             <div className="flex shrink-0 rounded-full bg-white p-0.5 ring-1 ring-[#CFE9E2]" role="group" aria-label={`Measurement delivery for ${meta.short}`}>
               <button type="button" aria-pressed={!draft[p].server} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], server: false } }))} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 ${!draft[p].server ? "bg-[#0F766E] text-white" : "text-[#6E6E73] hover:text-[#1D1D1F]"}`} data-testid={`config-channel-browser-${p}`}>
-                Browser
+                SDK
               </button>
               <button type="button" aria-pressed={draft[p].server} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], server: true } }))} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 ${draft[p].server ? "bg-[#0F766E] text-white" : "text-[#6E6E73] hover:text-[#1D1D1F]"}`} data-testid={`config-channel-server-${p}`}>
                 Server
@@ -520,7 +520,7 @@ export default function Config() {
               : `The ${meta.short} SDK loads in the browser and sends events to the vendor API.`}
           </p>
           {p === "tiktok" && draft[p].server && (
-            <p className="mt-1 text-[10px] leading-snug text-[#7A4A00]" data-testid="config-tiktok-server-disclaimer">Server sends may fail depending on hosting: TikTok can block some server IPs before accepting events. Browser mode is unaffected.</p>
+            <p className="mt-1 text-[10px] leading-snug text-[#7A4A00]" data-testid="config-tiktok-server-disclaimer">Server sends may fail depending on hosting: TikTok can block some server IPs before accepting events. SDK mode is unaffected.</p>
           )}
           {draft[p].server && SERVER_TOKEN_LABEL[p] && (
             <div className="mt-1.5">

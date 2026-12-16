@@ -190,8 +190,8 @@ export const DEMO_SCRIPTS: DemoScript[] = [
         body: "Open the mascara, add to bag, and place the order. Shipping is prefilled with the demo persona, so the purchase carries Google-matched identifiers as a side channel: never inside the shared event payload the other platforms receive.",
       },
       {
-        title: "Read the EC pill",
-        body: "Find the EC pill beside the event name in the Event Log (next to any Via GTG pill): it appears on every checkout event while EC is active, from begin_checkout on. Green “EC sent” when Google's em parameter lands on the hit; amber “EC no em” on this placeholder property, because gtag strips user_data until UPD is enabled in GA4 Admin.",
+        title: "Read the Enhanced Conversion pill",
+        body: "Find the Enhanced Conversion pill (Google G) beside the event name in the Event Log (next to any Via GTG pill): it appears on every checkout event while EC is active, from begin_checkout on. Green “Enhanced Conversion” when Google's em parameter lands on the hit; amber “Enhanced Conversion no em” on this placeholder property, because gtag strips user_data until UPD is enabled in GA4 Admin.",
         dockPanel: "identity",
       },
     ],

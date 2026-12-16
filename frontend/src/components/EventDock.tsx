@@ -53,6 +53,19 @@ const googleSignalGloss = (signal: string) => `${GOOGLE_SIGNAL_GLOSS[signal] ?? 
 const MIN_DOCK_WIDTH = 320;
 const MAX_DOCK_WIDTH = 720;
 
+/** Multicolor Google "G" for the Enhanced Conversion badge (Google platforms
+ *  only; the Meta Advanced Matching badge keeps the Fingerprint icon). */
+function GoogleGIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden="true">
+      <path fill="#4285F4" d="M23.49 12.27c0-.79-.07-1.54-.19-2.27H12v4.51h6.47c-.29 1.48-1.14 2.73-2.4 3.58v3h3.86c2.26-2.09 3.56-5.17 3.56-8.82z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.86-3c-1.08.72-2.45 1.16-4.07 1.16-3.13 0-5.78-2.11-6.73-4.96H1.29v3.09C3.26 21.3 7.31 24 12 24z" />
+      <path fill="#FBBC05" d="M5.27 14.29c-.25-.72-.38-1.49-.38-2.29s.14-1.57.38-2.29V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.98-3.09z" />
+      <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.98 3.09C6.22 6.86 8.87 4.75 12 4.75z" />
+    </svg>
+  );
+}
+
 /** Google tags send only cookieless pings while the relevant consent is
  *  denied: once such a ping has left, show an orange circle (instead of the
  *  green "sent") so the degraded state reads at a glance. DebugView also
@@ -216,27 +229,31 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
       .map((d) => `${PLATFORM_META[d.platform].short}: ${d.ec?.errors.length ? d.ec.errors.map((e) => `${e.code}: ${e.label}`).join("; ") : d.status === "sent" ? (d.ec?.emPresent ? "em on hit" : "no em on hit yet") : d.status}`)
       .join(" · ");
     if (attached.some((d) => d.ec?.errors.length))
-      return { label: "EC error", color: "#FF453A", title: `Enhanced conversions data error: ${detail}` };
+      return { label: "Enhanced Conversion error", color: "#FF453A", title: `Enhanced conversions data error: ${detail}` };
     if (attached.some((d) => d.status === "sent" && d.ec?.emPresent))
-      return { label: "EC sent", color: "#30D158", title: `Enhanced conversions sent: Google received user_data (em on hit). ${detail}` };
+      return { label: "Enhanced Conversion", color: "#30D158", title: `Enhanced conversions sent: Google received user_data (em on hit). ${detail}` };
     if (attached.some((d) => d.status === "sent"))
-      return { label: "EC no em", color: "#FF9F0A", title: `EC data pushed: no em on hit yet: Google didn’t receive user_data on this hit. ${detail}` };
+      return { label: "Enhanced Conversion no em", color: "#FF9F0A", title: `Enhanced Conversion data pushed: no em on hit yet: Google didn’t receive user_data on this hit. ${detail}` };
     return null;
   })();
   // AM badge beside the event name (side by side with EC): aggregates Meta
-  // dispatches where advanced matching was active: green when the hit (or the
-  // recorded server payload) carried em/external_id, amber when AM was set
-  // but the sent hit carried neither yet. Only shown once a hit is observed.
+  // dispatches where advanced matching was active: green "Advanced Matching"
+  // when the hit (or the recorded server payload) carried em, amber
+  // "Advanced Matching only ID" when only external_id landed, amber
+  // "Advanced Matching no ID" when the sent hit carried neither. Only shown
+  // once a hit is observed.
   const amBadge = (() => {
     const attached = evt.dispatches.filter((d) => d.platform === "fbpixel" && d.am?.attached);
     if (!attached.length) return null;
     const detail = attached
       .map((d) => `${PLATFORM_META[d.platform].short}: ${d.status === "sent" ? (d.am?.emPresent ? "em on hit" : d.am?.externalIdPresent ? "external_id on hit" : "no AM identifiers on hit yet") : d.status}`)
       .join(" · ");
-    if (attached.some((d) => d.status === "sent" && (d.am?.emPresent || d.am?.externalIdPresent)))
-      return { label: "AM sent", color: "#30D158", title: `Advanced matching sent: Meta received user_data (${attached.some((d) => d.am?.emPresent) ? "em" : "external_id"} on hit). ${detail}` };
+    if (attached.some((d) => d.status === "sent" && d.am?.emPresent))
+      return { label: "Advanced Matching", color: "#30D158", title: `Advanced matching sent: Meta received user_data (em on hit). ${detail}` };
+    if (attached.some((d) => d.status === "sent" && d.am?.externalIdPresent))
+      return { label: "Advanced Matching only ID", color: "#FF9F0A", title: `Advanced matching sent with external_id only: no em on hit yet, so Meta matched by ID alone. ${detail}` };
     if (attached.some((d) => d.status === "sent"))
-      return { label: "AM no id", color: "#FF9F0A", title: `Advanced matching set: no em or external_id on hit yet: Meta didn’t receive user_data on this hit. ${detail}` };
+      return { label: "Advanced Matching no ID", color: "#FF9F0A", title: `Advanced matching set: no em or external_id on hit yet: Meta didn’t receive user_data on this hit. ${detail}` };
     return null;
   })();
 
@@ -291,7 +308,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
             title={ecBadge.title}
             data-testid={`event-log-item-${index}-ec-badge`}
           >
-            <Fingerprint className="size-3" /> {ecBadge.label}
+            <GoogleGIcon className="size-3" /> {ecBadge.label}
           </span>
         )}
         {amBadge && (
@@ -304,7 +321,6 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
             <Fingerprint className="size-3" /> {amBadge.label}
           </span>
         )}
-        <span className="hidden shrink-0 whitespace-nowrap font-mono text-[10.5px] text-[#98989D] sm:inline">{new Date(evt.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</span>
         <span className="ml-auto flex max-w-[36%] shrink-0 items-center gap-1 overflow-x-auto" aria-label="Network status per platform">
           {evt.dispatches.map((d) => (
             <span
@@ -321,6 +337,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
             </span>
           ))}
         </span>
+        <span className="hidden shrink-0 whitespace-nowrap font-mono text-[10.5px] text-[#98989D] sm:inline">{new Date(evt.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</span>
         <ChevronDown className={`size-4 text-[#98989D] transition-transform duration-200 ${open ? "rotate-180" : ""}`} />
       </button>
       {open && current && (

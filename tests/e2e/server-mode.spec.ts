@@ -166,6 +166,9 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   const serverBadge = page.getByTestId('event-log-item-0-server-badge');
   await expect(serverBadge).toBeVisible();
   await expect(serverBadge).toContainText('Server failed');
+  // AM badge stays bare on a failed send (shown only once a hit is sent),
+  // even though the recorded payload carried em + external_id.
+  await expect(page.getByTestId('event-log-item-0-am-badge')).toHaveCount(0);
   const nameBox = await page.getByTestId('event-log-item-name-0').boundingBox();
   const badgeBox = await serverBadge.boundingBox();
   expect(nameBox).not.toBeNull();
@@ -257,7 +260,7 @@ test('GA4 Server mode: enhanced conversions start at checkout', async ({ page })
   if (status === 'sent') {
     // MP answers 204 even for a dummy secret: the recorded payload proves EC.
     await expect(serverBadge).toContainText('Via server');
-    await expect(page.getByTestId('event-log-item-0-ec-badge')).toContainText('EC sent', { timeout: 15_000 });
+    await expect(page.getByTestId('event-log-item-0-ec-badge')).toContainText('Enhanced Conversion', { timeout: 15_000 });
   } else {
     await expect(serverBadge).toContainText('Server failed');
   }
