@@ -519,6 +519,9 @@ export default function Config() {
               ? `Events are sent via the server to the vendor API. Consent is checked again on the server.${p === "ga4" ? " Google Tag Gateway does not apply for server-delivered measurement." : ""}`
               : `The ${meta.short} SDK loads in the browser and sends events to the vendor API.`}
           </p>
+          {p === "tiktok" && draft[p].server && (
+            <p className="mt-1 text-[10px] leading-snug text-[#7A4A00]" data-testid="config-tiktok-server-disclaimer">Server sends may fail depending on hosting: TikTok can block some server IPs before accepting events. Browser mode is unaffected.</p>
+          )}
           {draft[p].server && p !== "mixpanel" && (
             <div className="mt-1.5">
               <Input id={`server-token-${p}`} type="password" autoComplete="off" aria-label={`${SERVER_TOKEN_LABEL[p]} (optional)`} value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : SERVER_TOKEN_LABEL[p]} className="h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />

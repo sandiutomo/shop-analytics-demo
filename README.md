@@ -60,7 +60,10 @@ production. `MONGO_URL` must refer to a MongoDB instance reachable by the
 deployed backend; the local `mongodb://127.0.0.1:27017` development value is
 not suitable for Vercel.
 
-## Alternative backend hosting (TikTok egress)
+## Alternative backend hosting (TikTok egress, temporary)
+
+Temporary workaround (may be removed once a reliable TikTok server path is
+confirmed; see the roadmap in `memory/SPEC.md`).
 
 TikTok's Events API sits behind Akamai, which denies some egress IP ranges
 with an HTML `403 Forbidden` page before the request ever reaches TikTok's

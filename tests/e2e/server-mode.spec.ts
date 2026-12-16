@@ -367,10 +367,13 @@ test('Config: TikTok test event code input shows in both channels', async ({ pag
   await expect(testCode).toBeVisible();
   await expect(testCode).toHaveAttribute('placeholder', 'TEST12345');
 
+  await expect(page.getByTestId('config-tiktok-server-disclaimer')).toHaveCount(0);
+
   await page.getByTestId('config-channel-server-tiktok').click();
   await expect(page.getByTestId('config-channel-server-tiktok')).toHaveAttribute('aria-pressed', 'true');
   await expect(testCode).toBeVisible();
   await expect(page.getByTestId('config-server-row-tiktok')).toContainText('Events Manager Test Events');
+  await expect(page.getByTestId('config-tiktok-server-disclaimer')).toContainText('may fail depending on hosting');
 });
 
 test('TikTok Browser mode: saved test_event_code rides on browser events', async ({ page }) => {
