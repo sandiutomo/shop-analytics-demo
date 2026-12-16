@@ -1820,7 +1820,7 @@ export default function Insights() {
           <p>
             Browser mode loads a vendor tag via SDK; the tag sends events itself. In{" "}
             <strong className="text-[#424245]">Server mode</strong> no tag loads: the browser relays each event to the shop server, which
-            sends it to the vendor API (Meta Conversions API, TikTok Events API, GA4 Measurement Protocol, Mixpanel Ingest). One delivery per platform.
+            sends it to the vendor API (Meta Conversions API, TikTok Events API, GA4 Measurement Protocol, Mixpanel Track API). One delivery per platform.
           </p>
           <p>
             <strong className="text-[#424245]">Why teams switch.</strong> Server sends can&apos;t be blocked by ad blockers, aren&apos;t lost
@@ -1831,6 +1831,13 @@ export default function Insights() {
             <strong className="text-[#424245]">What is lost.</strong> SDK cookies (_fbp, _ga, _ttp), autocapture, session replay. Matching
             falls back to click IDs and hashed contact data, so it is weaker. Consent is checked in the browser, then again on the server.
             Production setups often run both channels and dedupe by event ID; this demo keeps them separate.
+          </p>
+          <p>
+            <strong className="text-[#424245]">An ack is not ingestion.</strong> GA4&apos;s Measurement Protocol always answers
+            204 — even a wrong or revoked api_secret records as &ldquo;sent&rdquo; and drops silently — and Mixpanel Track answers
+            200/&ldquo;1&rdquo; to any token while discarding dummy-token events server-side. Read &ldquo;Via server&rdquo; as
+            &ldquo;the vendor accepted the call&rdquo;; proof a hit landed lives in GA4 DebugView/Realtime, Meta/TikTok Test
+            Events, or the platform&apos;s live stream.
           </p>
         </div>
         <ServerEventsSummary />

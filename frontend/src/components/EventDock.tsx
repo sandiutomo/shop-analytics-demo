@@ -198,7 +198,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
     const serverDispatches = evt.dispatches.filter((d) => d.server);
     if (!serverDispatches.length) return null;
     if (serverDispatches.some((d) => d.server?.status === "sent"))
-      return { label: "Via server", color: "#30D158", title: "Sent via the demo server to the vendor API" };
+      return { label: "Via server", color: "#30D158", title: "Sent via the demo server to the vendor API. An accepted send isn't proof of ingestion (GA4/Mixpanel acknowledge syntactically) — check DebugView/Realtime/Test Events for the landed hit." };
     if (serverDispatches.some((d) => d.server?.status === "failed"))
       return { label: "Server failed", color: "#FF453A", title: "Server send failed: the vendor API call was rejected or unreachable" };
     if (serverDispatches.some((d) => d.server?.status === "dropped"))

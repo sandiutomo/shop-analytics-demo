@@ -964,7 +964,7 @@ export default function Config() {
                 <MiniSwitch checked={googleTagGatewayEnabled} disabled={!enabledGoogleTags} ariaLabel="Google Tag Gateway" onClick={() => setGoogleTagGatewayEnabled((value) => !value)} testId="config-google-tag-gateway-switch" />
               </div>
               <p className="mt-1 text-[11px] leading-snug text-[#6E6E73]" data-testid={ga4ServerOnly ? "config-google-tag-gateway-hint" : undefined}>
-                {ga4ServerOnly ? "Unavailable while GA4 is in Server mode." : <>First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only.</>}
+                {ga4ServerOnly ? "Unavailable while GA4 is in Server mode." : <>First-party <code className="rounded bg-[#F5F5F7] px-1 py-px font-mono text-[10px] text-[#1D1D1F]">/metrics</code> proxy for GA4, GTM, and Google Ads only. Caveats: the proxy is a single point of failure (no direct fallback when it is down), Google sees visitor geo from the proxy&apos;s headers only, and some hits may still go directly to Google regional endpoints.</>}
               </p>
               <div className="mt-2">
                   <Label htmlFor="google-tag-gateway-url" className={googleTagGatewayEnabled ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>First-party gateway base URL{googleTagGatewayEnabled ? " (required)" : " (optional)"}</Label>
