@@ -206,7 +206,9 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
     return { label: "Server-side", color: "#98989D", title: "Server-side measurement: the demo server sends this event to the vendor API" };
   })();
   // GTG badge beside the event name: aggregates this event's Google dispatches:
-  // green when any Google hit left via the first-party gateway path and landed.
+  // green when any Google hit left via the first-party gateway path and landed,
+  // red when a gateway hit failed. A hit that went directly to Google is a
+  // regular event: no badge.
   const gtgBadge = (() => {
     if (!gtgEnabled) return null;
     const googleHits = evt.dispatches.filter((d) => GOOGLE_TAG_PLATFORMS.has(d.platform) && d.hit);
@@ -215,7 +217,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
       return { label: "Via GTG", color: "#30D158", title: "Sent via the first-party Google Tag Gateway" };
     if (googleHits.some((d) => d.hit?.viaGateway))
       return { label: "GTG failed", color: "#FF453A", title: "Hit went via the gateway but failed or was blocked" };
-    return { label: "GTG bypassed", color: "#FFD60A", title: "Gateway is enabled but this hit went directly to Google, not via the first-party path" };
+    return null;
   })();
   // EC badge beside the event name (side by side with GTG): aggregates this
   // event's dispatches where Enhanced Conversions was active: green when a
