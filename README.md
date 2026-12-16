@@ -60,6 +60,43 @@ production. `MONGO_URL` must refer to a MongoDB instance reachable by the
 deployed backend; the local `mongodb://127.0.0.1:27017` development value is
 not suitable for Vercel.
 
+## Alternative backend hosting (TikTok egress)
+
+TikTok's Events API sits behind Akamai, which denies some egress IP ranges
+with an HTML `403 Forbidden` page before the request ever reaches TikTok's
+auth. Both Vercel's shared egress and some residential ISPs are denied this
+way (every token, client, and path returns the identical HTML page), so
+TikTok Server mode shows `failed` from those hosts while Meta/GA4/Mixpanel
+server sends work fine. The backend image in `backend/Dockerfile` exists so
+the backend can run on a host whose egress TikTok accepts:
+
+```bash
+# On the target host (VPS, Fly.io machine, home server):
+git clone <repo> && cd <repo>
+# backend/.env needs MONGO_URL, DB_NAME, CORS_ORIGINS (same values as Vercel prod)
+docker compose -f compose.backend.yaml up -d --build
+curl https://<backend-host>/api/config   # sanity check
+```
+
+Before moving the frontend, prove the new egress works: configure TikTok
+Server mode against the new backend URL directly and send one event. A JSON
+response (`code: 0`) means TikTok accepted the call; an HTML `403` means that
+host's IP is denied too, try another host. A zero-cost local proof: run this
+backend on a phone-hotspot connection and send a TikTok Server event.
+
+Gotchas:
+
+- Atlas MongoDB network access must allow the new host's egress IP, or omit
+  the allowlist (0.0.0.0/0) as Vercel deployments typically do.
+- `CORS_ORIGINS` on the new host should list the production frontend origin
+  (the code defaults to `*` when unset).
+
+Once the new backend is proven, point the Vercel frontend at it: remove the
+`backend` service from `vercel.json` and change the `/api/(.*)` rewrite
+destination from the service binding to the absolute backend URL
+(`https://<backend-host>/api/$1` style destination). Keep the frontend on
+Vercel or move it too; only `/api` routing changes.
+
 ## The `/api` proxy convention
 
 Every backend route lives under `/api` (the backend mounts one

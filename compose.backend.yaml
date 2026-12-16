@@ -1,0 +1,16 @@
+# Backend-only deployment on any Docker host (VPS, Fly.io machine, home server).
+# Use when the backend needs a different egress IP than Vercel's shared pool
+# (TikTok's Akamai edge denies Vercel egress with 403 HTML before auth).
+#
+#   docker compose -f compose.backend.yaml up -d --build
+#
+# Env comes from backend/.env (MONGO_URL, DB_NAME, CORS_ORIGINS). MongoDB is
+# NOT included: point MONGO_URL at the same Atlas instance production uses
+# (remember to allow the new host's egress IP in Atlas Network Access).
+services:
+  backend:
+    build: ./backend
+    restart: unless-stopped
+    env_file: ./backend/.env
+    ports:
+      - "8001:8001"
