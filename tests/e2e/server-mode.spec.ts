@@ -453,6 +453,61 @@ test('Meta Browser mode: saved test_event_code rides on browser events', async (
   expect((initText ?? '').indexOf("'autoConfig'")).toBeLessThan((initText ?? '').indexOf("fbq('init'"));
 });
 
+test('Meta Browser mode: purchase init update lands Advanced Matching on the hit', async ({ page }) => {
+  await putTestConfig(
+    page,
+    [{ platform: 'fbpixel', analytics_id: '123456789012345', user_data_enabled: true }],
+    { requireConsent: false },
+  );
+
+  await page.goto('/shop');
+  await waitForAppReady(page);
+  await collapseEventDock(page);
+  await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
+
+  await page.getByTestId('product-card-1').click();
+  await page.waitForURL('**/product/1');
+  await page.getByTestId('product-add-to-cart-button').click();
+  await page.waitForURL('**/cart');
+  await page.getByTestId('checkout-shipping-continue-button').click();
+  await page.getByTestId('checkout-payment-continue-button').click();
+  await page.getByTestId('checkout-place-order-button').click();
+  await page.waitForURL(/\/thank-you\//);
+  await expect(page.getByTestId('thank-you-title')).toBeVisible();
+
+  await page.waitForLoadState('domcontentloaded');
+  const toggle = page.getByTestId('event-dock-toggle-button');
+  await toggle.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
+  if (await toggle.isVisible()) await toggle.click({ force: true }).catch(() => {});
+
+  const idx = await firstEventIndex(page, ['purchase']);
+  expect(idx).toBeGreaterThanOrEqual(0);
+
+  // The purchase dispatch runs one init update (external_id + checkout
+  // contact data) before Purchase, because plain init left the pixel
+  // profile empty and therefore replaceable.
+  const rowToggle = page.getByTestId(`event-log-item-toggle-${idx}`);
+  await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
+  const code = page.getByTestId(`event-log-item-code-${idx}`);
+  await expect(code).toContainText(`fbq('init', '123456789012345', {`);
+  await expect(code).toContainText('"external_id": "aura_demo_user"');
+  await expect(code).toContainText('"em": "budi@example.com"');
+  await expect(code).toContainText(`fbq('track', 'Purchase'`);
+  const codeText = (await code.textContent()) ?? '';
+  expect(codeText.indexOf(`fbq('init', '123456789012345', {`)).toBeLessThan(codeText.indexOf(`fbq('track', 'Purchase'`));
+
+  // Green full-name badge once the hit landed carrying ud[em].
+  // (Conditional like the other Meta browser tests: offline runs never send.)
+  await expect
+    .poll(async () => page.getByTestId(`event-log-item-${idx}-light-fbpixel`).getAttribute('data-status'), { timeout: 15_000 })
+    .toMatch(/^(sent|blocked|not_seen)$/);
+  const metaStatus = await page.getByTestId(`event-log-item-${idx}-light-fbpixel`).getAttribute('data-status');
+  if (metaStatus === 'sent') {
+    await expect(page.getByTestId(`event-log-item-${idx}-am-badge`)).toHaveText('Advanced Matching', { timeout: 15_000 });
+  }
+});
+
 test('Meta Browser mode: landing ?test_event_code= rides on browser events', async ({ page }) => {
   await putTestConfig(
     page,
