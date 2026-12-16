@@ -1,13 +1,17 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { BarChart3, Cookie, ShoppingBag } from "lucide-react";
 import { useShop } from "@/context/ShopContext";
 import PlatformIcon from "@/components/PlatformIcon";
 import { PLATFORM_META } from "@/lib/analytics";
-import EventDock from "@/components/EventDock";
 import DemoScriptCoach from "@/components/DemoScriptCoach";
 import ConsentBanner from "@/components/ConsentBanner";
 import { Toaster } from "@/components/ui/sonner";
+
+// The Event Dock is the largest shell component: lazy-load it so the shop
+// funnel's first paint doesn't pay for the dock panels/log. It mounts a
+// beat after the shell (Suspense fallback renders nothing meanwhile).
+const EventDock = lazy(() => import("@/components/EventDock"));
 
 const STEPS = [
   { key: "config", label: "Config", match: (p: string) => p === "/" },
@@ -161,7 +165,9 @@ export default function AppShell() {
       <main className="pb-16">
         <Outlet />
       </main>
-      <EventDock />
+      <Suspense fallback={null}>
+        <EventDock />
+      </Suspense>
       <DemoScriptCoach />
       <ConsentBanner key={consentOpen ? "open" : "closed"} />
       <Toaster richColors />

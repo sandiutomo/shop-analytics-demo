@@ -2,9 +2,20 @@ import { test, expect, type Page } from '@playwright/test';
 import { putTestConfig, deleteTestConfig, waitForAppReady } from '../fixtures/helpers';
 
 async function collapseEventDock(page: Page) {
+  const collapseBtn = page.getByTestId('event-dock-collapse-button');
+  const toggleBtn = page.getByTestId('event-dock-toggle-button');
+  // EventDock is lazy-loaded: wait for it to mount first, otherwise the
+  // panel arrives expanded after this returns and covers the checkout column.
+  await expect
+    .poll(
+      async () =>
+        (await collapseBtn.isVisible().catch(() => false)) ||
+        (await toggleBtn.isVisible().catch(() => false)),
+      { timeout: 15_000 },
+    )
+    .toBe(true)
+    .catch(() => {});
   for (let attempt = 0; attempt < 3; attempt++) {
-    const collapseBtn = page.getByTestId('event-dock-collapse-button');
-    const toggleBtn = page.getByTestId('event-dock-toggle-button');
     if (await toggleBtn.isVisible().catch(() => false)) break;
     if (!(await collapseBtn.isVisible().catch(() => false))) break;
     await collapseBtn.click().catch(() => {});

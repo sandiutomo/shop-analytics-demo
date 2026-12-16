@@ -50,7 +50,9 @@ async function gotoCartWithVisitor(page: import('@playwright/test').Page, visito
   await expect(page.getByTestId('cart-line-1')).toBeVisible({ timeout: 20_000 });
   // Collapse the EventDock so its panel cannot intercept checkout clicks.
   const collapse = page.getByTestId('event-dock-collapse-button');
-  await collapse.waitFor({ state: 'visible', timeout: 5_000 }).catch(() => {});
+  // EventDock is lazy-loaded; 5s wasn't enough under full-suite load and the
+  // late-mounted expanded panel then intercepted checkout clicks.
+  await collapse.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
   if (await collapse.isVisible()) {
     await collapse.click();
     await expect(page.getByTestId('event-dock-toggle-button')).toBeVisible();
