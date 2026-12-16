@@ -1,9 +1,10 @@
 name: OpenCode Workflow
 
+# Manual only: the OIDC token exchange below currently returns no token
+# (OPENCODE_CLIENT_ID secret is set but the exchange yields an empty
+# access_token), so running on every push just paints CI red. Re-add the
+# push trigger once the secret/client is fixed.
 on:
-  push:
-    branches:
-      - main
   workflow_dispatch:
 
 jobs:
