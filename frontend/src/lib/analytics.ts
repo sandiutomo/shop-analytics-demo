@@ -999,7 +999,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "fbpixel": {
       const fb = s.user_data_enabled ? fbUser(matchSrc) : {};
       const testCode = s.test_event_code?.trim();
-      return `<script>/* Meta Pixel base code */</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending: this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView'${testCode ? `, ${JSON.stringify({ test_event_code: testCode })}` : ""});\n</script>`;
+      return `<script>/* Meta Pixel base code */</script>\n<script>\n  // autoConfig off: no automatic events from the pixel (SubscribedButtonClick, automatic PageView); demo events are sent explicitly below.\n  fbq('set', 'autoConfig', false, '${id}');\n  // Advanced matching (needs the Advanced matching toggle in Config): plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending: this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView'${testCode ? `, ${JSON.stringify({ test_event_code: testCode })}` : ""});\n</script>`;
     }
     case "tiktok": {
       const tt = s.user_data_enabled ? ttUser(matchSrc) : {};
@@ -1433,6 +1433,10 @@ function load(s: PlatformSetting) {
         break;
       case "fbpixel": {
         injectInline(FB_SNIPPET);
+        // Opt out of AutomaticSetup before init: no automatic events from the
+        // pixel itself (SubscribedButtonClick, automatic PageView). Demo
+        // events stay explicit; click-ID (_fbc) capture is unaffected.
+        w.fbq("set", "autoConfig", false, id);
         // Meta's user profile = advanced matching, which must be passed to init (toggle + consent gated)
         const fb = matchAllowed(s) ? fbUser(matchSource()) : {};
         w.fbq("init", id, hasKeys(fb) ? fb : undefined);
@@ -1855,7 +1859,7 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "fbpixel": {
       if (!matchAllowed(s)) {
         return {
-          code: `fbq('init', '${s.analytics_id}');`,
+          code: `fbq('set', 'autoConfig', false, '${s.analytics_id}');\nfbq('init', '${s.analytics_id}');`,
           run: () => undefined, // passed to fbq('init') when the pixel loaded
           tests: [param("ev", "PageView")],
           note: s.user_data_enabled
@@ -1867,7 +1871,7 @@ function identifyFor(s: PlatformSetting): Built | null {
       const mapped = fbUser(src);
       const skipped = unmapped(src, FB_KEYS);
       return {
-        code: `fbq('init', '${s.analytics_id}', ${j(mapped)});${skipped.length ? `\n// not an advanced-matching key, skipped: ${skipped.join(", ")}` : ""}`,
+        code: `fbq('set', 'autoConfig', false, '${s.analytics_id}');\nfbq('init', '${s.analytics_id}', ${j(mapped)});${skipped.length ? `\n// not an advanced-matching key, skipped: ${skipped.join(", ")}` : ""}`,
         run: () => undefined, // passed to fbq('init') when the pixel loaded
         tests: [param("ev", "PageView")],
         note: "Advanced-matching data is hashed by the Meta Pixel (plain values here are for readability) and sent with the PageView hit.",

@@ -319,6 +319,18 @@ test('Meta Browser mode: saved test_event_code rides on browser events', async (
   await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
   if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
   await expect(page.getByTestId(`event-log-item-code-${idx}`)).toContainText('"test_event_code": "TEST12345"');
+
+  // autoConfig opt-out rides on the init (user_properties) row, before init,
+  // so the pixel sends no automatic events (SubscribedButtonClick etc.).
+  const initIdx = await firstEventIndex(page, ['user_properties']);
+  expect(initIdx).toBeGreaterThanOrEqual(0);
+  const initToggle = page.getByTestId(`event-log-item-toggle-${initIdx}`);
+  await initToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await initToggle.isVisible()) await initToggle.click().catch(() => {});
+  const initCode = page.getByTestId(`event-log-item-code-${initIdx}`);
+  await expect(initCode).toContainText("fbq('set', 'autoConfig', false, '123456789012345')");
+  const initText = await initCode.textContent();
+  expect((initText ?? '').indexOf("'autoConfig'")).toBeLessThan((initText ?? '').indexOf("fbq('init'"));
 });
 
 test('Meta Browser mode: landing ?test_event_code= rides on browser events', async ({ page }) => {

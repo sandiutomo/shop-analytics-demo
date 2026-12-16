@@ -62,6 +62,14 @@ describe("server installCode", () => {
     expect(installCode({ platform: "ga4", analytics_id: "G-DEMO123" }, user)).toContain("gtag('config'");
   });
 
+  it("opts out of autoConfig before init in the browser snippet (no automatic events)", () => {
+    const out = installCode({ platform: "fbpixel", analytics_id: "123456789012345" }, user);
+    const setAt = out.indexOf("fbq('set', 'autoConfig', false, '123456789012345')");
+    const initAt = out.indexOf("fbq('init'");
+    expect(setAt).toBeGreaterThan(-1);
+    expect(initAt).toBeGreaterThan(setAt);
+  });
+
   it("adds test_event_code to the browser PageView track only when saved", () => {
     const plain = installCode({ platform: "fbpixel", analytics_id: "123456789012345" }, user);
     expect(plain).toContain("fbq('track', 'PageView');");
