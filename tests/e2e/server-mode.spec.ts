@@ -95,6 +95,13 @@ test('Config: Google Tag Gateway unavailable when GA4 is in Server mode', async 
   await page.goto('/');
   await waitForAppReady(page);
 
+  // No Google tag enabled by default: the "enable one to turn this on" note
+  // lives in the ? popover, not inline in the section.
+  await expect(page.getByTestId('config-google-tag-gateway-section')).not.toContainText('to turn this on');
+  await page.getByTestId('config-google-tag-gateway-caveats-button').click();
+  await expect(page.getByTestId('config-google-tag-gateway-caveats')).toContainText('Enable GA4, GTM, or Google Ads to turn this on.');
+  await page.keyboard.press('Escape');
+
   await page.getByTestId('config-platform-option-ga4').click();
   await page.getByTestId('config-analytics-id-input-ga4').fill('G-DEMO123456');
 
@@ -476,14 +483,19 @@ test('Meta Browser mode: saved test_event_code rides on browser events', async (
 });
 
 test('Meta Browser mode: purchase init update lands Advanced Matching on the hit', async ({ page }) => {
+  // Consent-required is the manual-demo path: the pixel inits plain after the
+  // grant, and the checkout init update must still land identifiers on the hit.
   await putTestConfig(
     page,
     [{ platform: 'fbpixel', analytics_id: '123456789012345', user_data_enabled: true }],
-    { requireConsent: false },
+    { requireConsent: true },
   );
 
   await page.goto('/shop');
   await waitForAppReady(page);
+  const accept = page.getByTestId('consent-accept-button');
+  await accept.waitFor({ state: 'visible', timeout: 15_000 }).catch(() => {});
+  if (await accept.isVisible().catch(() => false)) await accept.click();
   await collapseEventDock(page);
   await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
 

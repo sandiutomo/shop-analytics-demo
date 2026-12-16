@@ -313,6 +313,68 @@ export function installNetMon() {
     };
   }
 
+  // Form-post pixels: Meta's fbevents can send via a DETACHED iframe + form
+  // (form.submit() cross-origin): no fetch/XHR/beacon call and no DOM
+  // insertion, so transport patches and MutationObserver never see it —
+  // checkout events then look "not seen" while pre-checkout image GETs
+  // match. Hook form submission in the main realm and in every iframe
+  // realm reachable at creation time (detached about:blank is same-origin).
+  const recordForm = (form: HTMLFormElement): boolean => {
+    const url = absUrl(form.action || "");
+    if (!url || !matchesAny(url)) return false;
+    const body = [...form.elements]
+      .filter((el) => (el as HTMLInputElement).name)
+      .map((el) => `${(el as HTMLInputElement).name}=${String((el as HTMLInputElement).value ?? "")}`)
+      .join("&");
+    if (isBlocked(url)) {
+      record(url, body, Date.now(), null, false, "iframe-form");
+      return true;
+    }
+    record(url, body, Date.now(), null, true, "iframe-form");
+    return false;
+  };
+  const hookedRealms = new WeakSet<object>();
+  const hookFormRealm = (win: Window | null) => {
+    if (!win || hookedRealms.has(win)) return;
+    hookedRealms.add(win);
+    try {
+      const proto = (win as unknown as { HTMLFormElement?: typeof HTMLFormElement }).HTMLFormElement?.prototype as HTMLFormElement | undefined;
+      if (!proto) return;
+      const origSubmit = proto.submit;
+      proto.submit = function (this: HTMLFormElement) {
+        if (recordForm(this)) return; // ad-blocker simulator: swallow the send
+        return origSubmit.call(this);
+      };
+      win.document.addEventListener(
+        "submit",
+        (e) => {
+          if (recordForm(e.target as HTMLFormElement)) e.preventDefault();
+        },
+        true,
+      );
+    } catch {
+      /* cross-origin realm: cannot hook */
+    }
+  };
+  hookFormRealm(window);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const origCreateElement: any = document.createElement.bind(document);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  document.createElement = ((tag: string, options?: any) => {
+    const el = origCreateElement(tag, options);
+    if (String(tag).toLowerCase() === "iframe") {
+      hookFormRealm((el as HTMLIFrameElement).contentWindow);
+      (el as HTMLIFrameElement).addEventListener("load", () => hookFormRealm((el as HTMLIFrameElement).contentWindow));
+    }
+    return el;
+  }) as typeof document.createElement;
+  // Parser-created or appended iframes (detached creation covered above).
+  new MutationObserver((muts) => {
+    for (const m of muts)
+      for (const n of m.addedNodes)
+        if (n.nodeName === "IFRAME") hookFormRealm((n as HTMLIFrameElement).contentWindow);
+  }).observe(document.documentElement, { childList: true, subtree: true });
+
   // image pixels: intercept src so blocked platforms' GET pixels never fire
   const srcDesc = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src");
   if (srcDesc?.set && srcDesc.get) {

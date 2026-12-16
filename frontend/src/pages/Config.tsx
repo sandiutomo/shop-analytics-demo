@@ -975,6 +975,7 @@ export default function Config() {
                     <PopoverContent side="bottom" align="end" sideOffset={6} className="w-72" data-testid="config-google-tag-gateway-caveats">
                       <p className="text-[13px] font-semibold text-[#1D1D1F]">Caveats</p>
                       <ul className="list-disc space-y-1 pl-4 text-xs leading-relaxed text-[#424245]">
+                        {!enabledGoogleTags && <li>Enable GA4, GTM, or Google Ads to turn this on.</li>}
                         <li>The proxy is a single point of failure: no direct fallback when it is down.</li>
                         <li>Google sees visitor geo from the proxy&apos;s headers only.</li>
                         <li>Some hits may still go directly to Google regional endpoints.</li>
@@ -1041,7 +1042,6 @@ export default function Config() {
                     </ul>
                   )}
               </div>
-              {!enabledGoogleTags && !ga4ServerOnly && <p className="mt-2 text-xs text-[#86868B]">Enable GA4, GTM, or Google Ads to turn this on.</p>}
             </section>
 
             <section className="border-t border-[#F0F0F2] px-4 py-3" data-testid="config-consent-section">
