@@ -22,7 +22,7 @@ async function firstEventIndex(page: Page, wanted: string[]): Promise<number> {
   return -1;
 }
 
-// Server-side measurement: Meta/TikTok/GA4/Mixpanel in Server mode load no browser
+// Server-side measurement: server-mode platforms load no browser
 // tag; the demo server sends to the vendor API. A dummy token still makes the real
 // call and the vendor rejects it: EventDock must show that honestly (failed),
 // never a faked "sent". Requires frontend :3000 + backend :8001 (new code).
@@ -298,6 +298,90 @@ test('Mixpanel Server mode: events relay to the Track API, no SDK', async ({ pag
   expect(payload.properties.token).toBe('demo-project-token');
   expect(payload.properties.$insert_id.length).toBeGreaterThan(0);
   expect(payload.properties.s2s_event).toBe(true);
+});
+
+test('Amplitude/PostHog/Braze/Umami/Adobe Server mode: events relay, no SDKs load', async ({ page }) => {
+  await putTestConfig(
+    page,
+    [
+      { platform: 'amplitude', analytics_id: 'dummy-amp-key', server_mode: true },
+      { platform: 'posthog', analytics_id: 'phc_dummy_demo', server_mode: true },
+      { platform: 'braze', analytics_id: 'dummy-app-key', server_mode: true, server_token: 'dummy-rest-key-123', extra: 'sdk.iad-01.braze.com' },
+      { platform: 'umami', analytics_id: '00000000-0000-0000-0000-000000000000', server_mode: true },
+      { platform: 'adobe', analytics_id: '00000000-0000-0000-0000-000000000000', server_mode: true },
+    ],
+    { requireConsent: false },
+  );
+
+  await page.goto('/shop');
+  await waitForAppReady(page);
+  await expect(page.getByTestId('product-card-1')).toBeVisible({ timeout: 20_000 });
+  const globals = await page.evaluate(() => {
+    const w = window as unknown as Record<string, unknown>;
+    return ['amplitude', 'posthog', 'braze', 'umami', 'alloy'].map((k) => typeof w[k]);
+  });
+  expect(globals).toEqual(['undefined', 'undefined', 'undefined', 'undefined', 'undefined']);
+
+  const idx = await firstEventIndex(page, ['view_item_list', 'page_view']);
+  expect(idx).toBeGreaterThanOrEqual(0);
+  for (const p of ['amplitude', 'posthog', 'braze', 'umami', 'adobe']) {
+    const light = page.getByTestId(`event-log-item-${idx}-light-${p}`);
+    await expect(light).toHaveAttribute('data-channel', 'server');
+    await expect.poll(async () => light.getAttribute('data-server-status'), { timeout: 30_000 }).toMatch(/^(sent|failed)$/);
+  }
+
+  const rowToggle = page.getByTestId(`event-log-item-toggle-${idx}`);
+  await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
+  if (await rowToggle.isVisible()) await rowToggle.click().catch(() => {});
+
+  // The expanded pane shows one platform tab at a time: activate each before reading its block.
+  const openServerBlock = async (p: string) => {
+    const tab = page.getByTestId(`event-log-item-${idx}-tab-${p}`);
+    await tab.click().catch(() => {});
+    return page.getByTestId(`event-log-item-${idx}-server-${p}`);
+  };
+
+  const amplitudeBlock = await openServerBlock('amplitude');
+  await expect(amplitudeBlock).toContainText('api2.amplitude.com/2/httpapi');
+  const ampPayload = JSON.parse((await amplitudeBlock.locator('pre').textContent()) ?? '{}') as {
+    api_key: string;
+    events: { event_type: string; user_id: string; insert_id: string }[];
+  };
+  expect(ampPayload.api_key).toBe('dummy-amp-key');
+  expect(ampPayload.events[0].user_id).toBe('aura_demo_user');
+  expect(ampPayload.events[0].insert_id.length).toBeGreaterThan(0);
+
+  const posthogBlock = await openServerBlock('posthog');
+  await expect(posthogBlock).toContainText('us.i.posthog.com/capture/');
+  const phPayload = JSON.parse((await posthogBlock.locator('pre').textContent()) ?? '{}') as {
+    api_key: string;
+    distinct_id: string;
+    properties: { s2s_event: boolean };
+  };
+  expect(phPayload.api_key).toBe('phc_dummy_demo');
+  expect(phPayload.properties.s2s_event).toBe(true);
+
+  const brazeBlock = await openServerBlock('braze');
+  await expect(brazeBlock).toContainText('rest.iad-01.braze.com/users/track');
+  const brazePayload = JSON.parse((await brazeBlock.locator('pre').textContent()) ?? '{}') as {
+    events?: { name: string; user_alias: { external_id: string } }[];
+    purchases?: { user_alias: { external_id: string } }[];
+  };
+  const brazeObject = brazePayload.events?.[0] ?? brazePayload.purchases?.[0];
+  expect(brazeObject?.user_alias.external_id).toBe('aura_demo_user');
+  expect(brazePayload).not.toHaveProperty('user_alias');
+
+  await expect(await openServerBlock('umami')).toContainText('cloud.umami.is/api/send');
+
+  const adobeBlock = await openServerBlock('adobe');
+  await expect(adobeBlock).toContainText('edge.adobedc.net/v2/interact');
+  const adobePayload = JSON.parse((await adobeBlock.locator('pre').textContent()) ?? '{}') as {
+    events: { eventType: string }[];
+  };
+  expect(adobePayload.events[0].eventType.length).toBeGreaterThan(0);
+
+  // The Braze REST key is write-only server-side: it never reaches the page.
+  expect(await page.content()).not.toContain('dummy-rest-key-123');
 });
 
 test('Meta Browser mode: saved test_event_code rides on browser events', async ({ page }) => {

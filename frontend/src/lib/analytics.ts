@@ -36,13 +36,28 @@ export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platf
 
 /** Platforms with a server-side delivery mode (Config Browser ⇄ Server switch):
  *  in Server mode no browser tag loads; the demo backend sends to the vendor API. */
-export const SERVER_PLATFORMS: Platform[] = ["fbpixel", "tiktok", "ga4", "mixpanel"];
+export const SERVER_PLATFORMS: Platform[] = ["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"];
 export const serverMode = (s: PlatformSetting): boolean => Boolean(s.server_mode) && SERVER_PLATFORMS.includes(s.platform);
-/** Token label per server-mode platform (Mixpanel needs none: its project token is the ID). */
+/** Token label per server-mode platform that needs a separate secret. Mixpanel,
+ *  Amplitude, PostHog, Umami, and Adobe need none: the ID above is the credential. */
 export const SERVER_TOKEN_LABEL: Partial<Record<Platform, string>> = {
   fbpixel: "Meta access token",
   tiktok: "TikTok access token",
   ga4: "Measurement Protocol API secret",
+  braze: "Braze REST API key",
+};
+
+/** Vendor API name per server-mode platform (EventDock relay wording). */
+export const SERVER_VENDOR_LABEL: Partial<Record<Platform, string>> = {
+  fbpixel: "Meta Conversions API",
+  tiktok: "TikTok Events API",
+  ga4: "GA4 Measurement Protocol",
+  mixpanel: "Mixpanel Track API",
+  amplitude: "Amplitude HTTP API",
+  posthog: "PostHog Capture API",
+  braze: "Braze REST API",
+  umami: "Umami Send API",
+  adobe: "Adobe Edge Network",
 };
 
 /** Session-replay defaults/helpers live in platformReplay (pure, unit-testable); re-exported here for existing imports. */
@@ -911,6 +926,22 @@ export function installCode(s: PlatformSetting, user: Params, consentMode = fals
   return notes.length ? `${base}\n${notes.join("\n")}` : base;
 }
 
+/** Origin of a configured script/endpoint URL; bare hosts get https:// prepended. */
+function originOf(raw: string | null | undefined, fallback: string): string {
+  const text = raw?.trim();
+  if (!text) return fallback;
+  try {
+    return new URL(text.includes("://") ? text : `https://${text}`).origin;
+  } catch {
+    return fallback;
+  }
+}
+
+/** Braze REST host for a Web SDK endpoint (sdk.<instance> becomes rest.<instance>). */
+function brazeRestOrigin(extra: string | null | undefined): string {
+  return originOf(extra, "https://rest.iad-01.braze.com").replace("://sdk.", "://rest.");
+}
+
 /** Server-side install code for the Config preview when Server mode is on.
  *  Tokens are placeholders on purpose: real credentials live only on the server. */
 function serverInstallCode(s: PlatformSetting, id: string): string {
@@ -930,6 +961,24 @@ function serverInstallCode(s: PlatformSetting, id: string): string {
     // regular /mp/collect endpoint. /debug/mp/collect is validation-only.
     const debugParams = s.debug_mode ? ', "debug_mode": true, "engagement_time_msec": 100' : "";
     return `${head}\n# server (Python) - GA4 Measurement Protocol${s.debug_mode ? " (debug_mode params: shows in DebugView, excluded from reports)" : ""}\nimport requests\n\npayload = {\n    "client_id": CLIENT_ID,  # normally the _ga cookie value; the demo mints a stable one when no tag loads\n    "events": [{"name": "purchase", "params": {"s2s_event": true, "transaction_id": "ORD-...", "value": 1118880, "currency": "IDR"${debugParams}, "items": [{"item_id": "1", "item_name": "Aura Product", "price": 159840, "quantity": 7}]}}],\n}\nrequests.post("https://www.google-analytics.com/mp/collect", params={"measurement_id": "${id}", "api_secret": "<GA4_API_SECRET>"}, json=payload, timeout=5)`;
+  }
+  if (s.platform === "amplitude") {
+    return `${head}\n# server (Python) - Amplitude HTTP API (the API key is the ID below; no separate secret)\nimport time, requests\n\npayload = {\n    "api_key": "${id}",\n    "events": [{"event_type": "purchase", "user_id": USER_ID, "time": int(time.time() * 1000), "insert_id": ORDER_EVENT_ID,\n                "event_properties": {"s2s_event": true, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...", "item_ids": "1", "item_count": 7}}],\n}\nrequests.post("https://api2.amplitude.com/2/httpapi", json=payload, timeout=5)`;
+  }
+  if (s.platform === "posthog") {
+    const host = (parsePosthogExtra(s.extra).host || POSTHOG_HOST).replace(/\/+$/, "");
+    return `${head}\n# server (Python) - PostHog Capture API (the project token is the ID below; no separate secret)\nfrom datetime import datetime, timezone\nimport requests\n\npayload = {\n    "api_key": "${id}", "event": "purchase", "distinct_id": USER_ID,\n    "timestamp": datetime.now(timezone.utc).isoformat(),\n    "properties": {"s2s_event": true, "$lib": "shop-analytics-demo (server)", "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...", "item_ids": "1", "item_count": 7},\n}\nrequests.post("${host}/capture/", json=payload, timeout=5)`;
+  }
+  if (s.platform === "umami") {
+    const host = originOf(s.extra, "https://cloud.umami.is");
+    return `${head}\n# server (Python) - Umami Send API (the website ID is public; no token needed)\nimport requests\n\npayload = {"type": "event", "payload": {\n    "website": "${id}", "name": "purchase", "url": "/thank-you/ORDER_ID", "hostname": "your-shop.example",\n    "data": {"s2s_event": true, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...", "item_ids": "1", "item_count": 7},\n}}\nrequests.post("${host}/api/send", json=payload, timeout=5)`;
+  }
+  if (s.platform === "braze") {
+    const host = brazeRestOrigin(s.extra);
+    return `${head}\n# server (Python) - Braze REST API (keep the REST API key on the server only)\nimport time, requests\n\npayload = {\n    "purchases": [{"product_id": "1", "time": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "price": 159840, "currency": "IDR", "quantity": 7,\n                   "user_alias": {"alias_name": "user_id", "external_id": USER_ID},\n                   "properties": {"s2s_event": true, "value": 1118880, "transaction_id": "ORD-..."}}],\n}\nrequests.post("${host}/users/track", headers={"Authorization": "Bearer <BRAZE_REST_API_KEY>"}, json=payload, timeout=5)`;
+  }
+  if (s.platform === "adobe") {
+    return `${head}\n# server (Python) - Adobe Edge interact (Web SDK server-side; the datastream ID is public, no IMS token for anonymous collection)\nimport requests\n\npayload = {"events": [{\n    "xdm": {"eventType": "commerce.purchases", "web": {"webPageDetails": {"name": "purchase", "URL": "https://your-shop.example/thank-you/ORDER_ID"}},\n            "commerce": {"purchases": {"value": 1}, "order": {"purchaseID": "ORD-...", "priceTotal": 1118880, "currencyCode": "IDR"}},\n            "productListItems": [{"SKU": "1", "name": "Aura Product", "quantity": 7, "priceTotal": 1118880, "currencyCode": "IDR"}]},\n    "data": {"s2s_event": true, "eventName": "purchase", "value": 1118880, "currency": "IDR", "transaction_id": "ORD-..."},\n    "eventType": "commerce.purchases", "originalSystem": "HTTP",\n}]}\nrequests.post("https://edge.adobedc.net/v2/interact", headers={"x-adobe-edge-configuration-id": "${id}"}, json=payload, timeout=5)`;
   }
   return `${head}\n# server (Python) - Mixpanel Track API (the project token is the ID below; no separate secret)\nimport base64, json, requests\n\npayload = {"event": "purchase", "properties": {\n    "token": "${id}", "distinct_id": USER_ID, "$insert_id": ORDER_EVENT_ID,\n    "s2s_event": true, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...",\n}}\nrequests.post("https://api.mixpanel.com/track", data={"data": base64.b64encode(json.dumps(payload).encode()).decode()}, timeout=5)`;
 }
@@ -3078,6 +3127,11 @@ export const serverEndpointPreview = (s: PlatformSetting): string => {
     case "tiktok": return "https://business-api.tiktok.com/openapi/v1.3/event/track/ (Access-Token header)";
     case "ga4": return `https://www.google-analytics.com/mp/collect?measurement_id=${s.analytics_id}&api_secret=***`;
     case "mixpanel": return "https://api.mixpanel.com/track";
+    case "amplitude": return "https://api2.amplitude.com/2/httpapi";
+    case "posthog": return `${(parsePosthogExtra(s.extra).host || POSTHOG_HOST).replace(/\/+$/, "")}/capture/`;
+    case "umami": return `${originOf(s.extra, "https://cloud.umami.is")}/api/send`;
+    case "braze": return `${brazeRestOrigin(s.extra)}/users/track`;
+    case "adobe": return "https://edge.adobedc.net/v2/interact";
     default: return "";
   }
 };
@@ -3201,7 +3255,7 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
   const gaUserData = s.platform === "ga4" ? attachableUserData(s, name === "purchase" && userData ? userData : activeUserData) : undefined;
   const relayParams: Params = gaUserData ? { ...params, user_data: gaUserData } : params;
   const displayParams: Params = gaUserData ? { ...params, user_data: "[checkout user data: sent to the server, hashed before forwarding]" } : params;
-  const vendor = s.platform === "fbpixel" ? "Meta Conversions API" : s.platform === "tiktok" ? "TikTok Events API" : s.platform === "ga4" ? "GA4 Measurement Protocol" : "Mixpanel Track API";
+  const vendor = SERVER_VENDOR_LABEL[s.platform] ?? "Mixpanel Track API";
   return {
     code: `// No ${PLATFORM_META[s.platform].short} tag loads. The event is relayed to the server, which sends it to ${vendor}.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
     run: () => undefined,

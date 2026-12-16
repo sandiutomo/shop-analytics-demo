@@ -732,7 +732,7 @@ interface ServerEventRecord {
   http_status?: number | null;
 }
 
-/** Live counts of server-side sends recorded by the demo backend (Meta/TikTok/GA4/Mixpanel in Server mode). */
+/** Live counts of server-side sends recorded by the demo backend (server-mode platforms). */
 function ServerEventsSummary() {
   const [records, setRecords] = useState<ServerEventRecord[]>([]);
   useEffect(() => {
@@ -743,7 +743,7 @@ function ServerEventsSummary() {
       .catch(() => undefined);
     return () => { active = false; };
   }, []);
-  const rows = (["fbpixel", "tiktok", "ga4", "mixpanel"] as const).map((p) => {
+  const rows = (["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"] as const).map((p) => {
     const mine = records.filter((r) => r.platform === p);
     return {
       platform: p,
@@ -757,7 +757,7 @@ function ServerEventsSummary() {
     return <p className="mt-3 text-xs leading-relaxed text-[#6E6E73]" data-testid="server-events-empty">No server sends yet. Enable Server mode in Config, then place an order.</p>;
   }
   return (
-    <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4" data-testid="server-events-counts">
+    <ul className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3" data-testid="server-events-counts">
       {rows.map((row) => (
         <li key={row.platform} className="rounded-xl bg-white p-3 ring-1 ring-[#E5E5EA]" data-testid={`server-events-count-${row.platform}`}>
           <p className="flex items-center gap-1.5 text-xs font-bold text-[#424245]"><PlatformIcon platform={row.platform} size={12} /> {PLATFORM_META[row.platform].short}</p>

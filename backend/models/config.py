@@ -29,8 +29,8 @@ class PlatformSetting(BaseModel):
     autocapture_options: Optional[Dict[str, bool]] = None  # per-autocapture-type toggles (mixpanel/amplitude/posthog/heap); None = platform defaults
     simulated_mode: Optional[bool] = None  # experimentation platforms only: fake preset ID + locally simulated hero_cta_v1 assignment (no vendor script); None = off (real config)
     simulated_allocation: Optional[int] = Field(default=None, ge=10, le=90)  # simulated mode only: % of visitors assigned to treatment (rest control); None = 50
-    server_mode: Optional[bool] = None  # Meta/TikTok/GA4/Mixpanel only: True = no browser tag; the demo server sends events to the vendor API instead. None/False = Browser mode
-    server_token: Optional[str] = Field(default=None, max_length=500)  # server-mode credential (Meta/TikTok access token, GA4 api_secret; Mixpanel uses analytics_id). Write-only: GET redacts it to has_server_token
+    server_mode: Optional[bool] = None  # server-measurement platforms only (see validator): True = no browser tag; the demo server sends events to the vendor API instead. None/False = Browser mode
+    server_token: Optional[str] = Field(default=None, max_length=500)  # server-mode credential (Meta/TikTok access token, GA4 api_secret, Braze REST API key; Mixpanel/Amplitude/PostHog/Umami/Adobe use analytics_id). Write-only: GET redacts it to has_server_token
     test_event_code: Optional[str] = Field(default=None, max_length=100)  # Meta/TikTok only, either mode: Events Manager Test Events code (browser: track/page property; server: top-level vendor API field)
     has_server_token: bool = False  # response-only flag computed by the config router; never trust a client-sent value
 
@@ -70,10 +70,10 @@ class AnalyticsConfigIn(BaseModel):
 
     @model_validator(mode="after")
     def validate_server_mode_platforms(self):
-        server_platforms = {"fbpixel", "tiktok", "ga4", "mixpanel"}
+        server_platforms = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"}
         for platform in self.platforms:
             if platform.server_mode and platform.platform not in server_platforms:
-                raise ValueError("Server mode is only available for Meta, TikTok, GA4, and Mixpanel")
+                raise ValueError("Server mode is only available for Meta, TikTok, GA4, Mixpanel, Amplitude, PostHog, Braze, Umami, and Adobe Analytics")
             if (platform.test_event_code or "").strip() and platform.platform not in {"fbpixel", "tiktok"}:
                 raise ValueError("Test event code is only supported for Meta and TikTok")
         return self

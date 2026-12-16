@@ -522,7 +522,7 @@ export default function Config() {
           {p === "tiktok" && draft[p].server && (
             <p className="mt-1 text-[10px] leading-snug text-[#7A4A00]" data-testid="config-tiktok-server-disclaimer">Server sends may fail depending on hosting: TikTok can block some server IPs before accepting events. Browser mode is unaffected.</p>
           )}
-          {draft[p].server && p !== "mixpanel" && (
+          {draft[p].server && SERVER_TOKEN_LABEL[p] && (
             <div className="mt-1.5">
               <Input id={`server-token-${p}`} type="password" autoComplete="off" aria-label={`${SERVER_TOKEN_LABEL[p]} (optional)`} value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : SERVER_TOKEN_LABEL[p]} className="h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
             </div>
@@ -533,7 +533,7 @@ export default function Config() {
               <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Test event code from Events Manager Test Events: events sent with it show there.</p>
             </div>
           )}
-          {draft[p].server && p === "mixpanel" && (
+          {draft[p].server && !SERVER_TOKEN_LABEL[p] && (
             <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">No token needed: the ID above is the token.</p>
           )}
         </div>

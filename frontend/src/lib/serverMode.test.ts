@@ -8,8 +8,8 @@ const { installCode, serverMode, serverEndpointPreview, SERVER_PLATFORMS } = awa
 const user = { user_id: "cust_demo_1042" };
 
 describe("serverMode", () => {
-  it("is on only for the four supported platforms with server_mode set", () => {
-    expect(SERVER_PLATFORMS).toEqual(["fbpixel", "tiktok", "ga4", "mixpanel"]);
+  it("is on only for the nine supported platforms with server_mode set", () => {
+    expect(SERVER_PLATFORMS).toEqual(["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"]);
     for (const platform of SERVER_PLATFORMS) {
       expect(serverMode({ platform, analytics_id: "x", server_mode: true })).toBe(true);
       expect(serverMode({ platform, analytics_id: "x", server_mode: false })).toBe(false);
@@ -45,6 +45,23 @@ describe("server installCode", () => {
     expect(installCode({ platform: "ga4", analytics_id: "G-DEMO123", server_mode: true }, user)).toContain("google-analytics.com/mp/collect");
     expect(installCode({ platform: "mixpanel", analytics_id: "proj-token", server_mode: true }, user)).toContain("api.mixpanel.com/track");
     expect(installCode({ platform: "mixpanel", analytics_id: "proj-token", server_mode: true }, user)).toContain("base64");
+    expect(installCode({ platform: "amplitude", analytics_id: "amp-key", server_mode: true }, user)).toContain("api2.amplitude.com/2/httpapi");
+    expect(installCode({ platform: "amplitude", analytics_id: "amp-key", server_mode: true }, user)).toContain('"api_key": "amp-key"');
+    expect(installCode({ platform: "posthog", analytics_id: "phc_demo", server_mode: true }, user)).toContain("us.i.posthog.com/capture/");
+    expect(installCode({ platform: "posthog", analytics_id: "phc_demo", server_mode: true, extra: "https://eu.posthog.com|company:acme" }, user)).toContain("eu.posthog.com/capture/");
+    expect(installCode({ platform: "umami", analytics_id: "web-123", server_mode: true }, user)).toContain("cloud.umami.is/api/send");
+    expect(installCode({ platform: "umami", analytics_id: "web-123", server_mode: true, extra: "https://umami.example.com/script.js" }, user)).toContain("umami.example.com/api/send");
+    expect(installCode({ platform: "adobe", analytics_id: "ds-123", server_mode: true }, user)).toContain("edge.adobedc.net/v2/interact");
+    expect(installCode({ platform: "adobe", analytics_id: "ds-123", server_mode: true }, user)).toContain('"x-adobe-edge-configuration-id": "ds-123"');
+  });
+
+  it("shows the Braze REST snippet with a token placeholder, never the saved key", () => {
+    const out = installCode({ platform: "braze", analytics_id: "app-key", server_mode: true, server_token: "braze-secret-123", extra: "sdk.iad-01.braze.com" }, user);
+    expect(out).toContain("rest.iad-01.braze.com/users/track");
+    expect(out).toContain('"Authorization": "Bearer <BRAZE_REST_API_KEY>"');
+    expect(out).not.toContain("braze-secret-123");
+    expect(out).not.toContain("braze.initialize");
+    expect(serverEndpointPreview({ platform: "braze", analytics_id: "app-key", server_mode: true, extra: "sdk.eu01.braze.com" })).toContain("rest.eu01.braze.com/users/track");
   });
 
   it("endpoint previews redact credentials", () => {

@@ -1,9 +1,12 @@
-"""Server-side measurement senders (Meta CAPI, TikTok Events API, GA4 MP, Mixpanel Track).
+"""Server-side measurement senders (Meta CAPI, TikTok Events API, GA4 MP, Mixpanel Track,
+Amplitude HTTP API, PostHog Capture, Braze REST, Umami Send, Adobe Edge interact).
 
 Builders are pure functions: canonical demo event + params in, vendor HTTP request out.
 A token is never placed in a recorded payload: Meta/GA4 tokens ride the request URL and
 the redacted endpoint replaces them with ***. Dummy tokens are sent as-is: the vendor
-rejects them, exactly like a fake pixel ID in the browser.
+rejects them, exactly like a fake pixel ID in the browser. Amplitude/PostHog/Umami/Adobe
+use the analytics_id itself as their credential (it is already public in the browser tag),
+so recording it in the payload leaks nothing beyond what the page already exposes.
 """
 
 import base64
@@ -11,11 +14,13 @@ import hashlib
 import json
 import re
 import time
+from datetime import datetime, timezone
 from typing import Optional
+from urllib.parse import urlsplit
 
 import httpx
 
-SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel"}
+SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"}
 
 FB_STANDARD = {
     "page_view": "PageView",
@@ -37,6 +42,19 @@ META_ENDPOINT = "https://graph.facebook.com/v21.0/{pixel_id}/events"
 TIKTOK_ENDPOINT = "https://business-api.tiktok.com/openapi/v1.3/event/track/"
 GA4_ENDPOINT = "https://www.google-analytics.com/mp/collect"
 MIXPANEL_ENDPOINT = "https://api.mixpanel.com/track"
+AMPLITUDE_ENDPOINT = "https://api2.amplitude.com/2/httpapi"
+BRAZE_DEFAULT_HOST = "https://rest.iad-01.braze.com"
+UMAMI_DEFAULT_HOST = "https://cloud.umami.is"
+POSTHOG_DEFAULT_HOST = "https://us.i.posthog.com"
+ADOBE_ENDPOINT = "https://edge.adobedc.net/v2/interact"
+# Mirrors the frontend Adobe dispatch mapping (commerce.* eventTypes).
+ADOBE_XDM = {
+    "view_item": "productViews",
+    "add_to_cart": "productListAdds",
+    "begin_checkout": "checkouts",
+    "purchase": "purchases",
+    "view_item_list": "productListViews",
+}
 
 
 def _sha256(value: str) -> str:
@@ -162,6 +180,53 @@ def _contents(items):
     ]
 
 
+def _flat_props(rest, items):
+    """Scalar event properties for APIs that reject nested values (Amplitude/PostHog/Umami/Braze events).
+
+    Null values are dropped: strict vendors (Amplitude, Umami) reject null property
+    values outright, and an absent optional field carries the same meaning.
+    """
+    props = {k: v for k, v in rest.items() if v is not None}
+    if items:
+        props["item_ids"] = ",".join(str(i.get("item_id", "")) for i in items if isinstance(i, dict))
+        props["item_count"] = sum(int(i.get("quantity", 0) or 0) for i in items if isinstance(i, dict))
+    return props
+
+
+def _iso(event_time: int) -> str:
+    return datetime.fromtimestamp(event_time, timezone.utc).isoformat()
+
+
+def _posthog_host(extra) -> str:
+    # Extra mirrors the browser config: endpoint URL and/or group spec joined by "|".
+    for part in (extra or "").split("|"):
+        part = part.strip()
+        if part.startswith("http://") or part.startswith("https://"):
+            return part.rstrip("/")
+    return POSTHOG_DEFAULT_HOST
+
+
+def _script_origin(extra, default: str) -> str:
+    raw = (extra or "").strip()
+    if not raw:
+        return default
+    parsed = urlsplit(raw if "://" in raw else f"https://{raw}")
+    return f"{parsed.scheme}://{parsed.netloc}" if parsed.netloc else default
+
+
+def _braze_rest_host(extra) -> str:
+    # The browser extra is the Web SDK endpoint (sdk.<instance>.braze.com); the REST
+    # API lives on the matching rest.<instance> host.
+    raw = (extra or "").strip()
+    if not raw:
+        return BRAZE_DEFAULT_HOST
+    parsed = urlsplit(raw if "://" in raw else f"https://{raw}")
+    host = parsed.netloc or parsed.path.split("/")[0]
+    if host.startswith("sdk."):
+        host = "rest." + host[len("sdk."):]
+    return f"https://{host}" if host else BRAZE_DEFAULT_HOST
+
+
 def build_send(
     platform: str,
     analytics_id: str,
@@ -180,6 +245,7 @@ def build_send(
     debug: bool = False,
     consent: Optional[dict] = None,
     test_event_code: Optional[str] = None,
+    extra: Optional[str] = None,
 ):
     """Build one vendor request. Returns dict(url, query, headers, body, vendor_event_name,
     endpoint) where endpoint is token-redacted. Raises ValueError when a required
@@ -364,6 +430,160 @@ def build_send(
             "endpoint": endpoint,
         }
 
+    if platform == "amplitude":
+        # HTTP API v2: project API key rides the body (it is the public browser key,
+        # i.e. the analytics_id). user_id mirrors the demo user profile identity.
+        user_id = identity.get("user_id") or identity.get("distinct_id") or event_id
+        props = _flat_props(rest, items)
+        props["s2s_event"] = True
+        if page_url:
+            props["$current_url"] = page_url
+        body = {
+            "api_key": analytics_id,
+            "events": [
+                {
+                    "event_type": name,
+                    "user_id": str(user_id),
+                    "time": event_time * 1000,
+                    "insert_id": event_id,
+                    "event_properties": props,
+                }
+            ],
+        }
+        return {"url": AMPLITUDE_ENDPOINT, "query": {}, "headers": {}, "body": body, "vendor_event_name": name, "endpoint": AMPLITUDE_ENDPOINT}
+
+    if platform == "posthog":
+        # Capture API: the project token is the analytics_id (public browser key).
+        # Host comes from the same extra the browser init uses (US/EU ingestion host).
+        host = _posthog_host(extra)
+        distinct_id = identity.get("distinct_id") or identity.get("user_id") or event_id
+        props = _flat_props(rest, items)
+        props["s2s_event"] = True
+        props["$lib"] = "shop-analytics-demo (server)"
+        if page_url:
+            props["$current_url"] = page_url
+        body = {
+            "api_key": analytics_id,
+            "event": name,
+            "distinct_id": str(distinct_id),
+            "timestamp": _iso(event_time),
+            "properties": props,
+        }
+        endpoint = f"{host}/capture/"
+        return {"url": endpoint, "query": {}, "headers": {}, "body": body, "vendor_event_name": name, "endpoint": endpoint}
+
+    if platform == "umami":
+        # Send API: no credential beyond the public website ID. The collection host
+        # is the origin of the configured script URL (cloud.umami.is by default).
+        host = _script_origin(extra, UMAMI_DEFAULT_HOST)
+        parsed = urlsplit(page_url or "")
+        path = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+        props = _flat_props(rest, items)
+        props["s2s_event"] = True
+        payload = {"website": analytics_id, "name": name, "url": path, "data": props}
+        if parsed.hostname:
+            payload["hostname"] = parsed.hostname
+        body = {"type": "event", "payload": payload}
+        endpoint = f"{host}/api/send"
+        return {"url": endpoint, "query": {}, "headers": {}, "body": body, "vendor_event_name": name, "endpoint": endpoint}
+
+    if platform == "braze":
+        # REST /users/track: server API key (the saved token) rides the Authorization
+        # header. Purchase mirrors the browser logPurchase-per-item calls; every
+        # other event is a custom event. The user alias uses the demo user_id when
+        # identified, else the minted anonymous distinct_id the relay always sends.
+        host = _braze_rest_host(extra)
+        external_id = identity.get("user_id") or identity.get("distinct_id") or event_id
+        user_alias = {"alias_name": "user_id", "external_id": str(external_id)}
+        endpoint = f"{host}/users/track"
+        headers = {"Authorization": f"Bearer {token or ''}"}
+        if name == "purchase" and items:
+            props = _flat_props(rest, [])
+            props["s2s_event"] = True
+            # Braze identifies the profile per object: user_alias rides each
+            # purchase/event object, never top-level (OpenAPI: one primary
+            # identifier per request object).
+            body = {
+                "purchases": [
+                    {
+                        "product_id": str(i.get("item_id", "")),
+                        "time": _iso(event_time),
+                        "price": i.get("price", 0),
+                        "currency": rest.get("currency", "IDR"),
+                        "quantity": i.get("quantity", 1),
+                        "user_alias": user_alias,
+                        "properties": props,
+                    }
+                    for i in items
+                    if isinstance(i, dict)
+                ],
+            }
+            return {"url": endpoint, "query": {}, "headers": headers, "body": body, "vendor_event_name": name, "endpoint": endpoint}
+        props = _flat_props(rest, items)
+        props["s2s_event"] = True
+        body = {
+            "events": [
+                {
+                    "name": name,
+                    "time": _iso(event_time),
+                    "user_alias": user_alias,
+                    "properties": props,
+                }
+            ]
+        }
+        return {"url": endpoint, "query": {}, "headers": headers, "body": body, "vendor_event_name": name, "endpoint": endpoint}
+
+    if platform == "adobe":
+        # Web SDK (Alloy) server-side path: POST the same XDM event the browser
+        # alloy("sendEvent") call builds to the Edge interact endpoint. The
+        # datastream config ID (the analytics_id, public in the browser tag) rides
+        # the x-adobe-edge-configuration-id header; anonymous collection needs no
+        # IMS token, so no separate credential is saved for Adobe.
+        key = ADOBE_XDM.get(name)
+        # Same eventType mapping as the browser Alloy dispatch (commerce.* for
+        # mapped ecommerce events, aura.<name> otherwise): server mirrors browser.
+        event_type = f"commerce.{key}" if key else f"aura.{name}"
+        xdm = {
+            "eventType": event_type,
+            "web": {
+                "webPageDetails": {"name": name, **({"URL": page_url} if page_url else {})},
+                "webInteraction": {"name": name, "type": "other"},
+            },
+            "productListItems": [
+                {
+                    "SKU": str(i.get("item_id", "")),
+                    "name": i.get("item_name", ""),
+                    "quantity": i.get("quantity", 1),
+                    "priceTotal": (i.get("price", 0) or 0) * (i.get("quantity", 1) or 1),
+                    "currencyCode": rest.get("currency"),
+                }
+                for i in items
+                if isinstance(i, dict)
+            ],
+        }
+        if key:
+            # commerce.order is a sibling of commerce.purchases (same placement
+            # as the browser dispatch), not nested inside the purchases object.
+            xdm["commerce"] = {key: {"value": 1}}
+            if name == "purchase":
+                xdm["commerce"]["order"] = {
+                    "purchaseID": rest.get("transaction_id"),
+                    "priceTotal": rest.get("value"),
+                    "currencyCode": rest.get("currency"),
+                }
+        body = {
+            "events": [
+                {
+                    "xdm": xdm,
+                    "data": {**rest, "eventName": name, "s2s_event": True},
+                    "eventType": event_type,
+                    "originalSystem": "HTTP",
+                }
+            ]
+        }
+        headers = {"x-adobe-edge-configuration-id": analytics_id}
+        return {"url": ADOBE_ENDPOINT, "query": {}, "headers": headers, "body": body, "vendor_event_name": event_type, "endpoint": ADOBE_ENDPOINT}
+
     # mixpanel: Track API, the single-event server endpoint the SDKs use. It takes
     # form field data=<base64 JSON event>. /ingest is the bulk multipart upload API
     # and rejects single JSON events. Project token is the analytics_id itself.
@@ -390,8 +610,8 @@ async def send_built(built: dict, transport=None):
 
     A dummy/invalid token simply earns the vendor's real 4xx: that response is the
     demo's truth, recorded by the caller. The snippet is the vendor response body,
-    whitespace-collapsed and truncated (never contains the token: tokens ride the
-    URL query or headers, not the body; error bodies carry vendor codes/messages).
+    whitespace-collapsed and truncated, with this request's credentials scrubbed
+    out (Braze echoes a rejected API key in its error body).
     Network failure returns (None, message, None).
     Note GA4 /mp/collect always answers 204, so acceptance there is not proof the
     hit was ingested (a wrong api_secret is silently dropped by Google).
@@ -403,6 +623,21 @@ async def send_built(built: dict, transport=None):
             else:
                 res = await client.post(built["url"], params=built.get("query") or None, headers=built.get("headers") or None, json=built["body"])
         snippet = " ".join((res.text or "").split())[:300] or None
+        # Some vendors echo the rejected credential in the error body (Braze names
+        # the bad API key): scrub every secret carried by this request so the
+        # recorded snippet stays token-free.
+        if snippet:
+            secrets = set()
+            for value in (built.get("query") or {}).values():
+                if value:
+                    secrets.add(str(value))
+            for value in (built.get("headers") or {}).values():
+                if value:
+                    secrets.add(str(value))
+                    secrets.add(str(value).removeprefix("Bearer ").strip())
+            for secret in sorted(secrets, key=len, reverse=True):
+                if secret:
+                    snippet = snippet.replace(secret, "***")
         # Mixpanel Track answers HTTP 200 with body "0" on rejection ("1" on accept):
         # normalize a mismatch to 400 so the recorder marks it failed, not sent.
         if built.get("ok_text") is not None and res.text.strip() != built["ok_text"]:

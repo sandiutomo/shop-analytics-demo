@@ -69,7 +69,7 @@ export interface PlatformSetting {
   autocapture_options?: Record<string, boolean> | null;
   simulated_mode?: boolean | null;
   simulated_allocation?: number | null;
-  server_mode?: boolean | null; // Meta/TikTok/GA4/Mixpanel only: true = no browser tag, demo server sends via vendor API
+  server_mode?: boolean | null; // server-measurement platforms only: true = no browser tag, demo server sends via vendor API
   server_token?: string | null; // write-only: API responses always carry null here
   test_event_code?: string | null; // Meta/TikTok only, either mode: Events Manager Test Events code
   has_server_token?: boolean | null; // response-only: a token is saved in Config

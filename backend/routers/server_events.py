@@ -1,6 +1,6 @@
 """Server-side measurement relay: POST /api/collect.
 
-The browser (Server mode for Meta/TikTok/GA4/Mixpanel) relays each canonical demo
+The browser (Server mode for Meta/TikTok/GA4/Mixpanel/Amplitude/PostHog/Braze/Umami/Adobe) relays each canonical demo
 event here instead of loading the vendor SDK. This router re-checks consent,
 enriches purchases from the real order record, builds the vendor payload, and
 really calls the vendor API with the saved token. A dummy token earns the
@@ -22,7 +22,20 @@ from models.config import PlatformSetting
 router = APIRouter()
 logger = logging.getLogger(__name__)
 
-PURPOSE_BY_PLATFORM = {"fbpixel": "advertising", "tiktok": "advertising", "ga4": "analytics", "mixpanel": "analytics"}
+PURPOSE_BY_PLATFORM = {
+    "fbpixel": "advertising",
+    "tiktok": "advertising",
+    "ga4": "analytics",
+    "mixpanel": "analytics",
+    "amplitude": "analytics",
+    "posthog": "analytics",
+    "braze": "personalization",
+    "umami": "analytics",
+    "adobe": "analytics",
+}
+# Platforms whose credential is the public analytics_id itself (already in the browser
+# tag): no separate server token exists, so sends are always attempted like Mixpanel.
+ID_IS_CREDENTIAL = {"mixpanel", "amplitude", "posthog", "umami", "adobe"}
 
 
 class ConsentSnapshot(BaseModel):
@@ -43,7 +56,7 @@ class IdentityHints(BaseModel):
 
 
 class CollectIn(BaseModel):
-    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel"]
+    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"]
     event_id: str = Field(min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=120)
     params: Dict[str, Any] = {}
@@ -153,8 +166,8 @@ async def collect(body: CollectIn, request: Request):
         return result
 
     token = (setting.server_token or "").strip() or None
-    if body.platform == "mixpanel":
-        token = setting.analytics_id  # the project token already is the ID
+    if body.platform in ID_IS_CREDENTIAL:
+        token = setting.analytics_id  # the public ID already is the credential
     elif not token:
         base_note = "No token saved in Config: payload built, nothing sent. Save any token (a dummy works) to attempt the call."
 
@@ -177,6 +190,7 @@ async def collect(body: CollectIn, request: Request):
             user_data_enabled=bool(setting.user_data_enabled),
             debug=bool(setting.debug_mode),
             test_event_code=(setting.test_event_code if body.platform in ("fbpixel", "tiktok") else None),
+            extra=setting.extra,
             consent=(
                 {"advertising": bool(body.consent.advertising)}
                 if (body.require_consent and body.consent)
