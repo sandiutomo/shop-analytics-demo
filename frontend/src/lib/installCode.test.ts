@@ -3,7 +3,7 @@ import type { Platform } from "@/lib/types";
 
 // analytics.ts reads `window` at module scope; stub it before importing.
 (globalThis as Record<string, unknown>).window ??= globalThis;
-const { installCode, PLATFORM_META, parseGroupSpec, parsePosthogExtra, experimentBucket, simulateExperimentVariant, simulatedAllocation, simulatedOn, swappedVisitorId, SIMULATED_EXPERIMENT_PRESET, EXPERIMENTATION_PLATFORMS } = await import("@/lib/analytics");
+const { installCode, fbInitUser, fbCheckoutUser, PLATFORM_META, parseGroupSpec, parsePosthogExtra, experimentBucket, simulateExperimentVariant, simulatedAllocation, simulatedOn, swappedVisitorId, SIMULATED_EXPERIMENT_PRESET, EXPERIMENTATION_PLATFORMS } = await import("@/lib/analytics");
 const { formatCode } = await import("@/lib/formatCode");
 
 const user = { user_id: "cust_demo_1042", loyalty_tier: "gold" };
@@ -50,12 +50,15 @@ describe("installCode enhanced-conversions comments", () => {
   it("canonical short match keys (em/ph/fn/…) map per platform, like legacy long forms", () => {
     const shortMatch = { em: "Budi@Example.com", ph: "+6281234567890", fn: "Budi", ln: "Santoso", ct: "Jakarta Selatan", zp: "12190", country: "ID", ge: "m", db: "19900101", st: "JK" };
     const fb = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: true }, user, false, null, shortMatch);
-    expect(fb).toContain('"em":"budi@example.com"');
-    expect(fb).toContain('"ph":"6281234567890"');
-    expect(fb).toContain('"fn":"budi"');
-    expect(fb).toContain('"ct":"jakartaselatan"');
-    expect(fb).toContain('"ge":"m"');
-    expect(fb).toContain('"db":"19900101"');
+    // Meta locks its user profile at init, so the snippet inits plain (no
+    // user data at all) and documents the checkout init update in a comment
+    // with placeholder values, never the real match values.
+    expect(fb).toContain("fbq('init', '123456789012345');");
+    expect(fb).toContain("locks the user profile at init");
+    expect(fb).toContain("from checkout entry on");
+    expect(fb).not.toContain("cust_demo_1042");
+    expect(fb).not.toContain("budi@example.com");
+    expect(fb).not.toContain("jakartaselatan");
     const tt = installCode({ platform: "tiktok", analytics_id: "C4DEMO1234567890", user_data_enabled: true }, user, false, null, shortMatch);
     expect(tt).toContain('"email":"Budi@Example.com"');
     expect(tt).toContain('"phone_number":"+6281234567890"');
@@ -85,9 +88,11 @@ describe("installCode enhanced-conversions comments", () => {
     const rdtLegacy = installCode({ platform: "reddit", analytics_id: "t2_demo123", user_data_enabled: true }, user, false, null, match);
     expect(rdtLegacy).toContain('"email":"budi@example.com"');
     expect(rdtLegacy).toContain('"phoneNumber":"+6281234567890"');
-    // legacy long-form fixture (top of file) still maps for Meta
+    // legacy long-form fixture (top of file): Meta init is still plain
     const fbLegacy = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: true }, user, false, null, match);
-    expect(fbLegacy).toContain('"em":"budi@example.com"');
+    expect(fbLegacy).toContain("fbq('init', '123456789012345');");
+    expect(fbLegacy).not.toContain("cust_demo_1042");
+    expect(fbLegacy).not.toContain("budi@example.com");
   });
 
   it("all tag-management snippets carry a configuration disclaimer", () => {
@@ -232,8 +237,13 @@ describe("installCode enhanced-conversions comments", () => {
     const fbOn = installCode({ platform: "fbpixel", analytics_id: "123456789012345", user_data_enabled: true }, user, false, null, match);
     expect(fbOff).not.toContain('"em"');
     expect(fbOff).not.toContain("budi@example.com");
-    expect(fbOn).toContain('"em"');
-    expect(fbOn).toContain("6281234567890"); // Meta phone: digits only
+    expect(fbOff).not.toContain("cust_demo_1042");
+    // Toggle on: init is still plain; identifiers only ever appear in the
+    // built checkout dispatch (init update), never in the install snippet.
+    expect(fbOn).toContain("fbq('init', '123456789012345');");
+    expect(fbOn).not.toContain("cust_demo_1042");
+    expect(fbOn).not.toContain("budi@example.com");
+    expect(fbOn).not.toContain('"ph":"6281234567890"');
     const xOff = installCode({ platform: "xpixel", analytics_id: "ow-demo123", user_data_enabled: false }, user, false, null, match);
     const xOn = installCode({ platform: "xpixel", analytics_id: "ow-demo123", user_data_enabled: true }, user, false, null, match);
     expect(xOff).not.toContain("email_address\":");
@@ -241,6 +251,14 @@ describe("installCode enhanced-conversions comments", () => {
     expect(xOff).toContain("twq('set', 'autoAdvancedMatching', 'false', 'ow-demo123')");
     expect(xOn).toContain('"email_address":"budi@example.com"');
     expect(xOn).not.toContain("autoAdvancedMatching");
+  });
+});
+
+describe("Meta advanced matching timing", () => {
+  it("external_id source carries external_id only; checkout user_data maps to Meta short keys", () => {
+    expect(fbInitUser({ user_id: "cust_demo_1042", email: "budi@example.com", phone: "+6281234567890" })).toEqual({ external_id: "cust_demo_1042" });
+    expect(fbInitUser({ email: "budi@example.com" })).toEqual({});
+    expect(fbCheckoutUser({ email: "Budi@Example.com", phone_number: "+62 812-3456-7890", address: { first_name: "Budi", last_name: "Santoso", city: "Jakarta", postal_code: "12190", country: "ID" } })).toEqual({ em: "budi@example.com", ph: "6281234567890", fn: "budi", ln: "santoso", ct: "jakarta", zp: "12190", country: "id" });
   });
 });
 

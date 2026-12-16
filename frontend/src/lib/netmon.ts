@@ -192,9 +192,15 @@ function resolveExpectation(e: Expectation, hit: RawHit) {
   if (e.heldTimer) clearTimeout(e.heldTimer);
   // Google enhanced conversions reports field problems in the hit's `em` parameter (URL or beacon body).
   const emMatch = hit.text.match(/(?:^|[?&;\s])em=([^&\s]*)/);
+  // Meta advanced matching lands as ud[em] / ud[external_id] on the /tr hit
+  // (user-data params; cd[] is custom data, cud[]/ncud[] are censored copies).
+  const amParam = (key: string) => {
+    const m = hit.text.match(new RegExp(`(?:^|[?&;\\s])(?:ud\\[${key}\\]|cd\\[${key}\\]|ud%5B${key}%5D|cd%5B${key}%5D)=([^&\\s]*)`, "i"));
+    return m ? decode(m[1]) : null;
+  };
   e.done({
     ok: hit.ok,
-    hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString(), em: emMatch ? decode(emMatch[1]) : null, viaGateway: isGatewayUrl(hit.url) },
+    hit: { url: hit.url, status: hit.status, transport: hit.transport, at: new Date(hit.time).toISOString(), em: emMatch ? decode(emMatch[1]) : null, amEm: amParam("em"), amExternalId: amParam("external_id"), viaGateway: isGatewayUrl(hit.url) },
   });
 }
 

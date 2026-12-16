@@ -223,6 +223,22 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
       return { label: "EC no em", color: "#FF9F0A", title: `EC data pushed: no em on hit yet: Google didn’t receive user_data on this hit. ${detail}` };
     return null;
   })();
+  // AM badge beside the event name (side by side with EC): aggregates Meta
+  // dispatches where advanced matching was active: green when the hit (or the
+  // recorded server payload) carried em/external_id, amber when AM was set
+  // but the sent hit carried neither yet. Only shown once a hit is observed.
+  const amBadge = (() => {
+    const attached = evt.dispatches.filter((d) => d.platform === "fbpixel" && d.am?.attached);
+    if (!attached.length) return null;
+    const detail = attached
+      .map((d) => `${PLATFORM_META[d.platform].short}: ${d.status === "sent" ? (d.am?.emPresent ? "em on hit" : d.am?.externalIdPresent ? "external_id on hit" : "no AM identifiers on hit yet") : d.status}`)
+      .join(" · ");
+    if (attached.some((d) => d.status === "sent" && (d.am?.emPresent || d.am?.externalIdPresent)))
+      return { label: "AM sent", color: "#30D158", title: `Advanced matching sent: Meta received user_data (${attached.some((d) => d.am?.emPresent) ? "em" : "external_id"} on hit). ${detail}` };
+    if (attached.some((d) => d.status === "sent"))
+      return { label: "AM no id", color: "#FF9F0A", title: `Advanced matching set: no em or external_id on hit yet: Meta didn’t receive user_data on this hit. ${detail}` };
+    return null;
+  })();
 
   const copy = async () => {
     if (!current) return;
@@ -276,6 +292,16 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
             data-testid={`event-log-item-${index}-ec-badge`}
           >
             <Fingerprint className="size-3" /> {ecBadge.label}
+          </span>
+        )}
+        {amBadge && (
+          <span
+            className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border px-1.5 py-px text-[9px] font-medium"
+            style={{ color: amBadge.color, borderColor: `${amBadge.color}66`, background: `${amBadge.color}14` }}
+            title={amBadge.title}
+            data-testid={`event-log-item-${index}-am-badge`}
+          >
+            <Fingerprint className="size-3" /> {amBadge.label}
           </span>
         )}
         <span className="hidden shrink-0 whitespace-nowrap font-mono text-[10.5px] text-[#98989D] sm:inline">{new Date(evt.timestamp).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false })}</span>

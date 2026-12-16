@@ -44,7 +44,7 @@ class AnalyticsConfigIn(BaseModel):
     platforms: List[PlatformSetting] = Field(min_length=1)
     custom_params: List[KeyValue] = []
     user_properties: List[KeyValue] = []
-    customer_match_data: List[KeyValue] = []  # init-time advanced-matching identifiers (email/phone/name/address) for ad pixels
+    customer_match_data: List[KeyValue] = []  # advanced-matching identifiers (email/phone/name/address/external_id) for ad pixels
     require_consent: bool = True
     google_tag_gateway_enabled: bool = False
     google_tag_gateway_url: Optional[str] = Field(default=None, max_length=500)

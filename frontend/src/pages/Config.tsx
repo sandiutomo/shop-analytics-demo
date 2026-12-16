@@ -93,7 +93,7 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
   ga4: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
   googleads: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
-  fbpixel: "Sends Customer match data (em, ph, fn, ln, ct, zp, country, external_id) with fbq init for matching; the pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
+  fbpixel: "Inits plain (Meta locks the user profile at init), then sends external_id plus checkout email, phone, and address in one init update from checkout on. The pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
   tiktok: "Sends Customer match data (em→email, ph→phone_number, external_id) via ttq.identify for matching. Sent only with advertising consent.",
   openai: "Sends SHA-256 hashed Customer match data (em, ph, fn, ln, external_id + ct/st/zp/country geo) in the oaiq init user object. Sent only with advertising consent.",
   snappixel: "Sends SHA-256 hashed em/ph from Customer match data in the snaptr init call. Sent only with advertising consent.",
@@ -502,21 +502,21 @@ export default function Config() {
         </div>
       )}
       {SERVER_PLATFORMS.includes(p) && (
-        <div className="rounded-lg border border-[#C7DFFA] bg-[#EFF6FF] px-2.5 py-1.5" data-testid={`config-server-row-${p}`}>
+        <div className="rounded-lg border border-[#BFE6DD] bg-[#EAF7F3] px-2.5 py-1.5" data-testid={`config-server-row-${p}`}>
           <div className="flex items-center gap-2">
             <p className="min-w-0 flex-1 text-xs font-medium">Measurement delivery</p>
-            <div className="flex shrink-0 rounded-full bg-white p-0.5 ring-1 ring-[#D6E4F5]" role="group" aria-label={`Measurement delivery for ${meta.short}`}>
-              <button type="button" aria-pressed={!draft[p].server} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], server: false } }))} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${!draft[p].server ? "bg-[#0071E3] text-white" : "text-[#6E6E73] hover:text-[#1D1D1F]"}`} data-testid={`config-channel-browser-${p}`}>
+            <div className="flex shrink-0 rounded-full bg-white p-0.5 ring-1 ring-[#CFE9E2]" role="group" aria-label={`Measurement delivery for ${meta.short}`}>
+              <button type="button" aria-pressed={!draft[p].server} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], server: false } }))} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 ${!draft[p].server ? "bg-[#0F766E] text-white" : "text-[#6E6E73] hover:text-[#1D1D1F]"}`} data-testid={`config-channel-browser-${p}`}>
                 Browser
               </button>
-              <button type="button" aria-pressed={draft[p].server} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], server: true } }))} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${draft[p].server ? "bg-[#0071E3] text-white" : "text-[#6E6E73] hover:text-[#1D1D1F]"}`} data-testid={`config-channel-server-${p}`}>
+              <button type="button" aria-pressed={draft[p].server} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], server: true } }))} className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0F766E]/40 ${draft[p].server ? "bg-[#0F766E] text-white" : "text-[#6E6E73] hover:text-[#1D1D1F]"}`} data-testid={`config-channel-server-${p}`}>
                 Server
               </button>
             </div>
           </div>
           <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">
             {draft[p].server
-              ? `Events are sent via the server to the vendor API. Consent is checked again on the server.${p === "ga4" ? " Google Tag Gateway does not apply for server-delivered measurement." : ""}`
+              ? `Events are sent via the server to the vendor API. Consent is checked again on the server.${!SERVER_TOKEN_LABEL[p] ? " The ID entered above is used as the token." : ""}${p === "ga4" ? " Google Tag Gateway does not apply for server-delivered measurement." : ""}`
               : `The ${meta.short} SDK loads in the browser and sends events to the vendor API.`}
           </p>
           {p === "tiktok" && draft[p].server && (
@@ -533,9 +533,6 @@ export default function Config() {
               <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Test event code from Events Manager Test Events: events sent with it show there.</p>
             </div>
           )}
-          {draft[p].server && !SERVER_TOKEN_LABEL[p] && (
-            <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">No token needed: the ID above is the token.</p>
-          )}
         </div>
       )}
       {debugSupported(p) && (
@@ -548,7 +545,7 @@ export default function Config() {
         <div className={`${TOGGLE_ROW_CLASS} ${USER_DATA_ROW_LABEL[p] ? "border border-[#D6E2EE] bg-[#F4F8FB]" : "border border-[#D3E3FD] bg-[#E8F0FE]"}`} data-testid={`config-userdata-row-${p}`}>
           <div className="min-w-0 flex-1">
             <p className="truncate text-xs font-medium">{USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"}</p>
-            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={isServer ? (p === "ga4" ? "Server-side: checkout email and phone are SHA-256 hashed before sending, from checkout on." : "Server-side: match data is SHA-256 hashed before sending.") : USER_DATA_ROW_HINT[p]}>{isServer ? (p === "ga4" ? "Server-side: checkout email and phone are SHA-256 hashed before sending, from checkout on." : "Server-side: match data is SHA-256 hashed before sending.") : USER_DATA_ROW_HINT[p]}</p>
+            <p className="mt-px text-[10px] leading-snug text-[#6E6E73]" title={isServer ? (p === "ga4" ? "Server-side: checkout email and phone are SHA-256 hashed before sending, from checkout on." : p === "fbpixel" ? "Server-side: external_id is SHA-256 hashed on every event; checkout email and phone are hashed from checkout on." : "Server-side: match data is SHA-256 hashed before sending.") : USER_DATA_ROW_HINT[p]}>{isServer ? (p === "ga4" ? "Server-side: checkout email and phone are SHA-256 hashed before sending, from checkout on." : p === "fbpixel" ? "Server-side: external_id is hashed on every event; checkout email and phone from checkout on." : "Server-side: match data is SHA-256 hashed before sending.") : USER_DATA_ROW_HINT[p]}</p>
           </div>
           <MiniSwitch checked={draft[p].userData} ariaLabel={`${USER_DATA_ROW_LABEL[p] ?? "Enhanced conversions data"} for ${meta.short}`} onClick={() => setDraft((d) => ({ ...d, [p]: { ...d[p], userData: !d[p].userData } }))} testId={`config-userdata-switch-${p}`} />
         </div>

@@ -1,6 +1,6 @@
 // Real, hardcoded vendor integrations. Each enabled platform loads its own official
 // snippet/script and receives every funnel event through its native API.
-import type { Consent, Dispatch, EcInfo, KeyValue, Platform, PlatformSetting, ServerInfo } from "@/lib/types";
+import type { AmInfo, Consent, Dispatch, EcInfo, HitInfo, KeyValue, Platform, PlatformSetting, ServerInfo } from "@/lib/types";
 import { googleConsentSignals, purposeDecision, type GoogleConsentSignals } from "@/lib/consent";
 import { GOOGLE_TAG_PLATFORMS, PLATFORM_PURPOSES } from "@/lib/platformConsent";
 import { NATIVE_SAMPLING, REPLAY_DEFAULT, REPLAY_HINT, REPLAY_STOPS, replayOn, replaySample, snapReplaySample } from "@/lib/platformReplay";
@@ -818,6 +818,31 @@ export const fbUser = (user: Params) => {
   if (typeof out.db === "string") out.db = out.db.replace(/\D/g, "");
   return out;
 };
+/** Meta known-at-load identifier: external_id (account/CRM identity). The
+ *  pixel locks its user profile at init (a repeat init is ignored once user
+ *  data is set; verified against live fbevents.js), so the demo inits plain
+ *  and sends external_id together with the checkout contact data in one
+ *  init update from checkout entry onward (fbCheckoutUser below). */
+export const fbInitUser = (user: Params): Params => {
+  const mapped = fbUser(user);
+  return mapped.external_id ? { external_id: mapped.external_id } : {};
+};
+
+/** Map checkout user_data (Google shape) to Meta short keys for the per-event
+ *  user_data parameter. Plain values: the Meta Pixel hashes them in-browser. */
+export const fbCheckoutUser = (ud: UserDataObject): Params => {
+  const src: Params = {
+    ...(ud.email ? { email: ud.email } : {}),
+    ...(ud.phone_number ? { phone: ud.phone_number } : {}),
+    ...(ud.address?.first_name ? { first_name: ud.address.first_name } : {}),
+    ...(ud.address?.last_name ? { last_name: ud.address.last_name } : {}),
+    ...(ud.address?.city ? { city: ud.address.city } : {}),
+    ...(ud.address?.postal_code ? { postal_code: ud.address.postal_code } : {}),
+    ...(ud.address?.country ? { country: ud.address.country } : {}),
+  };
+  return fbUser(src);
+};
+
 export const ttUser = (user: Params) => mapKeys(user, TT_KEYS);
 const X_KEYS: Record<string, string> = { user_id: "external_id", external_id: "external_id", email: "email_address", email_address: "email_address", em: "email_address", phone: "phone_number", phone_number: "phone_number", ph: "phone_number", first_name: "first_name", fn: "first_name", last_name: "last_name", ln: "last_name" };
 export const xUser = (user: Params) => {
@@ -949,7 +974,7 @@ function serverInstallCode(s: PlatformSetting, id: string): string {
   if (s.platform === "fbpixel") {
     const code = s.test_event_code?.trim();
     const testLine = code ? `,\n    "test_event_code": ${JSON.stringify(code)}  # Events Manager > Test Events` : "";
-    return `${head}\n# server (Python) - Meta Conversions API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {"data": [{\n    "event_name": "Purchase", "event_time": int(time.time()), "event_id": ORDER_EVENT_ID,\n    "action_source": "website", "event_source_url": "https://your-shop.example/thank-you/ORDER_ID",\n    "user_data": {"em": [sha256("customer@example.com")], "ph": [sha256("6281234567890")]},  # normalized, then SHA-256 hashed on the server\n    "custom_data": {"s2s_event": true, "value": 1118880, "currency": "IDR", "content_ids": ["1"], "contents": [{"id": "1", "quantity": 7, "item_price": 159840}]},\n}]${testLine}}\nrequests.post("https://graph.facebook.com/v21.0/${id}/events", params={"access_token": "<META_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
+    return `${head}\n# server (Python) - Meta Conversions API\nimport hashlib, time, requests\n\ndef sha256(v):\n    return hashlib.sha256(v.encode()).hexdigest()\n\npayload = {"data": [{\n    "event_name": "Purchase", "event_time": int(time.time()), "event_id": ORDER_EVENT_ID,\n    "action_source": "website", "event_source_url": "https://your-shop.example/thank-you/ORDER_ID",\n    "user_data": {"em": [sha256("customer@example.com")], "ph": [sha256("6281234567890")]},  # checkout contact data, normalized then SHA-256 hashed on the server; pre-checkout events carry external_id only\n    "custom_data": {"s2s_event": true, "value": 1118880, "currency": "IDR", "content_ids": ["1"], "contents": [{"id": "1", "quantity": 7, "item_price": 159840}]},\n}]${testLine}}\nrequests.post("https://graph.facebook.com/v21.0/${id}/events", params={"access_token": "<META_ACCESS_TOKEN>"}, json=payload, timeout=5)`;
   }
   if (s.platform === "tiktok") {
     const code = s.test_event_code?.trim();
@@ -1048,9 +1073,8 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "umami":
       return `<script defer src="${s.extra || UMAMI_SRC}"\n  data-website-id="${id}"></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
     case "fbpixel": {
-      const fb = s.user_data_enabled ? fbUser(matchSrc) : {};
       const testCode = s.test_event_code?.trim();
-      return `<script>/* Meta Pixel base code */</script>\n<script>\n  // autoConfig off: no automatic events from the pixel (SubscribedButtonClick, automatic PageView); demo events are sent explicitly below.\n  fbq('set', 'autoConfig', false, '${id}');\n  // Advanced matching (needs the Advanced matching toggle in Config): plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending: this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}'${hasKeys(fb) ? `, ${JSON.stringify(fb)}` : ""});\n  fbq('track', 'PageView'${testCode ? `, ${JSON.stringify({ test_event_code: testCode })}` : ""});\n</script>`;
+      return `<script>/* Meta Pixel base code */</script>\n<script>\n  // autoConfig off: no automatic events from the pixel (SubscribedButtonClick, automatic PageView); demo events are sent explicitly below.\n  fbq('set', 'autoConfig', false, '${id}');\n  // Advanced matching (needs the Advanced matching toggle in Config): init plain, no user data. Meta locks the user profile at init (a repeat init is ignored once user data is set), so identifiers go in one init update later. Plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending: this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}');\n  // Email, phone, and address are collected at checkout, not known at load: from checkout entry on, send external_id plus the checkout contact data in one init update before the checkout/purchase track calls, e.g.\n  // fbq('init', '${id}', { external_id: 'customer_123', em: 'customer@example.com', ph: '6281234567890' });\n  // fbq('track', 'Purchase', { value: 1118880, currency: 'IDR' });\n  fbq('track', 'PageView'${testCode ? `, ${JSON.stringify({ test_event_code: testCode })}` : ""});\n</script>`;
     }
     case "tiktok": {
       const tt = s.user_data_enabled ? ttUser(matchSrc) : {};
@@ -1203,7 +1227,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
   }
 }
 
-type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released" | "ec" | "server">>;
+type StatusPatch = Partial<Pick<Dispatch, "status" | "note" | "hit" | "released" | "ec" | "am" | "server">>;
 let onStatus: (eventId: string, platform: Platform, patch: StatusPatch) => void = () => undefined;
 export const setStatusListener = (cb: typeof onStatus) => {
   onStatus = cb;
@@ -1215,6 +1239,8 @@ interface Built {
   tests: RegExp[] | null; // null → no network request is expected
   note?: string;
   ecAttached?: boolean; // code carries consented Google user_data (enhanced conversions)
+  amAttached?: boolean; // Meta: advanced matching active (browser: checkout init update; server: external_id every event, em from checkout on)
+  amEmailAttached?: boolean; // Meta: checkout user_data with email attached to this dispatch
   server?: { name: string; params: Params }; // Server mode: relay canonical event to /api/collect instead of running SDK code
 }
 
@@ -1489,9 +1515,11 @@ function load(s: PlatformSetting) {
         // pixel itself (SubscribedButtonClick, automatic PageView). Demo
         // events stay explicit; click-ID (_fbc) capture is unaffected.
         w.fbq("set", "autoConfig", false, id);
-        // Meta's user profile = advanced matching, which must be passed to init (toggle + consent gated)
-        const fb = matchAllowed(s) ? fbUser(matchSource()) : {};
-        w.fbq("init", id, hasKeys(fb) ? fb : undefined);
+        // Meta advanced matching: init plain, no user data. The pixel locks
+        // its user profile at init (verified live: a repeat init is ignored
+        // once user data is set), so external_id plus checkout contact data
+        // go in one init update from checkout entry onward in build().
+        w.fbq("init", id);
         const testCode = browserMetaTestCode(s);
         if (testCode) w.fbq("track", "PageView", { test_event_code: testCode });
         else w.fbq("track", "PageView");
@@ -1925,13 +1953,12 @@ function identifyFor(s: PlatformSetting): Built | null {
         };
       }
       const src = matchSource();
-      const mapped = fbUser(src);
       const skipped = unmapped(src, FB_KEYS);
       return {
-        code: `fbq('set', 'autoConfig', false, '${s.analytics_id}');\nfbq('init', '${s.analytics_id}', ${j(mapped)});${skipped.length ? `\n// not an advanced-matching key, skipped: ${skipped.join(", ")}` : ""}`,
+        code: `fbq('set', 'autoConfig', false, '${s.analytics_id}');\nfbq('init', '${s.analytics_id}');${skipped.length ? `\n// not an advanced-matching key, skipped: ${skipped.join(", ")}` : ""}`,
         run: () => undefined, // passed to fbq('init') when the pixel loaded
         tests: [param("ev", "PageView")],
-        note: "Advanced-matching data is hashed by the Meta Pixel (plain values here are for readability) and sent with the PageView hit.",
+        note: "Init sends no user data: Meta locks the profile at init, so external_id plus checkout email, phone, and address go in one init update from checkout on (hashed by the Meta Pixel in-browser; plain values in checkout code are for readability).",
       };
     }
     case "tiktok": {
@@ -2510,6 +2537,16 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
     case "fbpixel": {
       const { items, rest } = splitItems(params);
       const testCode = browserMetaTestCode(s);
+      // Advanced matching timing: init is plain (the pixel locks its user
+      // profile at init; a repeat init after user data is ignored, verified
+      // live). Checkout contact data exists only from checkout entry on, so
+      // from then on external_id (known at load) plus the checkout contact
+      // data go in ONE init update before the track call (explicit purchase
+      // wins, else the published checkout identity), toggle + consent gated
+      // like GA4 EC. Attachable is what unlocks the update: pre-checkout
+      // events send no user data at all.
+      const checkoutUd = attachableUserData(s, name === "purchase" && userData ? userData : activeUserData);
+      const checkoutFb = checkoutUd ? { ...fbInitUser(matchSource()), ...fbCheckoutUser(checkoutUd) } : {};
       const fb = {
         ...rest,
         ...(testCode ? { test_event_code: testCode } : {}),
@@ -2521,7 +2558,20 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       const std = FB_STANDARD[name];
       const method = std ? "track" : "trackCustom";
       const evt = std ?? pascal(name);
-      return { code: call("fbq", method, evt, fb), run: () => w.fbq?.(method, evt, fb), tests: [param("ev", evt)] };
+      const amAttached = hasKeys(checkoutFb);
+      return {
+        code: `${amAttached ? `${call("fbq", "init", s.analytics_id, checkoutFb)}\n` : ""}${call("fbq", method, evt, fb)}`,
+        run: () => {
+          if (amAttached) w.fbq?.("init", s.analytics_id, checkoutFb);
+          w.fbq?.(method, evt, fb);
+        },
+        tests: [param("ev", evt)],
+        amAttached,
+        amEmailAttached: !!checkoutFb.em,
+        note: amAttached
+          ? "Advanced matching: this init update (external_id + checkout contact data) lands before the track call, so the identifiers ride on this hit (hashed in-browser)."
+          : "No advanced-matching identifiers on this hit: init was plain, and contact data only exists from checkout on.",
+      };
     }
     case "tiktok": {
       const { items, rest } = splitItems(params);
@@ -3206,6 +3256,7 @@ interface ServerRelayResult {
   note: string | null;
   info: ServerInfo;
   ec?: EcInfo | null;
+  am?: AmInfo | null;
 }
 
 /** POST one canonical event to the demo server relay. The server re-checks consent,
@@ -3235,17 +3286,26 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
     // the recorded top-level MP user_data carries the hashed email.
     const payloadUserData = (data.payload as { user_data?: { sha256_email_address?: string } } | undefined)?.user_data;
     const ec: EcInfo | null = s.platform === "ga4" && params.user_data ? { attached: true, emPresent: Boolean(payloadUserData?.sha256_email_address), errors: [] } : null;
+    // Meta AM parity: the recorded CAPI payload user_data is the truth
+    // (external_id from match data on every event, em only from checkout on).
+    const metaUserData = (data.payload as { data?: { user_data?: { em?: unknown; external_id?: unknown } }[] } | undefined)?.data?.[0]?.user_data;
+    const am: AmInfo | null =
+      s.platform === "fbpixel" && (metaUserData?.em || metaUserData?.external_id)
+        ? { attached: true, emPresent: Array.isArray(metaUserData.em) ? metaUserData.em.length > 0 : !!metaUserData.em, externalIdPresent: Array.isArray(metaUserData.external_id) ? metaUserData.external_id.length > 0 : !!metaUserData.external_id }
+        : null;
     return {
       status: data.status,
       dispatchStatus,
       note: data.note ?? null,
       info: { status: data.status, eventId, endpoint: data.endpoint ?? serverEndpointPreview(s), vendorEventName: data.vendor_event_name ?? null, httpStatus: data.http_status ?? null, payload: data.payload, note: data.note ?? null, vendorResponse: data.vendor_response ?? null },
       ec,
+      am,
     };
   } catch (err) {
     const note = `Relay failed (${err instanceof Error ? err.message : String(err)}). Vendor API not called.`;
     const ec: EcInfo | null = s.platform === "ga4" && params.user_data ? { attached: true, emPresent: false, errors: [] } : null;
-    return { status: "failed", dispatchStatus: "blocked", note, info: { status: "failed", eventId, endpoint: serverEndpointPreview(s), note }, ec };
+    const am: AmInfo | null = s.platform === "fbpixel" && params.user_data ? { attached: true, emPresent: false } : null;
+    return { status: "failed", dispatchStatus: "blocked", note, info: { status: "failed", eventId, endpoint: serverEndpointPreview(s), note }, ec, am };
   }
 }
 
@@ -3253,9 +3313,16 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
  *  (execute() fires the relay instead of watching the network). */
 function buildServerBuilt(s: PlatformSetting, name: string, params: Params, userData?: UserDataObject): Built {
   const gaUserData = s.platform === "ga4" ? attachableUserData(s, name === "purchase" && userData ? userData : activeUserData) : undefined;
-  const relayParams: Params = gaUserData ? { ...params, user_data: gaUserData } : params;
-  const displayParams: Params = gaUserData ? { ...params, user_data: "[checkout user data: sent to the server, hashed before forwarding]" } : params;
+  // Meta server parity with the browser pixel: checkout contact data relays
+  // from checkout entry on (same published identity, toggle + consent gated);
+  // the backend hashes it into CAPI user_data. external_id needs no relay:
+  // the backend reads it from the saved match data on every event.
+  const metaUserData = s.platform === "fbpixel" ? attachableUserData(s, name === "purchase" && userData ? userData : activeUserData) : undefined;
+  const checkoutUserData = gaUserData ?? metaUserData;
+  const relayParams: Params = checkoutUserData ? { ...params, user_data: checkoutUserData } : params;
+  const displayParams: Params = checkoutUserData ? { ...params, user_data: "[checkout user data: sent to the server, hashed before forwarding]" } : params;
   const vendor = SERVER_VENDOR_LABEL[s.platform] ?? "Mixpanel Track API";
+  const amExternalId = s.platform === "fbpixel" && matchAllowed(s) && hasKeys(fbInitUser(matchSource()));
   return {
     code: `// No ${PLATFORM_META[s.platform].short} tag loads. The event is relayed to the server, which sends it to ${vendor}.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
     run: () => undefined,
@@ -3263,6 +3330,8 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
     server: { name, params: relayParams },
     note: `Sent via the server to ${vendor}.`,
     ecAttached: !!gaUserData,
+    amAttached: !!metaUserData || amExternalId,
+    amEmailAttached: !!metaUserData?.email,
   };
 }
 
@@ -3271,14 +3340,18 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
   if (b.server) {
     const pendingInfo: ServerInfo = { status: "pending", eventId, endpoint: serverEndpointPreview(s) };
     void fireServerRelay(eventId, s, b.server.name, b.server.params).then((r) =>
-      onStatus(eventId, s.platform, { status: r.dispatchStatus, note: r.note, server: r.info, ec: r.ec ?? null }),
+      onStatus(eventId, s.platform, { status: r.dispatchStatus, note: r.note, server: r.info, ec: r.ec ?? null, am: r.am ?? null }),
     );
-    return { platform: s.platform, code: b.code, status: "pending", note: b.note ?? null, channel: "server", server: pendingInfo, ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
+    return { platform: s.platform, code: b.code, status: "pending", note: b.note ?? null, channel: "server", server: pendingInfo, ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null, am: b.amAttached ? { attached: true, emPresent: false, externalIdPresent: false } : null };
   }
   const ecForHit = (em?: string | null) => {
     if (!b.ecAttached) return {};
     const parsed = parseEcEm(em);
     return { ec: { attached: true, emPresent: parsed.present, errors: parsed.errors } };
+  };
+  const amForHit = (hit?: HitInfo | null) => {
+    if (!b.amAttached) return {};
+    return { am: { attached: true, emPresent: !!hit?.amEm, externalIdPresent: !!hit?.amExternalId } };
   };
   if (b.tests)
     expectHit(s.platform, b.tests, (r) =>
@@ -3286,9 +3359,9 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
         eventId,
         s.platform,
         r.ok
-          ? { status: "sent", hit: r.hit, ...ecForHit(r.hit?.em) }
+          ? { status: "sent", hit: r.hit, ...ecForHit(r.hit?.em), ...amForHit(r.hit) }
           : r.hit
-            ? { status: "blocked", hit: r.hit, ...ecForHit(r.hit?.em), note: r.hit.url && isSimBlocked(s.platform) ? "net::ERR_BLOCKED_BY_CLIENT: blocked by the Ad Blocker Simulator." : "Request failed: blocked by the browser, an ad blocker or the network." }
+            ? { status: "blocked", hit: r.hit, ...ecForHit(r.hit?.em), ...amForHit(r.hit), note: r.hit.url && isSimBlocked(s.platform) ? "net::ERR_BLOCKED_BY_CLIENT: blocked by the Ad Blocker Simulator." : "Request failed: blocked by the browser, an ad blocker or the network." }
             : isSimBlocked(s.platform)
               ? { status: "blocked", note: "net::ERR_BLOCKED_BY_CLIENT: the Ad Blocker Simulator stopped this platform (its SDK gave up retrying)." }
               : { status: "not_seen", note: "No request left the browser in time (ad blocker, invalid ID, or the tag never loaded)." },
@@ -3300,7 +3373,7 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
     console.warn(`analytics dispatch failed for ${s.platform}`, err);
   }
   const gn = googleNote(s.platform, s);
-  return { platform: s.platform, code: b.code, status: b.tests ? "pending" : "na", note: gn?.note ?? b.note ?? null, cookieless: gn?.cookieless ?? false, ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
+  return { platform: s.platform, code: b.code, status: b.tests ? "pending" : "na", note: gn?.note ?? b.note ?? null, cookieless: gn?.cookieless ?? false, ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null, am: b.amAttached ? { attached: true, emPresent: false, externalIdPresent: false } : null };
 }
 
 function identifyAll(eventId: string, targets: PlatformSetting[]): Dispatch[] {
@@ -3384,11 +3457,11 @@ export function updateConsent(
   for (const h of held.splice(0)) {
     if (allowed(h.s.platform)) {
       const d = execute(h.eventId, h.s, h.b);
-      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Released after consent was granted.", released: true, ec: d.ec ?? null });
+      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Released after consent was granted.", released: true, ec: d.ec ?? null, am: d.am ?? null });
     } else if (h.b.server) {
       // Server mode: still relay once so the server records (and drops) it.
       const d = execute(h.eventId, h.s, h.b);
-      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Declined: server recorded it as dropped, nothing sent.", ec: d.ec ?? null });
+      onStatus(h.eventId, h.s.platform, { status: d.status, note: "Declined: server recorded it as dropped, nothing sent.", ec: d.ec ?? null, am: d.am ?? null });
     } else {
       onStatus(h.eventId, h.s.platform, { status: "dropped", note: "Discarded: visitor declined this consent category." });
     }
@@ -3406,7 +3479,7 @@ export function dispatchAll(eventId: string, name: string, params: Params, userD
       const a = allowed(s.platform);
       if (a === null) {
         held.push({ eventId, s, b: sb });
-        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until consent is answered.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) }, ec: sb.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
+        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until consent is answered.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) }, ec: sb.ecAttached ? { attached: true, emPresent: false, errors: [] } : null, am: sb.amAttached ? { attached: true, emPresent: false, externalIdPresent: false } : null };
       }
       return execute(eventId, s, sb);
     }
@@ -3414,7 +3487,7 @@ export function dispatchAll(eventId: string, name: string, params: Params, userD
     const a = allowed(s.platform);
     if (a === null) {
       held.push({ eventId, s, b });
-      return { platform: s.platform, code: b.code, status: "held", note: "Held until the visitor answers the consent banner.", ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null };
+      return { platform: s.platform, code: b.code, status: "held", note: "Held until the visitor answers the consent banner.", ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null, am: b.amAttached ? { attached: true, emPresent: false, externalIdPresent: false } : null };
     }
     if (a === false) return { platform: s.platform, code: b.code, status: "dropped", note: "Not sent: visitor declined this consent category." };
     return execute(eventId, s, b);

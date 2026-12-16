@@ -162,6 +162,46 @@ def hashed_ec_user_data(ud) -> dict:
     return out
 
 
+def hashed_meta_checkout_user_data(ud) -> dict:
+    """Hash relayed checkout contact data for Meta CAPI user_data.
+
+    Meta contact identifiers do not exist before checkout (the form collects
+    them), so they are sourced ONLY from the relayed checkout user_data the
+    browser attaches from checkout entry onward (mirrors GA4 EC sourcing):
+    Config match rows carry no Meta contact data on pre-checkout events.
+    external_id is separate: known at load, sent on every event from the
+    match rows via hashed_match.
+    """
+    if not isinstance(ud, dict):
+        return {}
+    out = {}
+    email = normalize_email(ud.get("email"))
+    if email:
+        out["em"] = _sha256(email)
+    raw_phone = ud.get("phone_number") or ud.get("phone")
+    if isinstance(raw_phone, str) and raw_phone.strip():
+        digits = normalize_phone(raw_phone)
+        if digits:
+            out["ph"] = _sha256(digits)
+    address = ud.get("address") if isinstance(ud.get("address"), dict) else {}
+    first = normalize_name(address.get("first_name"))
+    if first:
+        out["fn"] = _sha256(first)
+    last = normalize_name(address.get("last_name"))
+    if last:
+        out["ln"] = _sha256(last)
+    city = address.get("city")
+    if isinstance(city, str) and city.strip():
+        out["ct"] = _sha256(city.strip().lower())
+    postal = address.get("postal_code")
+    if isinstance(postal, str) and postal.strip():
+        out["zp"] = _sha256(postal.strip())
+    country = address.get("country")
+    if isinstance(country, str) and country.strip():
+        out["country"] = _sha256(country.strip().lower())
+    return out
+
+
 def pascal(name: str) -> str:
     return "".join(part[:1].upper() + part[1:] for part in name.split("_") if part)
 
@@ -260,13 +300,18 @@ def build_send(
     if platform == "fbpixel":
         vendor = FB_STANDARD.get(name, pascal(name))
         user_data = {}
-        if hashed.get("em"):
-            user_data["em"] = [hashed["em"]]
-        if hashed.get("ph"):
-            user_data["ph"] = [hashed["ph"]]
-        for key in ("fn", "ln", "ct", "st", "zp", "country"):
-            if hashed.get(key):
-                user_data[key] = [hashed[key]]
+        # Contact identifiers (em/ph/name/address) exist only from checkout on:
+        # sourced from the relayed checkout user_data, never from Config match
+        # rows on pre-checkout events. external_id (known at load) still rides
+        # every event below via hashed_match.
+        checkout_hashed = hashed_meta_checkout_user_data(params.get("user_data")) if user_data_enabled else {}
+        if checkout_hashed.get("em"):
+            user_data["em"] = [checkout_hashed["em"]]
+        if checkout_hashed.get("ph"):
+            user_data["ph"] = [checkout_hashed["ph"]]
+        for key in ("fn", "ln", "ct", "zp", "country"):
+            if checkout_hashed.get(key):
+                user_data[key] = [checkout_hashed[key]]
         if hashed.get("external_id"):
             user_data["external_id"] = [hashed["external_id"]]
         fbp = identity.get("fbp")
@@ -281,6 +326,9 @@ def build_send(
             user_data["client_ip_address"] = ip
         if user_agent:
             user_data["client_user_agent"] = user_agent
+        # The relayed checkout user_data is hashed into user_data above; never
+        # forward it plain inside custom_data.
+        rest = {k: v for k, v in rest.items() if k != "user_data"}
         custom_data = {
             **rest,
             "s2s_event": True,

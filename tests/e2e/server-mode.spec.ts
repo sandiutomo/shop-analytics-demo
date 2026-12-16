@@ -63,6 +63,20 @@ test('Config: Meta Server switch shows the write-only token field', async ({ pag
   const debugSwitch = page.getByTestId('config-debug-switch-fbpixel');
   if (await debugSwitch.count()) await expect(debugSwitch).toBeDisabled();
   await expect(page.getByTestId('config-server-row-fbpixel')).toContainText('sent via the server to the vendor API');
+  // Meta takes a saved token: the no-token sentence stays out of its panel.
+  await expect(page.getByTestId('config-server-row-fbpixel')).not.toContainText('ID entered above is used as the token');
+});
+
+test('Config: ID-as-token platforms state it in the delivery sentence, no extra line', async ({ page }) => {
+  await deleteTestConfig(page);
+  await page.goto('/');
+  await waitForAppReady(page);
+
+  await page.getByTestId('config-platform-option-mixpanel').click();
+  await page.getByTestId('config-channel-server-mixpanel').click();
+  const row = page.getByTestId('config-server-row-mixpanel');
+  await expect(row).toContainText('Consent is checked again on the server. The ID entered above is used as the token.');
+  await expect(page.getByTestId('config-server-token-input-mixpanel')).toHaveCount(0);
 });
 
 test('Config: Google Tag Gateway unavailable when GA4 is in Server mode', async ({ page }) => {
@@ -103,6 +117,7 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
       customerMatchData: [
         { key: 'em', value: 'budi@example.com' },
         { key: 'ph', value: '+6281234567890' },
+        { key: 'external_id', value: 'cust_demo_1042' },
       ],
     },
   );
@@ -170,9 +185,12 @@ test('purchase in Server mode: no fbq, dummy token rejected by Meta, GA4 without
   // Payload carries SHA-256 hashes only, and the order's real total (server-enriched).
   const payloadText = await serverBlock.locator('pre').textContent();
   expect(payloadText).not.toContain('budi@example.com');
-  const payload = JSON.parse(payloadText ?? '{}') as { test_event_code?: string; data: { user_data: { em: string[]; fbc?: string }; custom_data: { value: number } }[] };
+  const payload = JSON.parse(payloadText ?? '{}') as { test_event_code?: string; data: { user_data: { em: string[]; external_id?: string[]; fbc?: string }; custom_data: { value: number } }[] };
   expect(payload.test_event_code).toBe('TEST12345');
+  // Checkout contact data hashes into user_data on the purchase event, and
+  // external_id (known at load) rides alongside it.
   expect(payload.data[0].user_data.em[0]).toMatch(/^[0-9a-f]{64}$/);
+  expect(payload.data[0].user_data.external_id?.[0]).toMatch(/^[0-9a-f]{64}$/);
   expect(payload.data[0].user_data.fbc).toMatch(/^fb\.1\.\d+\.probe12345$/);
   const receiptTotal = Number((await page.getByTestId('thank-you-total').textContent())?.replace(/[^0-9]/g, ''));
   expect(payload.data[0].custom_data.value).toBe(receiptTotal);
@@ -387,7 +405,7 @@ test('Amplitude/PostHog/Braze/Umami/Adobe Server mode: events relay, no SDKs loa
 test('Meta Browser mode: saved test_event_code rides on browser events', async ({ page }) => {
   await putTestConfig(
     page,
-    [{ platform: 'fbpixel', analytics_id: '123456789012345', test_event_code: 'TEST12345' }],
+    [{ platform: 'fbpixel', analytics_id: '123456789012345', test_event_code: 'TEST12345', user_data_enabled: true }],
     { requireConsent: false },
   );
 
@@ -398,6 +416,17 @@ test('Meta Browser mode: saved test_event_code rides on browser events', async (
   const idx = await firstEventIndex(page, ['view_item_list', 'page_view']);
   expect(idx).toBeGreaterThanOrEqual(0);
   await expect(page.getByTestId(`event-log-item-${idx}-light-fbpixel`)).toHaveAttribute('data-channel', 'browser');
+
+  // Advanced matching pre-checkout: init is plain (no user data), because the
+  // pixel only accepts a later init update while its stored userData is still
+  // empty (live fbevents.js: duplicate init replaces userData only when the
+  // existing profile is an empty object). Contact data does not exist yet and
+  // external_id rides only with the checkout init update, so this page_view
+  // carries no AM identifiers and shows no AM badge.
+  await expect
+    .poll(async () => page.getByTestId(`event-log-item-${idx}-light-fbpixel`).getAttribute('data-status'), { timeout: 15_000 })
+    .toMatch(/^(sent|blocked|not_seen)$/);
+  await expect(page.getByTestId(`event-log-item-${idx}-am-badge`)).toHaveCount(0);
 
   const rowToggle = page.getByTestId(`event-log-item-toggle-${idx}`);
   await rowToggle.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
@@ -413,6 +442,10 @@ test('Meta Browser mode: saved test_event_code rides on browser events', async (
   if (await initToggle.isVisible()) await initToggle.click().catch(() => {});
   const initCode = page.getByTestId(`event-log-item-code-${initIdx}`);
   await expect(initCode).toContainText("fbq('set', 'autoConfig', false, '123456789012345')");
+  // Init is plain: any user data at init would lock the pixel profile and
+  // block the checkout init update, so no identifiers appear here at all.
+  await expect(initCode).toContainText("fbq('init', '123456789012345');");
+  await expect(initCode).not.toContainText('aura_demo_user');
   const initText = await initCode.textContent();
   expect((initText ?? '').indexOf("'autoConfig'")).toBeLessThan((initText ?? '').indexOf("fbq('init'"));
 });

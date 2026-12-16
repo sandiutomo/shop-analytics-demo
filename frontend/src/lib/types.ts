@@ -203,6 +203,9 @@ export interface HitInfo {
   at: string;
   /** raw `em` parameter from the hit (Google enhanced-conversions status), when present */
   em?: string | null;
+  /** raw Meta advanced-matching `ud[em]` / `ud[external_id]` values from the hit, when present */
+  amEm?: string | null;
+  amExternalId?: string | null;
   /** true when the hit left via the configured first-party Google Tag Gateway path */
   viaGateway?: boolean;
 }
@@ -236,6 +239,17 @@ export interface EcInfo {
   errors: { code: string; label: string }[];
 }
 
+/** Meta advanced-matching outcome for a dispatch. attached = identifiers were
+ *  sent with it (external_id plus checkout user_data from checkout on in the
+ *  browser; external_id on every server event);
+ *  emPresent/externalIdPresent = the observed hit (browser `ud[...]` params)
+ *  or the recorded server payload actually carried them. */
+export interface AmInfo {
+  attached: boolean;
+  emPresent?: boolean;
+  externalIdPresent?: boolean;
+}
+
 /** Outcome of one server-side send, as recorded by POST /api/collect.
  *  failed = the vendor API really was called and rejected it (e.g. dummy token);
  *  skipped = no token saved (or platform not in Server mode), nothing was called. */
@@ -257,6 +271,7 @@ export interface Dispatch {
   note?: string | null;
   hit?: HitInfo | null;
   ec?: EcInfo | null; // enhanced-conversions user_data attached to this dispatch
+  am?: AmInfo | null; // Meta advanced-matching identifiers attached to this dispatch
   consentCodes?: ConsentCodes | null; // gcs/gcd diagnostic (google consent_update dispatches only)
   released?: boolean; // was held, then sent after consent
   cookieless?: boolean; // Google consent-mode ping without storage

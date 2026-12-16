@@ -60,7 +60,11 @@ class HashingTests(unittest.TestCase):
 
 class BuilderTests(unittest.TestCase):
     def test_meta_capi_payload_is_hashed_and_token_redacted(self):
-        built = _build("fbpixel", identity={"fbclid": "abc123"})
+        # Contact identifiers come from the relayed checkout user_data (the
+        # browser attaches it from checkout entry onward), never from Config
+        # match rows. Match rows contribute external_id only.
+        params = {**PURCHASE, "user_data": {"email": "Budi@Example.com", "phone_number": "+62 812-3456-7890", "address": {"first_name": "Budi", "last_name": "Santoso"}}}
+        built = _build("fbpixel", identity={"fbclid": "abc123"}, params=params)
         self.assertIn("access_token=***", built["endpoint"])
         self.assertEqual(built["query"], {"access_token": "dummy-token"})
         self.assertNotIn("dummy-token", repr(built["body"]))
@@ -68,13 +72,29 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(event["event_name"], "Purchase")
         self.assertEqual(event["event_id"], "evt-test-1")
         self.assertEqual(event["user_data"]["em"], [hashlib.sha256(b"budi@example.com").hexdigest()])
+        self.assertEqual(event["user_data"]["ph"], [hashlib.sha256(b"6281234567890").hexdigest()])
+        self.assertEqual(event["user_data"]["fn"], [hashlib.sha256(b"budi").hexdigest()])
+        self.assertEqual(event["user_data"]["external_id"], [hashlib.sha256(b"cust_demo_1042").hexdigest()])
         self.assertEqual(event["user_data"]["fbc"], f"fb.1.{event['event_time']}.abc123")
         self.assertEqual(event["custom_data"]["contents"][0]["item_price"], 159840)
         self.assertNotIn("Budi@Example.com", repr(built["body"]))
+        self.assertNotIn("user_data", event["custom_data"])
+
+    def test_meta_precheckout_event_sends_no_contact_match_data(self):
+        # Before checkout the form has collected nothing: Config match rows
+        # must not leak email/phone/name onto the event. external_id (known
+        # at load) still rides.
+        built = _build("fbpixel", name="page_view", params={})
+        user_data = built["body"]["data"][0]["user_data"]
+        self.assertNotIn("em", user_data)
+        self.assertNotIn("ph", user_data)
+        self.assertNotIn("fn", user_data)
+        self.assertEqual(user_data["external_id"], [hashlib.sha256(b"cust_demo_1042").hexdigest()])
 
     def test_meta_without_toggle_sends_no_match_data(self):
         built = _build("fbpixel", user_data_enabled=False)
         self.assertNotIn("em", built["body"]["data"][0]["user_data"])
+        self.assertNotIn("external_id", built["body"]["data"][0]["user_data"])
 
     def test_meta_test_event_code_rides_top_level_only_when_set(self):
         # Test Events routing is the top-level CAPI field, not a per-event field.
@@ -375,7 +395,9 @@ def test_collect_with_dummy_token_is_really_attempted_and_failed(client):
                 "platform": "fbpixel",
                 "event_id": "evt-dummy-1",
                 "name": "purchase",
-                "params": PURCHASE,
+                # The browser relays checkout user_data from checkout entry on
+                # (purchase here); Config match rows alone no longer supply em.
+                "params": {**PURCHASE, "user_data": {"email": "Budi@Example.com", "phone_number": "+62 812-3456-7890"}},
                 "page_url": "https://shop.example/thank-you/ORD-TEST-1",
                 "require_consent": False,
                 "identity": {"user_id": "cust_demo_1042"},
