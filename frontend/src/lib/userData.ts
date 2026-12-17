@@ -57,8 +57,12 @@ export function normalizePhoneE164(raw: string | undefined): string | undefined 
   let candidate: string;
   if (trimmed.startsWith("+")) candidate = trimmed;
   else if (trimmed.startsWith("00")) candidate = `+${trimmed.slice(2)}`;
-  else if (/^\d+$/.test(trimmed)) candidate = `+${trimmed}`;
-  else return undefined;
+  else if (/^\d+$/.test(trimmed)) {
+    // Common local formats (e.g. 0812… / 08xx) are not E.164. Heuristic:
+    // leading 0 -> treat as Indonesia (+62) for this demo dataset.
+    if (trimmed.startsWith("0")) candidate = `+62${trimmed.replace(/^0+/, "")}`;
+    else candidate = `+${trimmed}`;
+  } else return undefined;
   return /^\+[1-9]\d{7,14}$/.test(candidate) ? candidate : undefined;
 }
 

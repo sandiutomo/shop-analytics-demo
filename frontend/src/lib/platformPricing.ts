@@ -67,6 +67,7 @@ export const PLATFORM_PRICING: Record<Platform, PricingTier> = {
   adobe: "paid",
   adobecja: "paid",
   matomo: "free_limited",
+  matomo_tag_manager: "free_limited",
   piwikpro: "paid",
   plausible: "paid",
   piano: "paid",

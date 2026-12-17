@@ -98,3 +98,6 @@ design-mockups/
 # Local agent tooling + duplicate lockfile (yarn.lock canonical)
 .agents/
 frontend/package-lock.json
+
+# Local HTTPS certs
+frontend/.cert/

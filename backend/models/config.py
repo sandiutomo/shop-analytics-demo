@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field, model_validator
 
 Platform = Literal[
     "ga4", "gtm", "mixpanel", "amplitude", "posthog", "umami", "fbpixel", "linkedin", "tiktok",
-    "matomo", "simpleanalytics", "plausible", "rybbit", "adobe", "adobelaunch", "adobetarget", "adobecja", "adobejourneyoptimizer", "fathom", "piano",
+    "matomo", "matomo_tag_manager", "simpleanalytics", "plausible", "rybbit", "adobe", "adobelaunch", "adobetarget", "adobecja", "adobejourneyoptimizer", "fathom", "piano",
     "braze", "moengage",
     "segment", "clarity", "fullstory", "contentsquare",
     "openai", "snowplow", "tealium", "treasuredata", "elevar", "piwikpro", "heap",
@@ -64,16 +64,18 @@ class AnalyticsConfigIn(BaseModel):
             if not self.google_tag_gateway_url:
                 raise ValueError("Google Tag Gateway URL is required when enabled")
             url = urlsplit(self.google_tag_gateway_url)
-            if url.scheme != "https" or not url.hostname or url.username or url.password or url.query or url.fragment:
-                raise ValueError("Google Tag Gateway URL must be an absolute HTTPS base URL without query parameters")
+            local = url.hostname in {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
+            scheme_ok = url.scheme == "https" or (url.scheme == "http" and local)
+            if not scheme_ok or not url.hostname or url.username or url.password or url.query or url.fragment:
+                raise ValueError("Google Tag Gateway URL must be an absolute HTTPS base URL without query parameters (http://localhost allowed for local dev)")
         return self
 
     @model_validator(mode="after")
     def validate_server_mode_platforms(self):
-        server_platforms = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"}
+        server_platforms = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit"}
         for platform in self.platforms:
             if platform.server_mode and platform.platform not in server_platforms:
-                raise ValueError("Server mode is only available for Meta, TikTok, GA4, Mixpanel, Amplitude, PostHog, Braze, Umami, and Adobe Analytics")
+                raise ValueError("Server mode is only available for Meta, TikTok, GA4, Mixpanel, Amplitude, PostHog, Braze, Umami, Adobe Analytics, Heap, and Rybbit")
             if (platform.test_event_code or "").strip() and platform.platform not in {"fbpixel", "tiktok"}:
                 raise ValueError("Test event code is only supported for Meta and TikTok")
         return self

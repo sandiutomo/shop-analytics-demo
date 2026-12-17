@@ -11,6 +11,7 @@ export type Platform =
   | "linkedin"
   | "tiktok"
   | "matomo"
+  | "matomo_tag_manager"
   | "simpleanalytics"
   | "plausible"
   | "rybbit"

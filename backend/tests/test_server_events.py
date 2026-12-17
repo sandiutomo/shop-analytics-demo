@@ -173,6 +173,11 @@ class BuilderTests(unittest.TestCase):
         self.assertIs(braze["body"]["purchases"][0]["properties"]["s2s_event"], True)
         adobe = _build("adobe", analytics_id="ds-123")
         self.assertIs(adobe["body"]["events"][0]["data"]["s2s_event"], True)
+        heap = _build("heap", analytics_id="1234567890", identity={"distinct_id": "anon-1"})
+        self.assertIs(heap["body"]["properties"]["s2s_event"], True)
+        rybbit = _build("rybbit", analytics_id="site-1", identity={"distinct_id": "anon-1"}, extra="https://app.rybbit.io/api/script.js")
+        import json as _json
+        self.assertIs(_json.loads(rybbit["body"]["properties"])["s2s_event"], True)
 
     def test_amplitude_http_api_shape(self):
         # HTTP API v2: the public API key is the analytics_id; user_id is the demo user.
@@ -208,6 +213,12 @@ class BuilderTests(unittest.TestCase):
         self.assertEqual(payload["url"], "/thank-you/ORD-TEST-1")
         self.assertEqual(payload["hostname"], "shop.example")
         self.assertEqual(payload["data"]["item_ids"], "1")
+        # Umami server-side API requires a valid User-Agent.
+        self.assertIn("User-Agent", built["headers"])
+        self.assertTrue(built["headers"]["User-Agent"])
+        # Umami Revenue insight expects revenue + currency in event data.
+        self.assertEqual(payload["data"]["revenue"], payload["data"]["value"])
+        self.assertEqual(payload["data"]["currency"], "IDR")
         # Default cloud host when no script URL is configured.
         plain = _build("umami", analytics_id="web-123")
         self.assertEqual(plain["url"], "https://cloud.umami.is/api/send")

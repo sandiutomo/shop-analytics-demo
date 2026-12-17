@@ -62,6 +62,10 @@ export const AUTOCAPTURE_OPTIONS: Partial<Record<Platform, AutocaptureOptionDef[
     { key: "change", label: "Input changes", event: "change autocapture", defaultOn: false },
     { key: "submit", label: "Form submits", event: "submit autocapture", defaultOn: false },
   ],
+  umami: [
+    { key: "auto_track_off", label: "Disable auto track", event: "data-auto-track=\"false\"", defaultOn: true },
+    { key: "auto_pageview_off", label: "Disable auto pageview", event: "data-auto-pageview=\"false\"", defaultOn: true },
+  ],
 };
 
 export const autocaptureSupported = (platform: Platform): boolean => platform in AUTOCAPTURE_OPTIONS;

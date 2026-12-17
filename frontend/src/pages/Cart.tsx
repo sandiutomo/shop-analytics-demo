@@ -291,9 +291,11 @@ export default function Cart() {
                 </label>
               ))}
             </div>
-            <Button onClick={submitShipping} className="mt-5 h-11 rounded-full bg-[#1D1D1F] px-6 text-white transition-[background-color,transform] duration-150 hover:bg-black active:scale-[0.98]" data-testid="checkout-shipping-continue-button">
-              {shippingDone ? "Shipping saved ✓" : "Continue to payment"}
-            </Button>
+            <div className="mt-5 flex justify-end">
+              <Button onClick={submitShipping} className="h-11 rounded-full bg-[#1D1D1F] px-6 text-white transition-[background-color,transform] duration-150 hover:bg-black active:scale-[0.98]" data-testid="checkout-shipping-continue-button">
+                {shippingDone ? "Shipping saved ✓" : "Continue to payment"}
+              </Button>
+            </div>
           </Section>
 
           <Section n={2} title="Payment" done={paymentDone} active={shippingDone && !paymentDone}>
@@ -315,9 +317,11 @@ export default function Cart() {
                 <Field id="cvc" label="CVC" value={card.cvc} onChange={(v) => setCard((c) => ({ ...c, cvc: v }))} testid="checkout-card-cvc-input" />
               </div>
             )}
-            <Button onClick={submitPayment} disabled={!shippingDone} className="mt-5 h-11 rounded-full bg-[#1D1D1F] px-6 text-white transition-[background-color,transform] duration-150 hover:bg-black active:scale-[0.98]" data-testid="checkout-payment-continue-button">
-              {paymentDone ? "Payment saved ✓" : "Continue to review"}
-            </Button>
+            <div className="mt-5 flex justify-end">
+              <Button onClick={submitPayment} disabled={!shippingDone} className="h-11 rounded-full bg-[#1D1D1F] px-6 text-white transition-[background-color,transform] duration-150 hover:bg-black active:scale-[0.98]" data-testid="checkout-payment-continue-button">
+                {paymentDone ? "Payment saved ✓" : "Continue to review"}
+              </Button>
+            </div>
           </Section>
         </div>
 

@@ -105,10 +105,15 @@ const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
 const emptyDraft = (): Draft =>
   Object.fromEntries(PLATFORM_ORDER.map((p) => [p, { enabled: false, id: "", extra: "", replay: REPLAY_DEFAULT[p] ?? false, sample: 100, debug: DEBUG_DEFAULT[p] ?? false, userData: false, simulated: false, allocation: 50, autocapture: autocaptureDefaults(p), server: false, serverToken: "", hasServerToken: false, testEventCode: "" }])) as Draft;
 
+function isLocalGatewayHost(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "0.0.0.0" || hostname === "::1" || hostname === "[::1]";
+}
+
 function isSecureGatewayUrl(value: string) {
   try {
     const url = new URL(value);
-    return url.protocol === "https:" && Boolean(url.hostname) && !url.username && !url.password && !url.search && !url.hash;
+    const schemeOk = url.protocol === "https:" || (url.protocol === "http:" && isLocalGatewayHost(url.hostname));
+    return schemeOk && Boolean(url.hostname) && !url.username && !url.password && !url.search && !url.hash;
   } catch {
     return false;
   }
@@ -279,7 +284,7 @@ export default function Config() {
   useEffect(() => {
     if (!enabledGoogleTags) setGoogleTagGatewayEnabled(false);
   }, [enabledGoogleTags]);
-  const minLen = (p: Platform) => (p === "matomo" || p === "rybbit" ? 1 : 3);
+  const minLen = (p: Platform) => (p === "matomo" || p === "matomo_tag_manager" || p === "rybbit" ? 1 : 3);
   const invalid = enabled.filter((p) =>
     draft[p].id.trim().length < minLen(p) ||
     (p === "insider" && !draft[p].extra.trim()) ||
@@ -478,7 +483,14 @@ export default function Config() {
         {p === "statsig" && draft[p].id && !draft[p].id.trim().startsWith("client-") && <p className="mt-1 text-xs text-[#D32F2F]">Use a Statsig client SDK key starting with “client-”.</p>}
         {p === "bingads" && draft[p].id && !/^\d+$/.test(draft[p].id.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric Microsoft UET tag ID.</p>}
       </div>
-      {meta.extraLabel && (
+      {p === "heap" && (
+        <div>
+          <Label htmlFor={`extra-${p}`} className="text-xs text-[#6E6E73]">Server region / endpoint (optional, server mode)</Label>
+          <Input id={`extra-${p}`} type="text" value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder="us (default) or eu or https://c.eu.heap-api.com/api/track" className="mt-1 h-9 bg-white font-mono text-sm" data-testid={`config-extra-input-${p}`} />
+          <p className="mt-1 text-[11px] text-[#86868B]">Leave blank for US. Use <span className="font-mono">eu</span> for EU. Full HTTPS endpoint also accepted.</p>
+        </div>
+      )}
+      {meta.extraLabel && p !== "heap" && (
         <div>
           <Label htmlFor={`extra-${p}`} className={REQUIRED_EXTRA.includes(p) ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : " (optional)"}</Label>
           <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-9 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim())) || (["mixpanel", "amplitude", "segment"].includes(p) && Boolean(draft[p].extra.trim()) && !parseGroupSpec(draft[p].extra)) || (p === "posthog" && Boolean(draft[p].extra.trim()) && parsePosthogExtra(draft[p].extra).malformed)} data-testid={`config-extra-input-${p}`} />
@@ -488,6 +500,7 @@ export default function Config() {
           {p === "fathom" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS script URL.</p>}
           {p === "pug" && draft[p].extra && !draft[p].extra.trim().startsWith("pub_") && <p className="mt-1 text-xs text-[#D32F2F]">Enter a Pug public API key starting with “pub_”.</p>}
           {p === "countly" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS URL.</p>}
+          {p === "rybbit" && <p className="mt-1 text-[11px] text-[#86868B]">Server mode: used as API host base (POST /api/track). Optional API key enables server-side visitor attribution.</p>}
           {p === "mixpanel" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Group Analytics attribution as <span className="font-mono">group-key:group-id</span>.</p>}
           {p === "mixpanel" && draft[p].extra.trim() && !parseGroupSpec(draft[p].extra) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the group as key:id, e.g. company:aura_demo_company.</p>}
           {p === "amplitude" && <p className="mt-1 text-xs text-[#6E6E73]">Optional Groups attribution as <span className="font-mono">group-key:group-id</span> (amplitude.setGroup + groupIdentify).</p>}
@@ -658,7 +671,7 @@ export default function Config() {
             <DropdownMenuTrigger
               type="button"
               disabled={isServer}
-              aria-label={`Autocapture event types for ${meta.short}: ${autocaptureSummary}`}
+              aria-label={`${p === "umami" ? "Tracker configuration" : "Autocapture"} for ${meta.short}: ${autocaptureSummary}`}
               className="flex h-7 shrink-0 items-center justify-between gap-1 rounded-md border border-[#D2D2D7] bg-white px-2 text-[11px] text-[#1D1D1F] transition-colors hover:border-[#C7C7CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40"
               data-testid={`config-autocapture-${p}-dropdown`}
             >
@@ -1005,7 +1018,7 @@ export default function Config() {
                     aria-invalid={gatewayUrlMalformed}
                     data-testid="config-google-tag-gateway-url"
                   />
-                  {gatewayUrlMalformed && <p className="mt-1 text-xs text-[#D32F2F]">Enter an HTTPS base URL without query parameters.</p>}
+                  {gatewayUrlMalformed && <p className="mt-1 text-xs text-[#D32F2F]">Enter an HTTPS base URL without query parameters (http://localhost allowed for local dev).</p>}
                   <div className="mt-1.5 flex flex-wrap items-center gap-2">
                     <Button
                       type="button"

@@ -43,6 +43,7 @@ const PATTERNS: Record<Platform, RegExp> = {
   tiktok: /analytics\.tiktok\.com\/api\/v2\/pixel/,
   linkedin: /px\.ads\.linkedin\.com|linkedin\.com\/(collect|px)/,
   matomo: /\/(matomo|piwik)\.php/,
+  matomo_tag_manager: /\/js\/container_.*\.js|\/matomo\.php|\/piwik\.php/,
   simpleanalytics: /queue\.simpleanalyticscdn\.com|simpleanalytics\.com\/(simple\.gif|append)/,
   plausible: /\/api\/event(\?|$)/,
   rybbit: /\/api\/(track|identify)(\?|$)/,
@@ -91,14 +92,19 @@ const PATTERNS: Record<Platform, RegExp> = {
 };
 let googleGatewayPattern: RegExp | null = null;
 
+function isLocalGatewayHost(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "0.0.0.0" || hostname === "::1" || hostname === "[::1]";
+}
+
 export function setGoogleTagGatewayUrl(baseUrl: string | null) {
   if (!baseUrl) {
     googleGatewayPattern = null;
     return;
   }
   const url = new URL(baseUrl);
-  if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash) {
-    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters");
+  const schemeOk = url.protocol === "https:" || (url.protocol === "http:" && isLocalGatewayHost(url.hostname));
+  if (!schemeOk || !url.hostname || url.username || url.password || url.search || url.hash) {
+    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters (http://localhost allowed for local dev)");
   }
   const prefix = `${url.origin}${url.pathname.replace(/\/+$/, "")}`;
   const escapedPrefix = prefix.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

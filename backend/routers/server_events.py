@@ -32,10 +32,12 @@ PURPOSE_BY_PLATFORM = {
     "braze": "personalization",
     "umami": "analytics",
     "adobe": "analytics",
+    "heap": "analytics",
+    "rybbit": "analytics",
 }
 # Platforms whose credential is the public analytics_id itself (already in the browser
 # tag): no separate server token exists, so sends are always attempted like Mixpanel.
-ID_IS_CREDENTIAL = {"mixpanel", "amplitude", "posthog", "umami", "adobe"}
+ID_IS_CREDENTIAL = {"mixpanel", "amplitude", "posthog", "umami", "adobe", "heap"}
 
 
 class ConsentSnapshot(BaseModel):
@@ -56,7 +58,7 @@ class IdentityHints(BaseModel):
 
 
 class CollectIn(BaseModel):
-    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"]
+    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit"]
     event_id: str = Field(min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=120)
     params: Dict[str, Any] = {}
@@ -169,7 +171,10 @@ async def collect(body: CollectIn, request: Request):
     if body.platform in ID_IS_CREDENTIAL:
         token = setting.analytics_id  # the public ID already is the credential
     elif not token:
-        base_note = "No token saved in Config: payload built, nothing sent. Save any token (a dummy works) to attempt the call."
+        if body.platform == "rybbit":
+            token = None  # optional: send without key (attribution weaker; bot classification may apply)
+        else:
+            base_note = "No token saved in Config: payload built, nothing sent. Save any token (a dummy works) to attempt the call."
 
     params = await _enrich_purchase(dict(body.params))
     identity = body.identity.model_dump()

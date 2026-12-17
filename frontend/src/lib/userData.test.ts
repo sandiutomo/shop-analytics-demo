@@ -64,8 +64,8 @@ describe("normalizePhoneE164", () => {
     expect(normalizePhoneE164("6281234567890")).toBe("+6281234567890");
   });
 
-  it("rejects local/short/non-numeric numbers", () => {
-    expect(normalizePhoneE164("081234567890")).toBeUndefined(); // leading 0 trunk, not international
+  it("normalizes common Indonesian local numbers, rejects invalid values", () => {
+    expect(normalizePhoneE164("081234567890")).toBe("+6281234567890"); // demo heuristic: local 0-prefix -> +62
     expect(normalizePhoneE164("123")).toBeUndefined();
     expect(normalizePhoneE164("+0123456789")).toBeUndefined();
     expect(normalizePhoneE164("")).toBeUndefined();

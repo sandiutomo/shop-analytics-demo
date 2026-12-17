@@ -24,7 +24,7 @@ const w = window as unknown as Record<string, any>;
 
 /** Platforms grouped by what they do: drives the Config page sections and the global ordering. */
 export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platforms: Platform[] }[] = [
-  { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "adobelaunch", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
+  { id: "tagcdp", title: "Tag Management, CDP & Data Pipelines", blurb: "", platforms: ["gtm", "adobelaunch", "matomo_tag_manager", "tealium", "segment", "treasuredata", "snowplow", "elevar"] },
   { id: "web", title: "Web Analytics", blurb: "", platforms: ["ga4", "adobe", "adobecja", "matomo", "piwikpro", "plausible", "piano", "fathom", "umami", "rybbit", "simpleanalytics", "goatcounter"] },
   { id: "product", title: "Product Analytics", blurb: "", platforms: ["mixpanel", "amplitude", "posthog", "heap", "pug", "openpanel", "countly"] },
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
@@ -36,15 +36,16 @@ export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platf
 
 /** Platforms with a server-side delivery mode (Config Browser ⇄ Server switch):
  *  in Server mode no browser tag loads; the demo backend sends to the vendor API. */
-export const SERVER_PLATFORMS: Platform[] = ["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"];
+export const SERVER_PLATFORMS: Platform[] = ["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit"];
 export const serverMode = (s: PlatformSetting): boolean => Boolean(s.server_mode) && SERVER_PLATFORMS.includes(s.platform);
 /** Token label per server-mode platform that needs a separate secret. Mixpanel,
- *  Amplitude, PostHog, Umami, and Adobe need none: the ID above is the credential. */
+ *  Amplitude, PostHog, Umami, Heap, and Adobe need none: the ID above is the credential. */
 export const SERVER_TOKEN_LABEL: Partial<Record<Platform, string>> = {
   fbpixel: "Meta access token",
   tiktok: "TikTok access token",
   ga4: "Measurement Protocol API secret",
   braze: "Braze REST API key",
+  rybbit: "Rybbit API key (optional, for attribution)",
 };
 
 /** Vendor API name per server-mode platform (EventDock relay wording). */
@@ -58,6 +59,8 @@ export const SERVER_VENDOR_LABEL: Partial<Record<Platform, string>> = {
   braze: "Braze REST API",
   umami: "Umami Send API",
   adobe: "Adobe Edge Network",
+  heap: "Heap Track API",
+  rybbit: "Rybbit API",
 };
 
 /** Session-replay defaults/helpers live in platformReplay (pure, unit-testable); re-exported here for existing imports. */
@@ -490,6 +493,7 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
     case "salesforcemc":
     case "xpixel":
     case "adobetarget":
+    case "matomo_tag_manager":
       return { identifiers: [], unavailableReason: NO_ID_REASON[platform] };
   }
 }
@@ -579,6 +583,7 @@ export const PLATFORM_META: Record<
   fbpixel: { label: "Meta (Facebook)", short: "Meta", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js", website: "https://business.facebook.com/" },
   tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "events.js", website: "https://business.tiktok.com/" },
   matomo: { label: "Matomo", short: "Matomo", idLabel: "Site ID", placeholder: "1", description: "matomo.js", website: "https://matomo.org/", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
+  matomo_tag_manager: { label: "Matomo Tag Manager", short: "Matomo Tag Manager", idLabel: "Container ID", placeholder: "AbCdEf12", description: "container_*.js", website: "https://matomo.org/guide/tag-manager/", extraLabel: "Matomo URL", extraPlaceholder: "https://yourname.matomo.cloud/" },
   simpleanalytics: { label: "Simple Analytics", short: "Simple Analytics", idLabel: "Hostname", placeholder: "shop.example.com", description: "latest.js", website: "https://simpleanalytics.com/" },
   plausible: { label: "Plausible", short: "Plausible", idLabel: "Domain", placeholder: "shop.example.com", description: "script.manual.js", website: "https://plausible.io/", extraLabel: "Script URL", extraPlaceholder: "https://plausible.io/js/script.manual.js" },
   rybbit: { label: "Rybbit", short: "Rybbit", idLabel: "Site ID", placeholder: "123", description: "script.js", website: "https://rybbit.io/", extraLabel: "Script URL", extraPlaceholder: "https://app.rybbit.io/api/script.js" },
@@ -636,10 +641,19 @@ export const kvToObject = (kvs: KeyValue[]): Params =>
  * path root: gtag.js needs no suffix/query (`/metrics/`), GTM takes `?id=`.
  * Tag identity comes from the gateway origin, not the URL.
  */
+function isLocalGatewayHost(hostname: string) {
+  return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "0.0.0.0" || hostname === "::1" || hostname === "[::1]";
+}
+
+function isAllowedGatewayUrl(url: URL) {
+  const schemeOk = url.protocol === "https:" || (url.protocol === "http:" && isLocalGatewayHost(url.hostname));
+  return schemeOk && Boolean(url.hostname) && !url.username && !url.password && !url.search && !url.hash;
+}
+
 export function googleTagScriptUrl(gatewayBase: string, script: "gtm.js" | "gtag/js", id: string): string {
   const url = new URL(gatewayBase);
-  if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash) {
-    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters");
+  if (!isAllowedGatewayUrl(url)) {
+    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters (http://localhost allowed for local dev)");
   }
   const basePath = url.pathname.replace(/\/(?:gtm\.js|gtag\/js)\/?$/, "").replace(/\/+$/, "");
   url.pathname = `${basePath}/`;
@@ -664,8 +678,8 @@ export interface GatewayValidation {
 /** Official GTG probe URLs under a configured gateway base: `/healthy`, `/?validate_geo=healthy`. */
 export function gatewayValidationUrls(gatewayBase: string): { healthy: string; geo: string } {
   const url = new URL(gatewayBase);
-  if (url.protocol !== "https:" || !url.hostname || url.username || url.password || url.search || url.hash) {
-    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters");
+  if (!isAllowedGatewayUrl(url)) {
+    throw new Error("Google Tag Gateway URL must be an HTTPS base URL without query parameters (http://localhost allowed for local dev)");
   }
   const basePath = url.pathname.replace(/\/(?:gtm\.js|gtag\/js|healthy)\/?$/, "").replace(/\/+$/, "");
   return { healthy: `${url.origin}${basePath}/healthy`, geo: `${url.origin}${basePath}/?validate_geo=healthy` };
@@ -996,7 +1010,7 @@ function serverInstallCode(s: PlatformSetting, id: string): string {
   }
   if (s.platform === "umami") {
     const host = originOf(s.extra, "https://cloud.umami.is");
-    return `${head}\n# server (Python) - Umami Send API (the website ID is public; no token needed)\nimport requests\n\npayload = {"type": "event", "payload": {\n    "website": "${id}", "name": "purchase", "url": "/thank-you/ORDER_ID", "hostname": "your-shop.example",\n    "data": {"s2s_event": true, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...", "item_ids": "1", "item_count": 7},\n}}\nrequests.post("${host}/api/send", json=payload, timeout=5)`;
+    return `${head}\n# server (Python) - Umami Send API (the website ID is public; no token needed)\nimport requests\n\npayload = {"type": "event", "payload": {\n    "website": "${id}", "name": "purchase", "url": "/thank-you/ORDER_ID", "hostname": "your-shop.example",\n    "data": {"s2s_event": true, "value": 1118880, "revenue": 1118880, "currency": "IDR", "transaction_id": "ORD-...", "item_ids": "1", "item_count": 7},\n}}\nrequests.post("${host}/api/send", json=payload, timeout=5)`;
   }
   if (s.platform === "braze") {
     const host = brazeRestOrigin(s.extra);
@@ -1004,6 +1018,16 @@ function serverInstallCode(s: PlatformSetting, id: string): string {
   }
   if (s.platform === "adobe") {
     return `${head}\n# server (Python) - Adobe Edge interact (Web SDK server-side; the datastream ID is public, no IMS token for anonymous collection)\nimport requests\n\npayload = {"events": [{\n    "xdm": {"eventType": "commerce.purchases", "web": {"webPageDetails": {"name": "purchase", "URL": "https://your-shop.example/thank-you/ORDER_ID"}},\n            "commerce": {"purchases": {"value": 1}, "order": {"purchaseID": "ORD-...", "priceTotal": 1118880, "currencyCode": "IDR"}},\n            "productListItems": [{"SKU": "1", "name": "Aura Product", "quantity": 7, "priceTotal": 1118880, "currencyCode": "IDR"}]},\n    "data": {"s2s_event": true, "eventName": "purchase", "value": 1118880, "currency": "IDR", "transaction_id": "ORD-..."},\n    "eventType": "commerce.purchases", "originalSystem": "HTTP",\n}]}\nrequests.post("https://edge.adobedc.net/v2/interact", headers={"x-adobe-edge-configuration-id": "${id}"}, json=payload, timeout=5)`;
+  }
+  if (s.platform === "heap") {
+    const extra = (s.extra || "").trim().toLowerCase();
+    const endpoint = extra === "eu" || extra === "c.eu" || extra === "eu.heap-api.com" ? "https://c.eu.heap-api.com/api/track" : (extra.startsWith("http") ? extra.replace(/\/+$/, "") : "https://heapanalytics.com/api/track");
+    return `${head}\n# server (Python) - Heap Track API (identity or user_id required; no separate secret)\nfrom datetime import datetime, timezone\nimport requests\n\npayload = {\n    "app_id": "${id}",\n    "identity": USER_ID,  # required (or use user_id instead; not both)\n    "event": "purchase",\n    "timestamp": datetime.now(timezone.utc).isoformat(),\n    "properties": {"s2s_event": true, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...", "item_ids": "1", "item_count": 7},\n}\nrequests.post("${endpoint}", json=payload, timeout=5)`;
+  }
+  if (s.platform === "rybbit") {
+    let host = "https://app.rybbit.io";
+    try { const raw = (s.extra || RYBBIT_SRC).trim(); const u = new URL(raw.includes("://") ? raw : `https://${raw}`); host = u.origin; } catch {}
+    return `${head}\n# server (Python) - Rybbit Events API (Bearer API key optional; with key, ip_address/user_agent can be used for attribution)\nimport json, requests\n\npayload = {\n    "site_id": "${id}",\n    "type": "custom_event",\n    "pathname": "/thank-you/ORDER_ID",\n    "event_name": "purchase",\n    "user_id": USER_ID,          # optional\n    "anonymous_id": DISTINCT_ID, # optional but recommended\n    "properties": json.dumps({"s2s_event": True, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...", "item_ids": "1", "item_count": 7}),\n}\nheaders = {"Authorization": "Bearer <RYBBIT_API_KEY>"}  # optional\nrequests.post("${host}/api/track", headers=headers, json=payload, timeout=5)`;
   }
   return `${head}\n# server (Python) - Mixpanel Track API (the project token is the ID below; no separate secret)\nimport base64, json, requests\n\npayload = {"event": "purchase", "properties": {\n    "token": "${id}", "distinct_id": USER_ID, "$insert_id": ORDER_EVENT_ID,\n    "s2s_event": true, "value": 1118880, "currency": "IDR", "transaction_id": "ORD-...",\n}}\nrequests.post("https://api.mixpanel.com/track", data={"data": base64.b64encode(json.dumps(payload).encode()).decode()}, timeout=5)`;
 }
@@ -1070,8 +1094,12 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
         : "";
       return `<script>/* PostHog JS snippet */</script>\n<script>\n  posthog.init('${id}', { api_host: '${ph.host || POSTHOG_HOST}', autocapture: ${autocaptureEnabled(s, "autocapture")}, rageclick: ${autocaptureEnabled(s, "rageclick")}, capture_dead_clicks: ${autocaptureEnabled(s, "capture_dead_clicks")}${debugOn(s) ? ", debug: true" : ""} });${hasKeys(user) ? (uid ? `\n  posthog.identify('${uid}', ${JSON.stringify(user)});` : `\n  posthog.setPersonProperties(${JSON.stringify(user)});`) : ""}${grpLines}\n</script>`;
     }
-    case "umami":
-      return `<script defer src="${s.extra || UMAMI_SRC}"\n  data-website-id="${id}"></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
+    case "umami": {
+      const attrs: string[] = [`defer src="${UMAMI_SRC}"`, `data-website-id="${id}"`];
+      if (autocaptureEnabled(s, "auto_track_off")) attrs.push('data-auto-track="false"');
+      if (autocaptureEnabled(s, "auto_pageview_off")) attrs.push('data-auto-pageview="false"');
+      return `<script ${attrs.join("\n  ")}></script>${hasKeys(user) ? `\n<script>umami.identify(${JSON.stringify(user)});</script>` : ""}`;
+    }
     case "fbpixel": {
       const testCode = s.test_event_code?.trim();
       return `<script>/* Meta Pixel base code */</script>\n<script>\n  // autoConfig off: no automatic events from the pixel (SubscribedButtonClick, automatic PageView); demo events are sent explicitly below.\n  fbq('set', 'autoConfig', false, '${id}');\n  // Advanced matching (needs the Advanced matching toggle in Config): init plain, no user data. Meta locks the user profile at init (a repeat init is ignored once user data is set), so identifiers go in one init update later. Plain values shown for readability; the Meta Pixel hashes them (SHA-256) in-browser before sending: this demo does not hash them. Send only with advertising consent.\n  fbq('init', '${id}');\n  // Email, phone, and address are collected at checkout, not known at load: from checkout entry on, send external_id plus the checkout contact data in one init update before the checkout/purchase track calls, e.g.\n  // fbq('init', '${id}', { external_id: 'customer_123', em: 'customer@example.com', ph: '6281234567890' });\n  // fbq('track', 'Purchase', { value: 1118880, currency: 'IDR' });\n  fbq('track', 'PageView'${testCode ? `, ${JSON.stringify({ test_event_code: testCode })}` : ""});\n</script>`;
@@ -1083,6 +1111,10 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     }
     case "matomo":
       return `<script>\n  var _paq = window._paq = window._paq || [];${uid ? `\n  _paq.push(['setUserId', '${uid}']);` : ""}\n  _paq.push(['trackPageView']);\n  _paq.push(['enableLinkTracking']);\n  _paq.push(['setTrackerUrl', '${s.extra || MATOMO_URL}matomo.php']);\n  _paq.push(['setSiteId', '${id}']);\n</script>\n<script async src="${s.extra || MATOMO_URL}matomo.js"></script>`;
+    case "matomo_tag_manager": {
+      const base = (s.extra || MATOMO_URL).replace(/\/+$/, "");
+      return `<script async src="${base}/plugins/TagManager/js/container_${id}.js"></script>\n<script>window._mtm = window._mtm || []; window._mtm.push({'mtm.Start': { containerId: '${id}' } });</script>`;
+    }
     case "simpleanalytics":
       return `<script async src="${SA_SRC}" data-hostname="${id}"></script>\n<!-- events: sa_event(name, metadata) · no user profiles (privacy-first) -->`;
     case "plausible":
@@ -1506,9 +1538,13 @@ function load(s: PlatformSetting) {
         if (ph.group) w.posthog.group(ph.group.key, ph.group.id, demoGroupProps());
         break;
       }
-      case "umami":
-        injectScript(s.extra || UMAMI_SRC, { "data-website-id": id }, () => markReady("umami"));
+      case "umami": {
+        const attrs: Record<string, string> = { "data-website-id": id };
+        if (autocaptureEnabled(s, "auto_track_off")) attrs["data-auto-track"] = "false";
+        if (autocaptureEnabled(s, "auto_pageview_off")) attrs["data-auto-pageview"] = "false";
+        injectScript(UMAMI_SRC, attrs, () => markReady("umami"));
         break;
+      }
       case "fbpixel": {
         injectInline(FB_SNIPPET);
         // Opt out of AutomaticSetup before init: no automatic events from the
@@ -2050,6 +2086,7 @@ function identifyFor(s: PlatformSetting): Built | null {
     case "spotify":
     case "adobetarget":
     case "optimizely":
+    case "matomo_tag_manager":
       return null;
     case "countly": {
       const details: Params = {
@@ -2532,8 +2569,16 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
       return { code: call("amplitude.track", name, params), run: () => whenReady("amplitude", () => w.amplitude?.track(name, params)), tests: [word(name)] };
     case "posthog":
       return { code: call("posthog.capture", name, params), run: () => w.posthog?.capture(name, params), tests: [word(name)] };
-    case "umami":
-      return { code: call("umami.track", name, params), run: () => whenReady("umami", () => w.umami?.track(name, params)), tests: [word(name)] };
+    case "umami": {
+      const umamiData: Params = { ...params };
+      // Umami Revenue requires `revenue` + `currency` in event data.
+      if (umamiData.revenue === undefined && umamiData.value !== undefined && umamiData.value !== "") {
+        const rev = Number(umamiData.value);
+        if (Number.isFinite(rev)) umamiData.revenue = rev;
+      }
+      if (typeof umamiData.currency === "string") umamiData.currency = umamiData.currency.toUpperCase();
+      return { code: call("umami.track", name, umamiData), run: () => whenReady("umami", () => w.umami?.track(name, umamiData)), tests: [word(name)] };
+    }
     case "fbpixel": {
       const { items, rest } = splitItems(params);
       const testCode = browserMetaTestCode(s);
@@ -2606,6 +2651,15 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         tests = [param("e_a", name)];
       }
       return { code: cmds.map((c) => `_paq.push(${JSON.stringify(c)});`).join("\n"), run: () => cmds.forEach((c) => w._paq?.push(c)), tests, note: "Sent without your Config custom parameters (e.g. store_id): Matomo takes extra values only via Custom Dimensions configured per site, which this demo does not set up." };
+    }
+    case "matomo_tag_manager": {
+      const payload = { event: name, ...params };
+      return {
+        code: call("window._mtm.push", payload),
+        run: () => { w._mtm = w._mtm || []; w._mtm.push(payload); },
+        tests: null,
+        note: "Matomo Tag Manager dataLayer push only: configure triggers/tags in MTM to forward this event.",
+      };
     }
     case "simpleanalytics": {
       const { items, rest } = splitItems(params);
@@ -3179,7 +3233,7 @@ export const serverEndpointPreview = (s: PlatformSetting): string => {
     case "mixpanel": return "https://api.mixpanel.com/track";
     case "amplitude": return "https://api2.amplitude.com/2/httpapi";
     case "posthog": return `${(parsePosthogExtra(s.extra).host || POSTHOG_HOST).replace(/\/+$/, "")}/capture/`;
-    case "umami": return `${originOf(s.extra, "https://cloud.umami.is")}/api/send`;
+    case "umami": return "https://cloud.umami.is/api/send";
     case "braze": return `${brazeRestOrigin(s.extra)}/users/track`;
     case "adobe": return "https://edge.adobedc.net/v2/interact";
     default: return "";
@@ -3283,9 +3337,9 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
     const data = (await res.json()) as { status: ServerInfo["status"]; http_status?: number | null; endpoint?: string | null; vendor_event_name?: string | null; payload?: unknown; note?: string | null; vendor_response?: string | null };
     const dispatchStatus: Dispatch["status"] = data.status === "sent" ? "sent" : data.status === "failed" ? "blocked" : data.status === "dropped" ? "dropped" : "na";
     // GA4 EC parity with the tag: relayed checkout user_data attaches EC;
-    // the recorded top-level MP user_data carries the hashed email.
-    const payloadUserData = (data.payload as { user_data?: { sha256_email_address?: string } } | undefined)?.user_data;
-    const ec: EcInfo | null = s.platform === "ga4" && params.user_data ? { attached: true, emPresent: Boolean(payloadUserData?.sha256_email_address), errors: [] } : null;
+    // the recorded top-level MP user_data carries hashed email/phone.
+    const payloadUserData = (data.payload as { user_data?: { sha256_email_address?: string; sha256_phone_number?: string } } | undefined)?.user_data;
+    const ec: EcInfo | null = s.platform === "ga4" && params.user_data ? { attached: true, emPresent: Boolean(payloadUserData?.sha256_email_address || payloadUserData?.sha256_phone_number), errors: [] } : null;
     // Meta AM parity: the recorded CAPI payload user_data is the truth
     // (external_id from match data on every event, em only from checkout on).
     const metaUserData = (data.payload as { data?: { user_data?: { em?: unknown; external_id?: unknown } }[] } | undefined)?.data?.[0]?.user_data;

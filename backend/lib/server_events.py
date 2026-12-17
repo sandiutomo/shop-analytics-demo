@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe"}
+SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit"}
 
 FB_STANDARD = {
     "page_view": "PageView",
@@ -47,6 +47,9 @@ BRAZE_DEFAULT_HOST = "https://rest.iad-01.braze.com"
 UMAMI_DEFAULT_HOST = "https://cloud.umami.is"
 POSTHOG_DEFAULT_HOST = "https://us.i.posthog.com"
 ADOBE_ENDPOINT = "https://edge.adobedc.net/v2/interact"
+HEAP_ENDPOINT = "https://heapanalytics.com/api/track"
+HEAP_EU_ENDPOINT = "https://c.eu.heap-api.com/api/track"
+RYBBIT_DEFAULT_HOST = "https://app.rybbit.io"
 # Mirrors the frontend Adobe dispatch mapping (commerce.* eventTypes).
 ADOBE_XDM = {
     "view_item": "productViews",
@@ -71,7 +74,20 @@ def normalize_email(value) -> Optional[str]:
 def normalize_phone(value) -> Optional[str]:
     if not isinstance(value, str):
         return None
-    digits = re.sub(r"\D", "", value).lstrip("0")
+    raw = value.strip()
+    if not raw:
+        return None
+    digits = re.sub(r"\D", "", raw)
+    if not digits:
+        return None
+    # E.164-like: already includes country code (e.g. 62..., +62...).
+    if raw.startswith("+") or raw.startswith("00") or (not raw.startswith("0") and len(digits) >= 10):
+        digits = digits.lstrip("0") if raw.startswith("00") else digits
+        return digits if 8 <= len(digits) <= 15 else None
+    # Local Indonesian format (0xxx...) common in this demo; convert to 62.
+    if raw.startswith("0"):
+        digits = "62" + digits.lstrip("0")
+        return digits if 8 <= len(digits) <= 15 else None
     return digits if 8 <= len(digits) <= 15 else None
 
 
@@ -521,19 +537,30 @@ def build_send(
         return {"url": endpoint, "query": {}, "headers": {}, "body": body, "vendor_event_name": name, "endpoint": endpoint}
 
     if platform == "umami":
-        # Send API: no credential beyond the public website ID. The collection host
-        # is the origin of the configured script URL (cloud.umami.is by default).
+        # Send API: no credential beyond the public website ID. Script is always
+        # cloud.umami.is in this demo, but keep host derivation for compatibility.
         host = _script_origin(extra, UMAMI_DEFAULT_HOST)
         parsed = urlsplit(page_url or "")
         path = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
         props = _flat_props(rest, items)
         props["s2s_event"] = True
+        # Umami Revenue insight expects `revenue` + `currency` in event data.
+        if "revenue" not in props and props.get("value") not in (None, ""):
+            try:
+                props["revenue"] = float(props["value"])
+            except (TypeError, ValueError):
+                pass
+        currency = props.get("currency")
+        if isinstance(currency, str) and currency:
+            props["currency"] = currency.upper()
         payload = {"website": analytics_id, "name": name, "url": path, "data": props}
         if parsed.hostname:
             payload["hostname"] = parsed.hostname
         body = {"type": "event", "payload": payload}
         endpoint = f"{host}/api/send"
-        return {"url": endpoint, "query": {}, "headers": {}, "body": body, "vendor_event_name": name, "endpoint": endpoint}
+        # Umami rejects server-side requests without a valid User-Agent.
+        headers = {"User-Agent": (user_agent or "shop-analytics-demo/1.0")[:512]}
+        return {"url": endpoint, "query": {}, "headers": headers, "body": body, "vendor_event_name": name, "endpoint": endpoint}
 
     if platform == "braze":
         # REST /users/track: server API key (the saved token) rides the Authorization
@@ -632,6 +659,71 @@ def build_send(
         headers = {"x-adobe-edge-configuration-id": analytics_id}
         return {"url": ADOBE_ENDPOINT, "query": {}, "headers": headers, "body": body, "vendor_event_name": event_type, "endpoint": ADOBE_ENDPOINT}
 
+    if platform == "heap":
+        # Heap Track API (server-side). Requires app_id + event + identity OR user_id (not both).
+        # Demo prefers user_id when identified, else a stable anonymous distinct_id.
+        # EU endpoint selected by extra=="eu" or custom https://.../api/track base.
+        extra_raw = (extra or "").strip()
+        if extra_raw.startswith("http://") or extra_raw.startswith("https://"):
+            endpoint = extra_raw.rstrip("/")
+        elif extra_raw.lower() in {"eu", "c.eu", "eu.heap-api.com"}:
+            endpoint = HEAP_EU_ENDPOINT
+        else:
+            endpoint = HEAP_ENDPOINT
+        props = _flat_props(rest, items)
+        props["s2s_event"] = True
+        if page_url:
+            props["page_url"] = page_url
+        body = {
+            "app_id": analytics_id,
+            "event": name,
+            "properties": props,
+            "timestamp": _iso(event_time),
+            "idempotency_key": event_id,
+        }
+        user_id = identity.get("user_id")
+        if user_id:
+            body["identity"] = str(user_id)
+        else:
+            body["identity"] = str(identity.get("distinct_id") or event_id)
+        return {"url": endpoint, "query": {}, "headers": {}, "body": body, "vendor_event_name": name, "endpoint": endpoint}
+
+    if platform == "rybbit":
+        # Rybbit server-side tracking: POST /api/track JSON.
+        # With a qualifying Bearer API key, ip_address/user_agent are used for
+        # visitor attribution and geolocation; without it they are ignored.
+        host = _script_origin(extra, RYBBIT_DEFAULT_HOST)
+        endpoint = f"{host}/api/track"
+        props = _flat_props(rest, items)
+        props["s2s_event"] = True
+        body = {
+            "site_id": str(analytics_id),
+            "type": "custom_event",
+            "pathname": (urlsplit(page_url or "").path or "/"),
+            "event_name": name,
+            "properties": json.dumps(props, separators=(",", ":")),
+        }
+        query = (urlsplit(page_url or "").query or "").strip()
+        if query:
+            body["querystring"] = f"?{query}"
+        hostname = urlsplit(page_url or "").hostname
+        if hostname:
+            body["hostname"] = hostname
+        if page_url:
+            body["page_title"] = name
+        user_id = identity.get("user_id")
+        if user_id:
+            body["user_id"] = str(user_id)
+        distinct = identity.get("distinct_id")
+        if distinct:
+            body["anonymous_id"] = str(distinct)
+        if token and ip:
+            body["ip_address"] = ip
+        if token and user_agent:
+            body["user_agent"] = user_agent[:512]
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        return {"url": endpoint, "query": {}, "headers": headers, "body": body, "vendor_event_name": name, "endpoint": endpoint, "require_success_true": True}
+
     # mixpanel: Track API, the single-event server endpoint the SDKs use. It takes
     # form field data=<base64 JSON event>. /ingest is the bulk multipart upload API
     # and rejects single JSON events. Project token is the analytics_id itself.
@@ -690,6 +782,17 @@ async def send_built(built: dict, transport=None):
         # normalize a mismatch to 400 so the recorder marks it failed, not sent.
         if built.get("ok_text") is not None and res.text.strip() != built["ok_text"]:
             return 400, None, snippet
+        # Rybbit returns JSON success flag (and can 200 on excluded/bot events).
+        if built.get("require_success_true") and 200 <= res.status_code < 300:
+            try:
+                payload = res.json()
+            except Exception:
+                payload = None
+            if isinstance(payload, dict) and payload.get("success") is False:
+                return 400, None, snippet
+            if isinstance(payload, dict) and payload.get("success") is True and payload.get("message"):
+                # Accepted but intentionally not tracked (excluded/limit) — surface as failure for demo clarity.
+                return 202, None, snippet
         return res.status_code, None, snippet
     except Exception as exc:  # vendor unreachable/timeout/DNS: the shop flow must not break
         return None, f"{type(exc).__name__}: {exc}"[:300], None

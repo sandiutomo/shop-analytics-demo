@@ -12,6 +12,7 @@ Routed in prod by vercel.json (/metrics/(.*) -> backend service, ahead of
 the frontend catch-all). Locally: uvicorn serves it directly.
 """
 
+import os
 import re
 import time
 from typing import AsyncGenerator, Mapping, Optional
@@ -71,6 +72,14 @@ def geo_headers_from(headers: Mapping[str, str]) -> dict:
         parts.append(f"city={unquote(city)}")
     if parts:
         out["X-Forwarded-Geolocation"] = ";".join(parts)
+    # Local/dev fallback: let GTG geo validation pass without Vercel edge headers.
+    # Real production geo still comes from Vercel's x-vercel-ip-* headers.
+    if not out:
+        country = os.environ.get("GTG_FALLBACK_COUNTRY", "ID")
+        region = os.environ.get("GTG_FALLBACK_REGION", "ID-JK")
+        out["X-Forwarded-Country"] = country
+        out["X-Forwarded-Region"] = region
+        out["X-Forwarded-Geolocation"] = f"latlong=-6.2088,106.8456;city={os.environ.get('GTG_FALLBACK_CITY', 'Jakarta')}"
     return out
 
 

@@ -108,6 +108,10 @@ export default defineConfig(async () => {
     server: {
       host: true,
       port: 3000,
+      https: {
+        cert: path.resolve(__dirname, "./.cert/localhost-cert.pem"),
+        key: path.resolve(__dirname, "./.cert/localhost-key.pem"),
+      },
       allowedHosts: true,
       // Preview probe + /edit-file are cross-origin from the Emergent tab; Vite defaults to localhost-only CORS.
       cors: true,
@@ -120,6 +124,11 @@ export default defineConfig(async () => {
       // absolute backend URL. Target is the FastAPI dev server (supervisor: backend).
       proxy: {
         "/api": {
+          target: "http://localhost:8001",
+          changeOrigin: true,
+        },
+        // Google Tag Gateway first-party endpoint (backend proxy to fps.goog).
+        "/metrics": {
           target: "http://localhost:8001",
           changeOrigin: true,
         },

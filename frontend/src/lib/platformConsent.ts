@@ -15,6 +15,7 @@ export const PLATFORM_PURPOSES: Record<Platform, ConsentPurpose[]> = {
   linkedin: ["advertising"],
   tiktok: ["advertising"],
   matomo: ["analytics"],
+  matomo_tag_manager: ["analytics"],
   simpleanalytics: ["analytics"],
   plausible: ["analytics"],
   rybbit: ["analytics"],
