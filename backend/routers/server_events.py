@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field
 
 from lib.db import db
 from lib.server_events import SERVER_PLATFORMS, build_send, send_built
-from models.config import PlatformSetting
+from models.config import SPOTIFY_CONNECTION_ID_RE, PlatformSetting
 
 router = APIRouter()
 logger = logging.getLogger(__name__)
@@ -34,6 +34,8 @@ PURPOSE_BY_PLATFORM = {
     "adobe": "analytics",
     "heap": "analytics",
     "rybbit": "analytics",
+    "spotify": "advertising",
+    "spotify_conversions": "advertising",
 }
 # Platforms whose credential is the public analytics_id itself (already in the browser
 # tag): no separate server token exists, so sends are always attempted like Mixpanel.
@@ -58,7 +60,7 @@ class IdentityHints(BaseModel):
 
 
 class CollectIn(BaseModel):
-    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit"]
+    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify", "spotify_conversions"]
     event_id: str = Field(min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=120)
     params: Dict[str, Any] = {}
@@ -175,6 +177,28 @@ async def collect(body: CollectIn, request: Request):
             token = None  # optional: send without key (attribution weaker; bot classification may apply)
         else:
             base_note = "No token saved in Config: payload built, nothing sent. Save any token (a dummy works) to attempt the call."
+
+    if body.platform in ("spotify", "spotify_conversions") and token and ("://" in token or any(ch.isspace() for ch in token)):
+        result = ServerEventResult(
+            platform=body.platform,
+            event_id=body.event_id,
+            status="skipped",
+            note="Saved Spotify token is a URL or has a prefix; paste only the CAPI token string in Config.",
+        )
+        await _record({**result.model_dump(), "event_name": body.name, "transaction_id": body.params.get("transaction_id"), "at": now})
+        return result
+
+    if body.platform in ("spotify", "spotify_conversions"):
+        connection_id = (setting.extra or "").strip() or setting.analytics_id.strip()
+        if not SPOTIFY_CONNECTION_ID_RE.fullmatch(connection_id):
+            result = ServerEventResult(
+                platform=body.platform,
+                event_id=body.event_id,
+                status="skipped",
+                note="Saved Spotify CAPI Connection ID is a pixel ID; put the UUID Connection ID in Config's CAPI Connection ID field.",
+            )
+            await _record({**result.model_dump(), "event_name": body.name, "transaction_id": body.params.get("transaction_id"), "at": now})
+            return result
 
     params = await _enrich_purchase(dict(body.params))
     identity = body.identity.model_dump()

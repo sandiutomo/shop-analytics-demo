@@ -56,7 +56,7 @@ export function parseCoachState(raw: string | null): CoachState | null {
 function setting(
   platform: Platform,
   analyticsId: string,
-  opts: { extra?: string; replay?: boolean; sample?: number; userData?: boolean } = {},
+  opts: { extra?: string; replay?: boolean; sample?: number; userData?: boolean; serverMode?: boolean } = {},
 ): PlatformSetting {
   return {
     platform,
@@ -67,6 +67,7 @@ function setting(
     debug_mode: null,
     autocapture_options: null,
     user_data_enabled: opts.userData === undefined ? null : opts.userData,
+    server_mode: opts.serverMode === undefined ? null : opts.serverMode,
   };
 }
 
@@ -193,6 +194,36 @@ export const DEMO_SCRIPTS: DemoScript[] = [
         title: "Read the Enhanced Conversion pill",
         body: "Find the Enhanced Conversion pill (Google G) beside the event name in the Event Log (next to any Via GTG pill): it appears on every checkout event while EC is active, from begin_checkout on. Green “Enhanced Conversion” when Google's em parameter lands on the hit; amber “Enhanced Conversion no em” on this placeholder property, because gtag strips user_data until UPD is enabled in GA4 Admin.",
         dockPanel: "identity",
+      },
+    ],
+  },
+  {
+    id: "spotify-tracking",
+    name: "Spotify tracking",
+    blurb: "Spotify pixel and Spotify Conversions API for music streaming analytics.",
+    outcome: "Server-mode Spotify Conversions API sends events with hashed user data.",
+    startPath: "/shop",
+    consent: ALL_GRANTED,
+    blocked: [],
+    platforms: [
+      setting("spotify", "d0d9d414ee7043c990dae70d80c7694f", { userData: true }),
+      setting("spotify_conversions", "d0d9d414ee7043c990dae70d80c7694f", { extra: "01234567-89ab-cdef-0123-456789abcdef", userData: true, serverMode: true }),
+    ],
+    steps: [
+      {
+        title: "Spotify pixel tracking",
+        body: "The Spotify pixel tracks standard events like page views and purchases. The Spotify Conversions API is configured in server mode to send events directly from the backend.",
+        scrollTestId: "config-analytics-id-input-spotify",
+      },
+      {
+        title: "Run the funnel",
+        body: "Browse products, add items to cart, and complete a purchase. Both Spotify platforms will track these events with server-side processing.",
+        scrollTestId: "nav-cart-link",
+      },
+      {
+        title: "Check server events",
+        body: "In the Insights panel, view the server-side events sent to Spotify's API. The events include hashed user data when enabled.",
+        scrollTestId: "nav-insights-link",
       },
     ],
   },

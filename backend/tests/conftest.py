@@ -5,11 +5,17 @@ the app under test is the same one the frontend and Playwright see. Do NOT re-cr
 file: add app-specific fixtures below the marker at the bottom.
 """
 
+import fcntl
 import os
+import tempfile
+from pathlib import Path
 
 import httpx
 import pytest
 import pytest_asyncio
+from pymongo import MongoClient
+
+from lib.db import db, mongo_url
 
 BACKEND_URL = os.environ.get("BACKEND_URL", "http://localhost:8001")
 API_URL = f"{BACKEND_URL}/api"
@@ -45,3 +51,27 @@ async def aclient():
 
 
 # --- app-specific fixtures below this line ---
+
+
+@pytest.fixture(autouse=True)
+def isolate_shared_config():
+    """Serialize live-API tests and restore the raw saved config after each.
+
+    xdist workers share one preview backend; GET redacts write-only tokens, so
+    restoring from GET would silently drop saved credentials. Snapshot from Mongo
+    and hold an interprocess lock to keep parallel modules from clobbering it.
+    """
+    lock_path = Path(tempfile.gettempdir()) / "shop-analytics-config-test.lock"
+    with lock_path.open("a+") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        col = MongoClient(mongo_url)[db.name].analytics_config
+        original = col.find_one({"key": "active"}, {"_id": 0})
+        try:
+            yield
+        finally:
+            if original is None:
+                col.delete_one({"key": "active"})
+            else:
+                col.replace_one({"key": "active"}, original, upsert=True)
+            fcntl.flock(lock, fcntl.LOCK_UN)
+

@@ -85,6 +85,8 @@ const autocaptureDefaults = (p: Platform): Record<string, boolean> =>
 const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
   fbpixel: "Advanced matching",
   tiktok: "Advanced matching",
+  spotify: "Advanced matching",
+  spotify_conversions: "Advanced matching",
   openai: "Advanced matching",
   snappixel: "Advanced matching",
   xpixel: "Advanced matching",
@@ -92,6 +94,8 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
   reddit: "Advanced matching",
 };
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
+  spotify: "Server mode: sends SHA-256 hashed email and phone plus device ID and client IP as CAPI user_data identifiers. Sent only with advertising consent.",
+  spotify_conversions: "Server mode: sends SHA-256 hashed email and phone plus device ID and client IP as CAPI user_data identifiers. Sent only with advertising consent.",
   ga4: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
   googleads: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
   fbpixel: "Inits plain (Meta locks the user profile at init), then sends external_id plus checkout email, phone, and address in one init update from checkout on. The pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",
@@ -494,6 +498,7 @@ export default function Config() {
         <div>
           <Label htmlFor={`extra-${p}`} className={REQUIRED_EXTRA.includes(p) ? "text-xs font-medium text-[#D32F2F]" : "text-xs text-[#6E6E73]"}>{meta.extraLabel}{REQUIRED_EXTRA.includes(p) ? " (required)" : " (optional)"}</Label>
           <Input id={`extra-${p}`} type={p === "d365" || p === "piano" || p === "fathom" || p === "countly" ? "url" : "text"} value={draft[p].extra} onFocus={() => setPreview(p)} onChange={(e) => setField(p, "extra", e.target.value)} placeholder={meta.extraPlaceholder} className="mt-1 h-9 bg-white font-mono text-sm" aria-invalid={(p === "d365" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "piano" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "fathom" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "countly" && Boolean(draft[p].extra) && !isSecureScriptUrl(draft[p].extra.trim())) || (p === "pug" && Boolean(draft[p].extra) && !draft[p].extra.trim().startsWith("pub_")) || (p === "abtasty" && Boolean(draft[p].extra) && !/^\d+$/.test(draft[p].extra.trim())) || (["mixpanel", "amplitude", "segment"].includes(p) && Boolean(draft[p].extra.trim()) && !parseGroupSpec(draft[p].extra)) || (p === "posthog" && Boolean(draft[p].extra.trim()) && parsePosthogExtra(draft[p].extra).malformed)} data-testid={`config-extra-input-${p}`} />
+          {(p === "spotify" || p === "spotify_conversions") && <p className="mt-1 text-[11px] text-[#86868B]">Server mode: used as capi_connection_id. Leave blank only if the ID above is already the UUID Connection ID.</p>}
           {p === "abtasty" && draft[p].extra && !/^\d+$/.test(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter the numeric AB Tasty campaign ID.</p>}
           {p === "piano" && draft[p].extra && !isSecureScriptUrl(draft[p].extra.trim()) && <p className="mt-1 text-xs text-[#D32F2F]">Enter an absolute HTTPS collection domain.</p>}
           {p === "piano" && !draft[p].extra.trim() && <p className="mt-1 text-xs text-[#D32F2F]">Enter the collection domain from your Piano data collection portal.</p>}
@@ -539,6 +544,9 @@ export default function Config() {
           {draft[p].server && SERVER_TOKEN_LABEL[p] && (
             <div className="mt-1.5">
               <Input id={`server-token-${p}`} type="password" autoComplete="off" aria-label={`${SERVER_TOKEN_LABEL[p]} (optional)`} value={draft[p].serverToken} onFocus={() => setPreview(p)} onChange={(e) => setDraft((d) => ({ ...d, [p]: { ...d[p], serverToken: e.target.value } }))} placeholder={draft[p].hasServerToken ? "Saved: leave blank to keep" : SERVER_TOKEN_LABEL[p]} className="h-9 bg-white font-mono text-sm" data-testid={`config-server-token-input-${p}`} />
+              {(p === "spotify" || p === "spotify_conversions") && (
+                <p className="mt-1 text-[10px] leading-snug text-[#6E6E73]">Paste the CAPI token string only — not a URL or Bearer prefix.</p>
+              )}
             </div>
           )}
           {(p === "fbpixel" || p === "tiktok") && (

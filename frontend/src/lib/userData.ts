@@ -42,7 +42,7 @@ export interface UserDataSource {
 // GTM is deliberately NOT here: it has no toggle: checkout user_data is
 // always stashed in sessionStorage (consent-gated via userDataAllowed below)
 // for the container to read via a Custom JS variable.
-export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "googleads", "fbpixel", "tiktok", "openai", "snappixel", "xpixel", "pinterest", "reddit"];
+export const USER_DATA_PLATFORMS: Platform[] = ["ga4", "googleads", "fbpixel", "tiktok", "openai", "snappixel", "xpixel", "pinterest", "reddit", "spotify", "spotify_conversions"];
 
 export function userDataSupported(platform: Platform): boolean {
   return USER_DATA_PLATFORMS.includes(platform);

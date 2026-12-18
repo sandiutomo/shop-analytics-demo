@@ -115,6 +115,7 @@ export const PLATFORM_PRICING: Record<Platform, PricingTier> = {
   linkedin: "free",
   snappixel: "free",
   spotify: "free",
+  spotify_conversions: "free",
   pinterest: "free",
   reddit: "free",
 };

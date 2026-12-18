@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit"}
+SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify_conversions", "spotify"}
 
 FB_STANDARD = {
     "page_view": "PageView",
@@ -50,6 +50,21 @@ ADOBE_ENDPOINT = "https://edge.adobedc.net/v2/interact"
 HEAP_ENDPOINT = "https://heapanalytics.com/api/track"
 HEAP_EU_ENDPOINT = "https://c.eu.heap-api.com/api/track"
 RYBBIT_DEFAULT_HOST = "https://app.rybbit.io"
+SPOTIFY_CONVERSIONS_ENDPOINT = "https://capi.spotify.com/capi-direct/events/"
+# Spotify CAPI event_name is a fixed enum, not the demo's canonical event names.
+SPOTIFY_EVENTS = {
+    "page_view": "VIEW",
+    "view_item": "PRODUCT",
+    "add_to_cart": "ADD_TO_CART",
+    "begin_checkout": "CHECK_OUT",
+    "add_payment_info": "CHECK_OUT",
+    "purchase": "PURCHASE",
+    "lead": "LEAD",
+    "sign_up": "SIGN_UP",
+}
+SPOTIFY_ALLOWED_EVENTS = set(SPOTIFY_EVENTS.values()) | {
+    "CUSTOM_EVENT_1", "CUSTOM_EVENT_2", "CUSTOM_EVENT_3", "CUSTOM_EVENT_4", "CUSTOM_EVENT_5",
+}
 # Mirrors the frontend Adobe dispatch mapping (commerce.* eventTypes).
 ADOBE_XDM = {
     "view_item": "productViews",
@@ -723,6 +738,68 @@ def build_send(
             body["user_agent"] = user_agent[:512]
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         return {"url": endpoint, "query": {}, "headers": headers, "body": body, "vendor_event_name": name, "endpoint": endpoint, "require_success_true": True}
+
+    if platform in ("spotify_conversions", "spotify"):
+        # Spotify Conversions API (docs: capi.spotify.com/capi-direct/events/).
+        # analytics_id is the CAPI Connection ID; token is the long-lived CAPI token.
+        # Advanced matching = SHA-256 email/phone + device ID + client IP; at least
+        # one identifier is required by Spotify. No test event code exists in CAPI.
+        endpoint = SPOTIFY_CONVERSIONS_ENDPOINT
+        # Browser pixel ID stays in analytics_id; CAPI uses the separate
+        # Connection ID from the Config extra field when present.
+        connection_id = (extra or "").strip() or analytics_id
+        event_name = SPOTIFY_EVENTS.get(name, name.upper())
+        if event_name not in SPOTIFY_ALLOWED_EVENTS:
+            event_name = "CUSTOM_EVENT_1"
+
+        user_data = {}
+        if user_data_enabled:
+            # Checkout contact data is the advanced-matching source. Config match
+            # rows also carry em/ph, known at load, as a fallback.
+            checkout = hashed_meta_checkout_user_data(params.get("user_data"))
+            emails = []
+            for value in (checkout.get("em"), hashed.get("em")):
+                if value and value not in emails:
+                    emails.append(value)
+            if emails:
+                user_data["hashed_emails"] = emails
+            phone = checkout.get("ph") or hashed.get("ph")
+            if phone:
+                user_data["hashed_phone_number"] = phone
+            device_id = identity.get("distinct_id") or identity.get("user_id")
+            if device_id:
+                user_data["device_id"] = _sha256(str(device_id))
+        if ip:
+            user_data["ip_address"] = ip
+
+        event_details = {}
+        currency = params.get("currency")
+        amount = params.get("value", params.get("revenue"))
+        content_name = params.get("item_name") or (items[0].get("item_name") if items else None)
+        if isinstance(currency, str) and currency.strip():
+            event_details["currency"] = currency.strip()
+        # Revenue attribution needs amount and currency together.
+        if event_details.get("currency") and isinstance(amount, (int, float)) and not isinstance(amount, bool):
+            event_details["amount"] = float(amount)
+        if isinstance(content_name, str) and content_name.strip():
+            event_details["content_name"] = content_name.strip()
+        if items and items[0].get("item_category"):
+            event_details["content_category"] = str(items[0]["item_category"])
+
+        event = {
+            "event_name": event_name,
+            "event_id": event_id,
+            "event_time": _iso(event_time),
+            "user_data": user_data,
+            "action_source": "WEB",
+        }
+        if event_details:
+            event["event_details"] = event_details
+        if page_url and page_url.startswith(("http://", "https://")):
+            event["event_source_url"] = page_url
+        body = {"conversion_events": {"capi_connection_id": connection_id, "events": [event]}}
+        headers = {"Authorization": f"Bearer {token}"} if token else {}
+        return {"url": endpoint, "query": {}, "headers": headers, "body": body, "vendor_event_name": event_name, "endpoint": endpoint}
 
     # mixpanel: Track API, the single-event server endpoint the SDKs use. It takes
     # form field data=<base64 JSON event>. /ingest is the bulk multipart upload API

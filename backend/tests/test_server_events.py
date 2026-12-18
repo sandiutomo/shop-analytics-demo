@@ -14,7 +14,9 @@ import unittest
 import httpx
 import pytest
 from pydantic import ValidationError
+from pymongo import MongoClient
 
+from lib.db import db, mongo_url
 from lib.server_events import build_send, hashed_match, send_built
 from models.config import AnalyticsConfigIn
 
@@ -749,4 +751,188 @@ def test_collect_in_browser_mode_is_skipped(client):
         res = client.post("/collect", json={"platform": "ga4", "event_id": "evt-dummy-3", "name": "page_view", "params": {}, "require_consent": False, "identity": {"ga_client_id": "1.2"}})
         assert res.json()["status"] == "skipped"
     finally:
+        _restore(client, original)
+
+
+SPOTIFY_ID = "d0d9d414ee7043c990dae70d80c7694f"
+SPOTIFY_CONNECTION_ID = "01234567-89ab-cdef-0123-456789abcdef"
+SPOTIFY_ENDPOINT = "https://capi.spotify.com/capi-direct/events/"
+
+
+def _spotify_event(built):
+    return built["body"]["conversion_events"]["events"][0]
+
+
+@pytest.mark.parametrize("platform", ["spotify", "spotify_conversions"])
+def test_spotify_builds_docs_aligned_capi_payload(platform):
+    built = _build(platform, analytics_id=SPOTIFY_ID, extra=SPOTIFY_CONNECTION_ID, token="spotify-api-token")
+    assert built["url"] == SPOTIFY_ENDPOINT
+    assert built["endpoint"] == SPOTIFY_ENDPOINT
+    assert built["headers"] == {"Authorization": "Bearer spotify-api-token"}
+    conversion_events = built["body"]["conversion_events"]
+    # Pixel ID stays for the browser SDK; CAPI uses the separate Connection ID.
+    assert conversion_events["capi_connection_id"] == SPOTIFY_CONNECTION_ID
+    assert conversion_events["capi_connection_id"] != SPOTIFY_ID
+    event = _spotify_event(built)
+    assert event["event_name"] == "PURCHASE"
+    assert event["event_id"] == "evt-test-1"
+    assert event["action_source"] == "WEB"
+    assert event["event_details"]["currency"] == "IDR"
+    assert event["event_details"]["amount"] == 1118880.0
+    # CAPI has no test-event-code field.
+    assert "test_event_code" not in built["body"]
+
+
+def test_spotify_maps_events_to_allowed_capi_names():
+    expected = {
+        "page_view": "VIEW",
+        "view_item": "PRODUCT",
+        "add_to_cart": "ADD_TO_CART",
+        "begin_checkout": "CHECK_OUT",
+        "add_payment_info": "CHECK_OUT",
+        "purchase": "PURCHASE",
+        "lead": "LEAD",
+        "sign_up": "SIGN_UP",
+        "unknown_event": "CUSTOM_EVENT_1",
+    }
+    for event_name, capi_name in expected.items():
+        built = _build("spotify_conversions", analytics_id=SPOTIFY_ID, name=event_name)
+        assert _spotify_event(built)["event_name"] == capi_name
+
+
+@pytest.mark.parametrize("platform", ["spotify", "spotify_conversions"])
+def test_spotify_advanced_matching_hashes_checkout_and_match_rows(platform):
+    params = {
+        **PURCHASE,
+        "user_data": {"email": "Budi@Example.com", "phone_number": "+62 812-3456-7890"},
+    }
+    built = _build(
+        platform,
+        analytics_id=SPOTIFY_ID,
+        params=params,
+        identity={"distinct_id": "visitor-42"},
+        user_data_enabled=True,
+    )
+    user_data = _spotify_event(built)["user_data"]
+    assert user_data["hashed_emails"] == [hashlib.sha256(b"budi@example.com").hexdigest()]
+    assert user_data["hashed_phone_number"] == hashlib.sha256(b"6281234567890").hexdigest()
+    assert user_data["device_id"] == hashlib.sha256(b"visitor-42").hexdigest()
+    assert user_data["ip_address"] == "203.0.113.7"
+    assert "cust_demo_1042" not in repr(user_data)  # raw values never leave the module
+
+
+def test_spotify_without_user_data_still_sends_ip_identifier():
+    built = _build("spotify", analytics_id=SPOTIFY_ID, user_data_enabled=False)
+    user_data = _spotify_event(built)["user_data"]
+    assert user_data == {"ip_address": "203.0.113.7"}
+
+
+def test_spotify_conversions_api_without_token_is_skipped(client):
+    """Test that Spotify CAPI is skipped when no token is provided."""
+    original = client.get("/config").json()
+    try:
+        client.put("/config", json=_payload([{"platform": "spotify_conversions", "analytics_id": SPOTIFY_ID, "extra": SPOTIFY_CONNECTION_ID, "server_mode": True}]))
+        res = client.post("/collect", json={"platform": "spotify_conversions", "event_id": "evt-spotify-1", "name": "purchase", "params": {}, "require_consent": False, "identity": {}})
+        body = res.json()
+        assert body["status"] == "skipped"
+        assert "No token saved in Config" in body["note"]
+    finally:
+        _restore(client, original)
+
+
+def test_spotify_server_token_field_rejects_url_on_save(client):
+    original = client.get("/config").json()
+    try:
+        res = client.put("/config", json=_payload([{
+            "platform": "spotify", "analytics_id": SPOTIFY_ID, "extra": SPOTIFY_CONNECTION_ID,
+            "server_mode": True, "server_token": "https://maps.app.goo.gl/abcXYZ?g_st=iw",
+        }]))
+        assert res.status_code == 422
+        assert "URL" in res.json()["detail"][0]["msg"]
+    finally:
+        _restore(client, original)
+
+
+def test_spotify_saved_url_token_is_skipped_before_vendor_call(client):
+    original = client.get("/config").json()
+    raw = MongoClient(mongo_url)[db.name].analytics_config
+
+    def spotify_token():
+        doc = raw.find_one({"key": "active"}, {"_id": 0, "platforms": 1}) or {}
+        return next((p.get("server_token") for p in doc.get("platforms", []) if p.get("platform") == "spotify"), None)
+
+    def set_spotify_token(value):
+        raw.update_one(
+            {"key": "active"},
+            {"$set": {"platforms.$[p].server_token": value}},
+            array_filters=[{"p.platform": "spotify"}],
+        )
+
+    saved_token = spotify_token()
+    try:
+        client.put("/config", json=_payload([{
+            "platform": "spotify", "analytics_id": SPOTIFY_ID, "extra": SPOTIFY_CONNECTION_ID,
+            "server_mode": True, "server_token": "placeholder",
+        }]))
+        set_spotify_token("https://maps.app.goo.gl/abcXYZ?g_st=iw")
+        res = client.post("/collect", json={
+            "platform": "spotify", "event_id": "evt-spotify-url-token", "name": "purchase",
+            "params": {}, "require_consent": False, "identity": {},
+        })
+        body = res.json()
+        assert body["status"] == "skipped"
+        assert "URL" in body["note"]
+        assert body.get("http_status") is None
+    finally:
+        set_spotify_token(saved_token)
+        _restore(client, original)
+
+
+def test_spotify_config_requires_uuid_connection_id_in_server_mode(client):
+    original = client.get("/config").json()
+    try:
+        res = client.put("/config", json=_payload([{
+            "platform": "spotify", "analytics_id": SPOTIFY_ID,
+            "server_mode": True, "server_token": "placeholder",
+        }]))
+        assert res.status_code == 422
+        assert "CAPI Connection ID" in res.json()["detail"][0]["msg"]
+    finally:
+        _restore(client, original)
+
+
+def test_spotify_pixel_id_connection_id_is_skipped_before_vendor_call(client):
+    original = client.get("/config").json()
+    raw = MongoClient(mongo_url)[db.name].analytics_config
+
+    def saved_spotify():
+        doc = raw.find_one({"key": "active"}, {"_id": 0, "platforms": 1}) or {}
+        return next((p for p in doc.get("platforms", []) if p.get("platform") == "spotify"), {})
+
+    saved = saved_spotify()
+    try:
+        client.put("/config", json=_payload([{
+            "platform": "spotify", "analytics_id": SPOTIFY_ID, "extra": SPOTIFY_CONNECTION_ID,
+            "server_mode": True,
+        }]))
+        # Legacy saved config: CAPI Connection ID field never got populated.
+        raw.update_one(
+            {"key": "active"},
+            {"$unset": {"platforms.$[p].extra": ""}},
+            array_filters=[{"p.platform": "spotify"}],
+        )
+        res = client.post("/collect", json={
+            "platform": "spotify", "event_id": "evt-spotify-pixel-as-connection", "name": "purchase",
+            "params": {}, "require_consent": False, "identity": {},
+        })
+        body = res.json()
+        assert body["status"] == "skipped"
+        assert "CAPI Connection ID" in body["note"]
+        assert body.get("http_status") is None
+    finally:
+        raw.update_one(
+            {"key": "active"},
+            {"$set": {"platforms.$[p]": saved}},
+            array_filters=[{"p.platform": "spotify"}],
+        )
         _restore(client, original)

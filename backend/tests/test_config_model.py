@@ -82,7 +82,7 @@ class GoogleTagGatewayConfigTests(unittest.TestCase):
         config = AnalyticsConfigIn(platforms=[
             {"platform": "bingads", "analytics_id": "12345678"},
             {"platform": "snappixel", "analytics_id": "snap-pixel-id"},
-            {"platform": "spotify", "analytics_id": "spotify-pixel-id"},
+            {"platform": "spotify", "analytics_id": "d0d9d414ee7043c990dae70d80c7694f"},
             {"platform": "abtasty", "analytics_id": "tag-id", "extra": "246802"},
             {"platform": "statsig", "analytics_id": "client-demo"},
         ])

@@ -18,6 +18,12 @@ const UUID: IdFormatHint = {
   example: "01234567-89ab-cdef-0123-456789abcdef",
 };
 
+// Browser pixel IDs are 32-char hex; CAPI uses a UUID Connection ID.
+const SPOTIFY_ID: IdFormatHint = {
+  pattern: /^(?:[a-f0-9]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/i,
+  example: "d0d9d414ee7043c990dae70d80c7694f",
+};
+
 export const PLATFORM_ID_FORMATS: Partial<Record<Platform, IdFormatHint>> = {
   ga4: { pattern: /^G-[A-Z0-9]+$/i, example: "G-XXXXXXXXXX" },
   gtm: { pattern: /^GTM-[A-Z0-9]+$/i, example: "GTM-XXXXXXX" },
@@ -43,7 +49,8 @@ export const PLATFORM_ID_FORMATS: Partial<Record<Platform, IdFormatHint>> = {
   onesignal: UUID,
   piwikpro: UUID,
   tealium: { pattern: /^[^/\s]+\/[^/\s]+\/[^/\s]+$/, example: "acme/main/dev" },
-  spotify: { pattern: /^\d{6,}$/, example: "1234567890" },
+  spotify: SPOTIFY_ID,
+  spotify_conversions: SPOTIFY_ID,
   linkedin: { pattern: /^\d{4,}$/, example: "1234567" },
   snappixel: UUID,
   pinterest: { pattern: /^\d{10,}$/, example: "2612345678901" },

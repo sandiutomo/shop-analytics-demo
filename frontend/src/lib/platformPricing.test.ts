@@ -10,9 +10,9 @@ describe("platform pricing tiers", () => {
     expect(Object.keys(PLATFORM_PRICING).sort()).toEqual([...PLATFORM_ORDER].sort());
   });
 
-  it("tier counts are 15 free / 20 free-limited / 21 paid and sum to the platform total", () => {
+  it("tier counts are 16 free / 20 free-limited / 21 paid and sum to the platform total", () => {
     const counts = pricingTierCounts(PLATFORM_ORDER);
-    expect(counts).toEqual({ free: 15, free_limited: 20, paid: 21 });
+    expect(counts).toEqual({ free: 16, free_limited: 20, paid: 21 });
     expect(counts.free + counts.free_limited + counts.paid).toBe(PLATFORM_ORDER.length);
   });
 

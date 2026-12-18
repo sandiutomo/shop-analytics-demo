@@ -6,8 +6,8 @@ import { DEMO_USER_ID } from "@/lib/presets";
 const { DEMO_SCRIPTS, parseCoachState, scriptConfigPayload } = await import("@/lib/demoScripts");
 
 describe("demo scripts", () => {
-  it("ships exactly the four presenter scripts with unique ids", () => {
-    expect(DEMO_SCRIPTS.map((s) => s.id)).toEqual(["consent-denied", "adblock-loss", "gtg-proxy", "ec-purchase"]);
+  it("ships the presenter scripts with unique ids", () => {
+    expect(DEMO_SCRIPTS.map((s) => s.id)).toEqual(["consent-denied", "adblock-loss", "gtg-proxy", "ec-purchase", "spotify-tracking"]);
   });
 
   it("every script has coach steps with a dock panel or scroll target to highlight", () => {
@@ -49,6 +49,14 @@ describe("demo scripts", () => {
     expect(script.platforms.map((p) => p.platform)).toEqual(["ga4", "googleads"]);
     expect(script.platforms.every((p) => p.user_data_enabled === true)).toBe(true);
     expect(scriptConfigPayload(script).google_tag_gateway_enabled).toBe(false);
+  });
+
+  it("spotify script sends through CAPI with advanced matching enabled", () => {
+    const script = DEMO_SCRIPTS.find((s) => s.id === "spotify-tracking")!;
+    expect(script.platforms.map((p) => p.platform)).toEqual(["spotify", "spotify_conversions"]);
+    expect(script.platforms.every((p) => p.user_data_enabled === true)).toBe(true);
+    const capi = script.platforms.find((p) => p.platform === "spotify_conversions")!;
+    expect(capi.server_mode).toBe(true);
   });
 
   it("config payload keeps user_id as the leading row and no duplicate platforms", () => {

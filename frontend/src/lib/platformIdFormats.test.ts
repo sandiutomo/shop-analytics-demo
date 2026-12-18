@@ -15,6 +15,8 @@ describe("platform ID format hints", () => {
     expect(idFormatHint("mixpanel", "demo_mixpanel_token")).not.toBeNull();
     expect(idFormatHint("posthog", "my-project-key")).toBe("phc_XXXXXXXXXXXX");
     expect(idFormatHint("fbpixel", "pixel123")).toBe("123456789012345");
+    expect(idFormatHint("spotify", "123456")).toBe("d0d9d414ee7043c990dae70d80c7694f");
+    expect(idFormatHint("spotify_conversions", "123456")).toBe("d0d9d414ee7043c990dae70d80c7694f");
   });
 
   it("stays silent for valid, empty, or unlisted values", () => {

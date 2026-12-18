@@ -7,6 +7,7 @@ export interface PresetPlatform {
   replay?: boolean;
   sample?: number;
   userData?: boolean; // per-platform advanced-matching / enhanced-conversions toggle
+  server_mode?: boolean;
 }
 export interface Preset {
   id: string;
@@ -318,6 +319,19 @@ export const PRESETS: Preset[] = [
       tiktok: { id: "C4DEMO1234567890", userData: true },
       linkedin: { id: "1234567", extra: "9876543" },
       googleads: { id: "AW-123456789", extra: "AbCdEfGhIjKLmNoP" },
+    },
+    custom: DEMO_CUSTOM_PARAMETERS,
+    user: DEMO_USER_PROPERTIES,
+    userId: DEMO_USER_ID,
+    requireConsent: true,
+  },
+  {
+    id: "spotify-tracking",
+    name: "Spotify tracking",
+    blurb: "Spotify pixel and Spotify Conversions API for music streaming analytics.",
+    platforms: {
+      spotify: { id: "d0d9d414ee7043c990dae70d80c7694f" },
+      spotify_conversions: { id: "d0d9d414ee7043c990dae70d80c7694f", server_mode: true },
     },
     custom: DEMO_CUSTOM_PARAMETERS,
     user: DEMO_USER_PROPERTIES,
