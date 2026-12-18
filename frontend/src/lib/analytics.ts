@@ -1059,6 +1059,9 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     return serverInstallCode(s, id);
   }
   switch (s.platform) {
+    case "spotify_conversions":
+      // Server mode: no browser tag at all; the server code is the integration.
+      return serverInstallCode(s, id);
     case "ga4":
       const gaEc = "\n  // Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config): add user_data to purchase events, only with consent. Plain values shown for readability: the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });";
       return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}', { ${debugOn(s) ? "debug_mode: true, " : ""}send_page_view: false${uid ? `, user_id: '${uid}'` : ""} });${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}${gaEc}\n</script>`;
@@ -1917,6 +1920,8 @@ function identifyFor(s: PlatformSetting): Built | null {
   if (!hasKeys(user)) return null;
   const uid = user.user_id as string | undefined;
   switch (s.platform) {
+    case "spotify_conversions":
+      return null; // server mode: no SDK identify
     case "googleads":
       return null;
     case "ga4":
@@ -2492,6 +2497,9 @@ export function stashEcUserDataForGtm(source: UserDataSource): void {
 
 function build(s: PlatformSetting, name: string, params: Params, userData?: UserDataObject): Built {
   switch (s.platform) {
+    case "spotify_conversions":
+      // Server mode: no browser tag; handled by the server relay before build.
+      return { code: "// Server mode: no browser tag for spotify_conversions.", run: () => undefined, tests: null };
     case "googleads": {
       if (name !== "purchase") {
         return {
