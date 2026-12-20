@@ -328,7 +328,7 @@ export const PRESETS: Preset[] = [
   {
     id: "spotify-tracking",
     name: "Spotify tracking",
-    blurb: "Spotify pixel and Spotify Conversions API for music streaming analytics.",
+    blurb: "Spotify pixel + CAPI server mode with advanced matching.",
     platforms: {
       spotify: { id: "d0d9d414ee7043c990dae70d80c7694f" },
     },

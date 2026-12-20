@@ -51,10 +51,11 @@ describe("demo scripts", () => {
     expect(scriptConfigPayload(script).google_tag_gateway_enabled).toBe(false);
   });
 
-  it("spotify script keeps the single Spotify platform with advanced matching enabled", () => {
+  it("spotify script keeps the single Spotify platform with advanced matching + server mode enabled", () => {
     const script = DEMO_SCRIPTS.find((s) => s.id === "spotify-tracking")!;
     expect(script.platforms.map((p) => p.platform)).toEqual(["spotify"]);
-    expect(script.platforms.every((p) => p.user_data_enabled === true)).toBe(true);
+    expect(script.platforms[0].user_data_enabled).toBe(true);
+    expect(script.platforms[0].server_mode).toBe(true);
   });
 
   it("config payload keeps user_id as the leading row and no duplicate platforms", () => {

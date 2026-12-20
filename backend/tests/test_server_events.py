@@ -825,6 +825,21 @@ def test_spotify_without_user_data_still_sends_ip_identifier():
     assert user_data == {"ip_address": "203.0.113.7"}
 
 
+def test_spotify_advanced_matching_uses_match_rows_when_no_checkout_user_data():
+    built = _build(
+        "spotify",
+        analytics_id=SPOTIFY_ID,
+        params=PURCHASE,
+        match_data=[{"key": "em", "value": "Budi@Example.com"}, {"key": "ph", "value": "+62 812-3456-7890"}],
+        identity={"distinct_id": "visitor-42"},
+        user_data_enabled=True,
+    )
+    user_data = _spotify_event(built)["user_data"]
+    assert user_data["hashed_emails"] == [hashlib.sha256(b"budi@example.com").hexdigest()]
+    assert user_data["hashed_phone_number"] == hashlib.sha256(b"6281234567890").hexdigest()
+    assert user_data["device_id"] == hashlib.sha256(b"visitor-42").hexdigest()
+
+
 def test_spotify_server_token_field_rejects_url_on_save(client):
     original = client.get("/config").json()
     try:
