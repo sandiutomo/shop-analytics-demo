@@ -734,45 +734,53 @@ export default function Config() {
 
       <div className="mt-10 grid gap-8 lg:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
         <div className="space-y-8">
-          <div className="grid items-stretch gap-4 lg:grid-cols-2">
-          <section className="flex h-full flex-col rounded-2xl border border-[#D6E4F5] bg-[#F5F9FF] p-4 sm:p-5" data-testid="config-presets-section">
-            <div className="flex items-center gap-2.5">
-              <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF4FF] text-[#0071E3] ring-1 ring-[#C7DFFA]"><Sparkles className="size-4" /></span>
-              <div className="min-w-0 flex-1">
-                <h2 className="text-[15px] font-semibold leading-tight">Demo presets</h2>
-                <p className="mt-0.5 text-xs leading-relaxed text-[#86868B]">Fill platforms + IDs, then Activate.</p>
-              </div>
-            </div>
-            <div className="mt-3 grid flex-1 auto-rows-fr gap-2 sm:grid-cols-2">
-              {PRESETS.map((ps) => {
-                const active = presetId === ps.id;
-                return (
-                  <button
-                    key={ps.id}
-                    type="button"
-                    onClick={() => applyPreset(ps)}
-                    aria-pressed={active}
-                    className={`relative flex min-w-0 flex-col items-start gap-1.5 rounded-xl border bg-white p-2.5 text-left transition-[border-color,box-shadow] duration-150 hover:border-[#C7C7CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${active ? "border-[#0071E3] shadow-[0_0_0_3px_rgba(0,113,227,0.12)]" : "border-[#E5E5EA]"}`}
-                    data-testid={`config-preset-${ps.id}`}
-                  >
-                    <span className="flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
-                      {(Object.keys(ps.platforms) as Platform[]).map((p) => (
-                        <span key={p} className="flex size-6 items-center justify-center rounded-full bg-[#F5F5F7] ring-2 ring-white">
-                          <PlatformIcon platform={p} size={12} />
+          <div className="space-y-3" data-testid="config-demo-accordion">
+            <details
+              name="demo-accordion"
+              className="group overflow-hidden rounded-2xl border border-[#D6E4F5] bg-[#F5F9FF]"
+              data-testid="config-presets-section"
+            >
+              <summary className="flex cursor-pointer list-none items-center gap-2.5 px-4 py-3.5 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 sm:px-5 [&::-webkit-details-marker]:hidden">
+                <span className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#EAF4FF] text-[#0071E3] ring-1 ring-[#C7DFFA]"><Sparkles className="size-4" /></span>
+                <div className="min-w-0 flex-1">
+                  <h2 className="text-[15px] font-semibold leading-tight">Demo presets</h2>
+                  <p className="mt-0.5 text-xs leading-relaxed text-[#86868B]">Fill platforms + IDs, then Activate.</p>
+                </div>
+                <span className="hidden font-mono text-[10px] text-[#86868B] sm:block">{PRESETS.length} presets</span>
+                <ChevronDown className="size-4 shrink-0 text-[#86868B] transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="border-t border-[#D6E4F5] px-4 pb-4 pt-3 sm:px-5">
+                <div className="grid auto-rows-fr gap-2 sm:grid-cols-2">
+                  {PRESETS.map((ps) => {
+                    const active = presetId === ps.id;
+                    return (
+                      <button
+                        key={ps.id}
+                        type="button"
+                        onClick={() => applyPreset(ps)}
+                        aria-pressed={active}
+                        className={`relative flex min-w-0 flex-col items-start gap-1.5 rounded-xl border bg-white p-2.5 text-left transition-[border-color,box-shadow] duration-150 hover:border-[#C7C7CC] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0071E3]/40 ${active ? "border-[#0071E3] shadow-[0_0_0_3px_rgba(0,113,227,0.12)]" : "border-[#E5E5EA]"}`}
+                        data-testid={`config-preset-${ps.id}`}
+                      >
+                        <span className="flex shrink-0 items-center -space-x-1.5" aria-hidden="true">
+                          {(Object.keys(ps.platforms) as Platform[]).map((p) => (
+                            <span key={p} className="flex size-6 items-center justify-center rounded-full bg-[#F5F5F7] ring-2 ring-white">
+                              <PlatformIcon platform={p} size={12} />
+                            </span>
+                          ))}
                         </span>
-                      ))}
-                    </span>
-                    <span className="w-full min-w-0">
-                      <span className="block text-[13px] font-semibold leading-tight">{ps.name}</span>
-                      <span className="mt-0.5 block text-[11px] leading-snug text-[#6E6E73]">{ps.blurb}</span>
-                    </span>
-                    {active && <Check className="absolute top-2.5 right-2.5 size-4 shrink-0 text-[#0071E3]" data-testid={`config-preset-active-${ps.id}`} />}
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-          <GuidedDemoScripts />
+                        <span className="w-full min-w-0">
+                          <span className="block text-[13px] font-semibold leading-tight">{ps.name}</span>
+                          <span className="mt-0.5 block text-[11px] leading-snug text-[#6E6E73]">{ps.blurb}</span>
+                        </span>
+                        {active && <Check className="absolute top-2.5 right-2.5 size-4 shrink-0 text-[#0071E3]" data-testid={`config-preset-active-${ps.id}`} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </details>
+            <GuidedDemoScripts />
           </div>
           <fieldset className="space-y-8" data-testid="config-platform-group">
             <legend className="sr-only">Analytics platforms</legend>
