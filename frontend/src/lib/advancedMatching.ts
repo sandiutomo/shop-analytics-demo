@@ -1,4 +1,5 @@
 import { sha256Hex } from "@/lib/sha256";
+import type { UserDataObject } from "@/lib/userData";
 
 /**
  * Pre-hashed advanced-matching payloads for pixels that expect SHA-256 hex
@@ -87,4 +88,21 @@ export function buildSpotifyUser(m: MatchParams): MatchParams {
   const externalId = str(pick(m, "external_id", "user_id"));
   if (externalId) out.external_id = hashMatchValue(externalId);
   return out;
+}
+
+/** Spotify AM is checkout-gated like Meta: email/phone only exist once the
+ *  checkout form supplies them. Before checkout no identifiers are attached;
+ *  from checkout on, scraped contact data wins and the known external ID
+ *  (Config match data / account ID) rides along. */
+export function buildSpotifyAdvancedMatch(m: MatchParams, checkoutUd?: UserDataObject): MatchParams {
+  if (!checkoutUd) return {};
+  const known = buildSpotifyUser(m);
+  const contact = buildSpotifyUser({
+    ...(checkoutUd.email ? { email: checkoutUd.email } : {}),
+    ...(checkoutUd.phone_number ? { phone_number: checkoutUd.phone_number } : {}),
+  });
+  return {
+    ...(known.external_id ? { external_id: known.external_id } : {}),
+    ...contact,
+  };
 }

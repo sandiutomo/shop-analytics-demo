@@ -51,9 +51,8 @@ describe("computeEcBadge", () => {
 });
 
 describe("computeAmBadge", () => {
-  it("stays bare for non-Meta dispatches, unattached Meta, or no observed hit", () => {
+  it("stays bare when nothing is attached or no hit was observed", () => {
     expect(computeAmBadge([])).toBeNull();
-    expect(computeAmBadge([disp({ platform: "tiktok", am: { attached: true, emPresent: true } })])).toBeNull();
     expect(computeAmBadge([disp({ platform: "fbpixel", status: "sent" })])).toBeNull();
     expect(computeAmBadge([disp({ platform: "fbpixel", status: "pending", am: { attached: true } })])).toBeNull();
     // Failed/blocked sends stay bare even though identifiers were attached
@@ -65,7 +64,7 @@ describe("computeAmBadge", () => {
     const b = computeAmBadge([disp({ platform: "fbpixel", am: { attached: true, emPresent: true, externalIdPresent: true } })]);
     expect(b?.label).toBe("Advanced Matching");
     expect(b?.color).toBe("#30D158");
-    expect(b?.title).toContain("em on hit");
+    expect(b?.title).toContain("identifier on hit");
     const emOnly = computeAmBadge([disp({ platform: "fbpixel", am: { attached: true, emPresent: true } })]);
     expect(emOnly?.label).toBe("Advanced Matching");
   });
@@ -82,6 +81,13 @@ describe("computeAmBadge", () => {
     expect(b?.label).toBe("Advanced Matching no ID");
     expect(b?.color).toBe("#FF9F0A");
     expect(b?.title).toContain("no AM identifiers on hit yet");
+  });
+
+  it("shows for any platform with attached identifiers, including Spotify", () => {
+    const b = computeAmBadge([disp({ platform: "spotify", am: { attached: true, emPresent: true, externalIdPresent: true } })]);
+    expect(b?.label).toBe("Advanced Matching");
+    expect(b?.color).toBe("#30D158");
+    expect(b?.title).toContain("Spotify:");
   });
 
   it("em wins over only-ID within the same event", () => {

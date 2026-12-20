@@ -9,7 +9,7 @@ import { StatsigClient } from "@statsig/js-client";
 import { readAbTastyVisitorIdCookie, readAdobeVisitorId, readCleverTapGuid, readContentsquareVisitorId, readContentsquareVisitorIdCookie, readFullstoryIdCookie, readGclAuBrowserIdCookie, readGclAwClickIdCookie, readHeapVisitorIdCookie, readKlaviyoIdCookie, readMoEngageDeviceIdCookie, readMoEngageDeviceIdFromStorage, readPianoVisitorIdCookie, readPiwikVisitorIdCookie, readSnowplowVisitorIdCookie, readTealiumVisitorIdCookie } from "@/lib/analyticsIdentity";
 import { debugOn } from "@/lib/platformDebug";
 import { buildUserData, normalizePhoneE164, parseEcEm, userDataAllowed, type UserDataObject, type UserDataSource } from "@/lib/userData";
-import { buildOpenAIUser, buildSnapUser, buildSpotifyUser } from "@/lib/advancedMatching";
+import { buildOpenAIUser, buildSnapUser, buildSpotifyAdvancedMatch, buildSpotifyUser } from "@/lib/advancedMatching";
 import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
 import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
 import { DEMO_GROUP_PROPERTIES } from "@/lib/presets";
@@ -1243,7 +1243,7 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     case "spotify": {
       const sp = s.user_data_enabled ? buildSpotifyUser(matchSrc) : {};
       const am = hasKeys(sp) ? `
-  // Advanced matching (needs the Advanced matching toggle in Config): SHA-256 hashed identifiers attached to events. Sent only with advertising consent.
+  // Advanced matching (needs the Advanced matching toggle in Config): from checkout entry on, events carry SHA-256 hashed contact data plus the known external ID. Sent only with advertising consent.
   // Example: spdt("purchase", { ...event, hashed_email: "...", hashed_phone_number: "...", external_id: "..." });` : "";
       return `<script>${SPOTIFY_SNIPPET}</script>
 <script>
@@ -3133,7 +3133,11 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
     case "spotify": {
       const { items, rest } = splitItems(params);
       const product = items[0];
-      const spUser = matchAllowed(s) ? buildSpotifyUser(matchSource()) : {};
+      // Same timing as Meta: contact data only exists from checkout entry on.
+      // Pre-checkout hits carry no AM identifiers even if Config match rows
+      // have email/phone; from checkout on the scraped contact data wins.
+      const checkoutUd = attachableUserData(s, name === "purchase" && userData ? userData : activeUserData);
+      const spUser = matchAllowed(s) ? buildSpotifyAdvancedMatch(matchSource(), checkoutUd) : {};
       const productData = {
         ...(product ? { product_id: product.item_id, product_name: product.item_name, quantity: product.quantity, price: product.price } : {}),
         ...(rest.value !== undefined ? { value: Number(rest.value) } : {}),
@@ -3154,6 +3158,9 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         amAttached: hasKeys(spUser),
         amEmailAttached: !!spUser.hashed_email,
         amExternalIdAttached: !!spUser.external_id,
+        note: hasKeys(spUser)
+          ? "Advanced matching: checkout contact data (hashed in-browser) plus the known external ID ride on this hit."
+          : "No advanced-matching identifiers on this hit: contact data only exists from checkout on.",
       };
     }
     case "moengage":
@@ -3404,8 +3411,6 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
   const displayParams: Params = checkoutUserData ? { ...params, user_data: "[checkout user data: sent to the server, hashed before forwarding]" } : params;
   const vendor = SERVER_VENDOR_LABEL[s.platform] ?? "Mixpanel Track API";
   const amExternalId = s.platform === "fbpixel" && matchAllowed(s) && hasKeys(fbInitUser(matchSource()));
-  const spotifyAm = s.platform === "spotify" && matchAllowed(s) && hasKeys(buildSpotifyUser(matchSource()));
-  const spotifyAmEmail = s.platform === "spotify" && matchAllowed(s) && !!buildSpotifyUser(matchSource()).hashed_email;
   return {
     code: `// No ${PLATFORM_META[s.platform].short} tag loads. The event is relayed to the server, which sends it to ${vendor}.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
     run: () => undefined,
@@ -3413,8 +3418,8 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
     server: { name, params: relayParams },
     note: `Sent via the server to ${vendor}.`,
     ecAttached: !!gaUserData,
-    amAttached: !!metaUserData || amExternalId || !!spotifyUserData || spotifyAm,
-    amEmailAttached: !!(metaUserData?.email || (spotifyUserData as any)?.email || spotifyAmEmail),
+    amAttached: !!metaUserData || amExternalId || !!spotifyUserData,
+    amEmailAttached: !!(metaUserData?.email || spotifyUserData?.email),
   };
 }
 

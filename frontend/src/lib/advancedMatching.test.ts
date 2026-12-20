@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildOpenAIUser, buildSnapUser, normalizeMatchEmail, normalizeMatchName, normalizeMatchPhone } from "@/lib/advancedMatching";
+import { buildOpenAIUser, buildSnapUser, buildSpotifyAdvancedMatch, normalizeMatchEmail, normalizeMatchName, normalizeMatchPhone } from "@/lib/advancedMatching";
 
 describe("normalization (OpenAI Measurement Pixel doc rules)", () => {
   it("email: trim + lowercase", () => {
@@ -80,6 +80,22 @@ describe("buildOpenAIUser", () => {
     });
     expect(buildOpenAIUser({ email: " ", phone: "12" })).toEqual({});
     expect(buildOpenAIUser({})).toEqual({});
+  });
+});
+
+describe("buildSpotifyAdvancedMatch", () => {
+  const match = { email: "budi@example.com", phone: "+6281234567890", external_id: "cust_demo_1042" };
+
+  it("attaches no identifiers before checkout (match rows alone are not enough)", () => {
+    expect(buildSpotifyAdvancedMatch(match)).toEqual({});
+  });
+
+  it("from checkout on, uses scraped contact data plus the known external ID", () => {
+    expect(buildSpotifyAdvancedMatch(match, { email: "New@Example.com", phone_number: "+62 812-3456-7890" })).toEqual({
+      external_id: "516e1b22430b49eb43a5c87b80568607d7eeed598bae4d036c97f4a96302e683",
+      hashed_email: "f0030501023327437b06e5c6f87df7871b8e704ae608d1d0b7b24fdd2a06c716",
+      hashed_phone_number: "dd752605096029a73495a91862983963e1947a834a4300808074185af10bb725",
+    });
   });
 });
 

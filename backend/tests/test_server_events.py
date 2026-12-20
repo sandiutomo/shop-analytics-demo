@@ -825,7 +825,8 @@ def test_spotify_without_user_data_still_sends_ip_identifier():
     assert user_data == {"ip_address": "203.0.113.7"}
 
 
-def test_spotify_advanced_matching_uses_match_rows_when_no_checkout_user_data():
+def test_spotify_advanced_matching_starts_at_checkout_not_from_match_rows():
+    """AM identifiers only exist once checkout ships contact data, like Meta CAPI."""
     built = _build(
         "spotify",
         analytics_id=SPOTIFY_ID,
@@ -835,9 +836,7 @@ def test_spotify_advanced_matching_uses_match_rows_when_no_checkout_user_data():
         user_data_enabled=True,
     )
     user_data = _spotify_event(built)["user_data"]
-    assert user_data["hashed_emails"] == [hashlib.sha256(b"budi@example.com").hexdigest()]
-    assert user_data["hashed_phone_number"] == hashlib.sha256(b"6281234567890").hexdigest()
-    assert user_data["device_id"] == hashlib.sha256(b"visitor-42").hexdigest()
+    assert user_data == {"ip_address": "203.0.113.7"}
 
 
 def test_spotify_server_token_field_rejects_url_on_save(client):

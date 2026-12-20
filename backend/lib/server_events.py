@@ -754,21 +754,21 @@ def build_send(
 
         user_data = {}
         if user_data_enabled:
-            # Checkout contact data is the advanced-matching source. Config match
-            # rows also carry em/ph, known at load, as a fallback.
+            # Checkout contact data is the ONLY advanced-matching source: like
+            # Meta/TikTok/GA4 EC, it is scraped from the checkout form, so no
+            # identifiers ride on pre-checkout events (Config match rows do not
+            # turn advanced matching on before checkout).
             checkout = hashed_meta_checkout_user_data(params.get("user_data"))
-            emails = []
-            for value in (checkout.get("em"), hashed.get("em")):
-                if value and value not in emails:
-                    emails.append(value)
-            if emails:
-                user_data["hashed_emails"] = emails
-            phone = checkout.get("ph") or hashed.get("ph")
-            if phone:
-                user_data["hashed_phone_number"] = phone
-            device_id = identity.get("distinct_id") or identity.get("user_id")
-            if device_id:
-                user_data["device_id"] = _sha256(str(device_id))
+            if checkout:
+                email = checkout.get("em")
+                if email:
+                    user_data["hashed_emails"] = [email]
+                phone = checkout.get("ph")
+                if phone:
+                    user_data["hashed_phone_number"] = phone
+                device_id = identity.get("distinct_id") or identity.get("user_id")
+                if device_id:
+                    user_data["device_id"] = _sha256(str(device_id))
         if ip:
             user_data["ip_address"] = ip
 
