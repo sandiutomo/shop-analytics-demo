@@ -174,7 +174,7 @@ function ReplayLink({ s, testid }: { s: ReplaySession; testid: string }) {
         type="button"
         onClick={() => {
           void navigator.clipboard?.writeText(s.id ?? "").catch(() => undefined);
-          toast.success(`${PLATFORM_META[s.platform].short} session ID copied`);
+          toast.success(`${PLATFORM_META[s.platform]?.short ?? s.platform} session ID copied`);
         }}
         className="max-w-40 truncate font-mono text-[11px] text-[#D1D1D6] hover:text-white"
         title={`${s.id}: click to copy`}
@@ -227,7 +227,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
     if (!current) return;
     await navigator.clipboard?.writeText(current.code).catch(() => undefined);
     setCopied(true);
-    toast.success(`Copied ${PLATFORM_META[current.platform].short} code for ${evt.name}`);
+    toast.success(`Copied ${PLATFORM_META[current.platform]?.short ?? current.platform} code for ${evt.name}`);
     setTimeout(() => setCopied(false), 1200);
   };
 
@@ -291,7 +291,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
           {evt.dispatches.map((d) => (
             <span
               key={d.platform}
-              title={`${PLATFORM_META[d.platform].short}: ${displayState(d).label}`}
+              title={`${PLATFORM_META[d.platform]?.short ?? d.platform}: ${displayState(d).label}`}
               className="inline-flex"
               data-testid={`event-log-item-${index}-light-${d.platform}`}
               data-status={d.status}
@@ -322,7 +322,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
                   data-testid={`event-log-item-${index}-tab-${d.platform}`}
                 >
                   <PlatformIcon platform={d.platform} size={11} light />
-                  {PLATFORM_META[d.platform].short}
+                  {PLATFORM_META[d.platform]?.short ?? d.platform}
                   {d.channel === "server" && <span className="text-[9px] font-medium text-[#64B5F6]">Server</span>}
                   <StatusDot state={d.status} size={6} color={displayState(d).color} />
                 </button>
@@ -364,7 +364,7 @@ function EventRow({ evt, index, defaultOpen, sessions, gtgEnabled }: { evt: Logg
                   <li key={dispatch.platform} className="rounded-md bg-black/20 px-2.5 py-2 text-[10px]" data-testid={`event-log-item-${index}-consent-${dispatch.platform}`}>
                     <div className="flex items-center gap-1.5">
                       <PlatformIcon platform={dispatch.platform} size={11} light />
-                      <span className="font-medium text-[#D1D1D6]">{PLATFORM_META[dispatch.platform].short}</span>
+                      <span className="font-medium text-[#D1D1D6]">{PLATFORM_META[dispatch.platform]?.short ?? dispatch.platform}</span>
                       <span className="ml-auto text-[#98989D]">Request: {displayState(dispatch).label}</span>
                     </div>
                     <p className="mt-1 text-[#98989D]">
@@ -726,7 +726,7 @@ export default function EventDock() {
                       <li key={platform} className="grid grid-cols-[minmax(5.5rem,auto)_1fr] gap-x-2 rounded-md bg-white/[0.04] px-2.5 py-2 text-[10px]" data-testid={`event-dock-identity-${platform}`}>
                         <span className="flex items-start gap-1.5 pt-0.5 text-[#D1D1D6]">
                           <PlatformIcon platform={platform} size={11} light />
-                          {PLATFORM_META[platform].short}
+                          {PLATFORM_META[platform]?.short ?? platform}
                         </span>
                         <div className="min-w-0 space-y-0.5 font-mono text-[#98989D]">
                           {identity
@@ -769,7 +769,7 @@ export default function EventDock() {
                         data-testid={`adblock-toggle-${p.platform}`}
                       >
                         <PlatformIcon platform={p.platform} size={11} light />
-                        {PLATFORM_META[p.platform].short}
+                        {PLATFORM_META[p.platform]?.short ?? p.platform}
                         {on && <span className="font-mono text-[9px] uppercase">blocked</span>}
                       </button>
                     );
@@ -961,7 +961,7 @@ export default function EventDock() {
                     Only Google tags read this panel. They load straight away, but these signals decide which storage and ads uses Google may run, so loaded tags stay quiet until the visitor answers.
                   </p>
                   <p className="mt-1 text-[10px] text-[#D1D1D6]" data-testid="google-consent-configured-tags">
-                    {googleTags.length ? `Google tags in this setup: ${googleTags.map(({ platform }) => PLATFORM_META[platform].short).join(", ")}. They read the signals below.` : "No Google tags in this setup, so nothing reads these signals yet. Add GA4, GTM, or Google Ads in Config to see them receive the signals."}
+                    {googleTags.length ? `Google tags in this setup: ${googleTags.map(({ platform }) => PLATFORM_META[platform]?.short ?? platform).join(", ")}. They read the signals below.` : "No Google tags in this setup, so nothing reads these signals yet. Add GA4, GTM, or Google Ads in Config to see them receive the signals."}
                   </p>
                   <p className="mt-1 text-[10px] text-[#98989D]" data-testid="google-consent-call-flow">
                     {config?.require_consent
@@ -1055,7 +1055,7 @@ export default function EventDock() {
                   {sessions.map((s) => (
                     <li key={s.platform} className="flex items-center gap-2" data-testid={`replay-session-${s.platform}`}>
                       <PlatformIcon platform={s.platform} size={12} light />
-                      <span className="text-xs text-[#D1D1D6]">{PLATFORM_META[s.platform].short}</span>
+                      <span className="text-xs text-[#D1D1D6]">{PLATFORM_META[s.platform]?.short ?? s.platform}</span>
                       <span className="ml-auto"><ReplayLink s={s} testid={`replay-session-link-${s.platform}`} /></span>
                     </li>
                   ))}
@@ -1075,7 +1075,7 @@ export default function EventDock() {
                     <li key={`${h.at}-${h.name}-${i}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#98989D]" data-testid={`auto-event-item-${i}-${h.name}`}>
                       <span className="size-1.5 shrink-0 rounded-full" style={{ background: h.ok ? "#30D158" : "#FF453A" }} />
                       <span className="font-mono text-[#D1D1D6]">{h.name}</span>
-                      <span>{PLATFORM_META[h.platform].short} · automatic</span>
+                      <span>{PLATFORM_META[h.platform]?.short ?? h.platform} · automatic</span>
                       {h.viaGateway && <span className="rounded border border-[#30D158]/40 bg-[#30D158]/10 px-1 py-px font-mono text-[9px] text-[#30D158]" title="Sent via first-party Google Tag Gateway">Via GTG</span>}
                       {h.gcs && <span className="rounded border border-white/10 bg-black/30 px-1 py-px font-mono text-[9px] text-[#D1D1D6]">gcs {h.gcs}</span>}
                       {h.gcd && <span className="rounded border border-white/10 bg-black/30 px-1 py-px font-mono text-[9px] text-[#D1D1D6]" title={decodeGcdTitle(h.gcd)}>gcd {h.gcd}</span>}

@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useLocation } from "react-router-dom";
 import { apiGet } from "@/lib/api";
-import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, simulateExperimentVariant, simulatedAllocation, simulatedOn, swappedVisitorId, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL, EXPERIMENT_KEYS, type ExperimentKey, type ExperimentVariant } from "@/lib/analytics";
+import { dispatchAll, initAnalytics, kvToObject, recordingPlatforms, resolveAbtastyVariant, resolveStatsigVariant, simulateExperimentVariant, simulatedAllocation, simulatedOn, swappedVisitorId, setStatusListener, updateConsent, DEFAULT_GOOGLE_TAG_GATEWAY_URL, EXPERIMENT_KEYS, PLATFORM_ORDER, type ExperimentKey, type ExperimentVariant } from "@/lib/analytics";
 import { onAutoHit, setBlockedPlatforms } from "@/lib/netmon";
 import { isConsentExpired, normalizeScenarioId, scenarioById, type ConsentScenarioId } from "@/lib/consentScenarios";
 import { CURRENCY } from "@/lib/products";
@@ -97,16 +97,19 @@ function load<T>(storage: Storage, key: string, fallback: T): T {
 }
 
 // statuses that were still in flight when the page unloaded can never resolve now
+const KNOWN_PLATFORMS = new Set(PLATFORM_ORDER);
 function settleStale(events: LoggedEvent[]): LoggedEvent[] {
   return events.map((e) => ({
     ...e,
-    dispatches: e.dispatches.map((d) =>
-      d.status === "pending"
-        ? { ...d, status: "not_seen" as const, note: "Page reloaded before a request was observed." }
-        : d.status === "held"
-          ? { ...d, status: "dropped" as const, note: "Page reloaded before consent was given." }
-          : d,
-    ),
+    dispatches: e.dispatches
+      .filter((d) => KNOWN_PLATFORMS.has(d.platform))
+      .map((d) =>
+        d.status === "pending"
+          ? { ...d, status: "not_seen" as const, note: "Page reloaded before a request was observed." }
+          : d.status === "held"
+            ? { ...d, status: "dropped" as const, note: "Page reloaded before consent was given." }
+            : d,
+      ),
   }));
 }
 

@@ -16,7 +16,7 @@ export function computeEcBadge(dispatches: Dispatch[]): BadgeInfo | null {
   const attached = dispatches.filter((d) => d.ec?.attached);
   if (!attached.length) return null;
   const detail = attached
-    .map((d) => `${PLATFORM_META[d.platform].short}: ${d.ec?.errors.length ? d.ec.errors.map((e) => `${e.code}: ${e.label}`).join("; ") : d.status === "sent" ? (d.ec?.emPresent ? "em on hit" : "no em on hit yet") : d.status}`)
+    .map((d) => `${PLATFORM_META[d.platform]?.short ?? d.platform}: ${d.ec?.errors.length ? d.ec.errors.map((e) => `${e.code}: ${e.label}`).join("; ") : d.status === "sent" ? (d.ec?.emPresent ? "em on hit" : "no em on hit yet") : d.status}`)
     .join(" · ");
   if (attached.some((d) => d.ec?.errors.length))
     return { label: "Enhanced Conversion error", color: "#FF453A", title: `Enhanced conversions data error: ${detail}` };
@@ -37,7 +37,7 @@ export function computeAmBadge(dispatches: Dispatch[]): BadgeInfo | null {
   const attached = dispatches.filter((d) => d.platform === "fbpixel" && d.am?.attached);
   if (!attached.length) return null;
   const detail = attached
-    .map((d) => `${PLATFORM_META[d.platform].short}: ${d.status === "sent" ? (d.am?.emPresent ? "em on hit" : d.am?.externalIdPresent ? "external_id on hit" : "no AM identifiers on hit yet") : d.status}`)
+    .map((d) => `${PLATFORM_META[d.platform]?.short ?? d.platform}: ${d.status === "sent" ? (d.am?.emPresent ? "em on hit" : d.am?.externalIdPresent ? "external_id on hit" : "no AM identifiers on hit yet") : d.status}`)
     .join(" · ");
   if (attached.some((d) => d.status === "sent" && d.am?.emPresent))
     return { label: "Advanced Matching", color: "#30D158", title: `Advanced matching sent: Meta received user_data (em on hit). ${detail}` };
