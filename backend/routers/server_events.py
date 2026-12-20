@@ -35,7 +35,6 @@ PURPOSE_BY_PLATFORM = {
     "heap": "analytics",
     "rybbit": "analytics",
     "spotify": "advertising",
-    "spotify_conversions": "advertising",
 }
 # Platforms whose credential is the public analytics_id itself (already in the browser
 # tag): no separate server token exists, so sends are always attempted like Mixpanel.
@@ -60,7 +59,7 @@ class IdentityHints(BaseModel):
 
 
 class CollectIn(BaseModel):
-    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify", "spotify_conversions"]
+    platform: Literal["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify"]
     event_id: str = Field(min_length=1, max_length=120)
     name: str = Field(min_length=1, max_length=120)
     params: Dict[str, Any] = {}
@@ -178,7 +177,7 @@ async def collect(body: CollectIn, request: Request):
         else:
             base_note = "No token saved in Config: payload built, nothing sent. Save any token (a dummy works) to attempt the call."
 
-    if body.platform in ("spotify", "spotify_conversions") and token and ("://" in token or any(ch.isspace() for ch in token)):
+    if body.platform == "spotify" and token and ("://" in token or any(ch.isspace() for ch in token)):
         result = ServerEventResult(
             platform=body.platform,
             event_id=body.event_id,
@@ -188,7 +187,7 @@ async def collect(body: CollectIn, request: Request):
         await _record({**result.model_dump(), "event_name": body.name, "transaction_id": body.params.get("transaction_id"), "at": now})
         return result
 
-    if body.platform in ("spotify", "spotify_conversions"):
+    if body.platform == "spotify":
         connection_id = (setting.extra or "").strip() or setting.analytics_id.strip()
         if not SPOTIFY_CONNECTION_ID_RE.fullmatch(connection_id):
             result = ServerEventResult(

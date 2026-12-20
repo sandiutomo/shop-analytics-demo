@@ -38,7 +38,6 @@ const PATTERNS: Record<Platform, RegExp> = {
   mixpanel: /mixpanel\.com\/(track|engage|import|groups)/,
   amplitude: /amplitude\.com\/(2\/httpapi|batch)/,
   posthog: /posthog\.com\/(e|i\/v0\/e|batch|capture)(\/|\?|$)/,
-  spotify_conversions: /capi\.spotify\.com\/capi-direct\/events\//,
   umami: /\/api\/send(\?|$)/,
   fbpixel: /facebook\.com\/tr/,
   tiktok: /analytics\.tiktok\.com\/api\/v2\/pixel/,

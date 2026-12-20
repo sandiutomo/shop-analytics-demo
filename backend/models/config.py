@@ -17,7 +17,7 @@ Platform = Literal[
     "openai", "snowplow", "tealium", "treasuredata", "elevar", "piwikpro", "heap",
     "insider", "klaviyo", "clevertap", "goatcounter", "openpanel", "onesignal", "d365",
     "salesforcedatacloud", "salesforcemc", "abtasty", "statsig", "bingads", "snappixel", "xpixel",
-    "spotify", "spotify_conversions", "googleads", "countly", "pug", "launchdarkly", "optimizely",
+    "spotify", "googleads", "countly", "pug", "launchdarkly", "optimizely",
     "pinterest", "reddit",
 ]
 
@@ -76,10 +76,10 @@ class AnalyticsConfigIn(BaseModel):
 
     @model_validator(mode="after")
     def validate_server_mode_platforms(self):
-        server_platforms = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify_conversions", "spotify"}
+        server_platforms = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify"}
         for platform in self.platforms:
             if platform.server_mode and platform.platform not in server_platforms:
-                raise ValueError("Server mode is only available for Meta, TikTok, GA4, Mixpanel, Amplitude, PostHog, Braze, Umami, Adobe Analytics, Heap, Rybbit, Spotify Conversions, and Spotify")
+                raise ValueError("Server mode is only available for Meta, TikTok, GA4, Mixpanel, Amplitude, PostHog, Braze, Umami, Adobe Analytics, Heap, Rybbit, and Spotify")
             if (platform.test_event_code or "").strip() and platform.platform not in {"fbpixel", "tiktok"}:
                 raise ValueError("Test event code is only supported for Meta and TikTok")
         return self
@@ -89,7 +89,7 @@ class AnalyticsConfigIn(BaseModel):
         # CAPI auth expects the token string itself. A URL (or "Bearer <token>")
         # has extra dots and is rejected by Spotify's token parser as >3 parts.
         for platform in self.platforms:
-            if platform.platform in {"spotify", "spotify_conversions"} and platform.server_mode:
+            if platform.platform == "spotify" and platform.server_mode:
                 token = (platform.server_token or "").strip()
                 if token and ("://" in token or any(ch.isspace() for ch in token)):
                     raise ValueError("Spotify CAPI token must be the token string only, not a URL or Bearer prefix")
@@ -100,7 +100,7 @@ class AnalyticsConfigIn(BaseModel):
         # The browser pixel ID is 32-hex; CAPI needs the UUID Connection ID tied
         # to the token. Both can coexist: ID field = pixel, extra = Connection ID.
         for platform in self.platforms:
-            if platform.platform in {"spotify", "spotify_conversions"} and platform.server_mode:
+            if platform.platform == "spotify" and platform.server_mode:
                 connection_id = (platform.extra or "").strip() or platform.analytics_id.strip()
                 if not SPOTIFY_CONNECTION_ID_RE.fullmatch(connection_id):
                     raise ValueError("Spotify Server mode needs a UUID CAPI Connection ID in the CAPI Connection ID field")
@@ -208,7 +208,7 @@ class AnalyticsConfigIn(BaseModel):
         # Accept both so the same field works for either delivery mode.
         spotify_id = r"(?:[a-f0-9]{32}|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})"
         for platform in self.platforms:
-            if platform.platform in {"spotify", "spotify_conversions"} and not re.fullmatch(spotify_id, platform.analytics_id.strip().lower()):
+            if platform.platform == "spotify" and not re.fullmatch(spotify_id, platform.analytics_id.strip().lower()):
                 raise ValueError("Spotify ID must be a 32-character hexadecimal pixel ID or a UUID CAPI Connection ID")
         return self
 

@@ -763,9 +763,8 @@ def _spotify_event(built):
     return built["body"]["conversion_events"]["events"][0]
 
 
-@pytest.mark.parametrize("platform", ["spotify", "spotify_conversions"])
-def test_spotify_builds_docs_aligned_capi_payload(platform):
-    built = _build(platform, analytics_id=SPOTIFY_ID, extra=SPOTIFY_CONNECTION_ID, token="spotify-api-token")
+def test_spotify_builds_docs_aligned_capi_payload():
+    built = _build("spotify", analytics_id=SPOTIFY_ID, extra=SPOTIFY_CONNECTION_ID, token="spotify-api-token")
     assert built["url"] == SPOTIFY_ENDPOINT
     assert built["endpoint"] == SPOTIFY_ENDPOINT
     assert built["headers"] == {"Authorization": "Bearer spotify-api-token"}
@@ -796,18 +795,17 @@ def test_spotify_maps_events_to_allowed_capi_names():
         "unknown_event": "CUSTOM_EVENT_1",
     }
     for event_name, capi_name in expected.items():
-        built = _build("spotify_conversions", analytics_id=SPOTIFY_ID, name=event_name)
+        built = _build("spotify", analytics_id=SPOTIFY_ID, name=event_name)
         assert _spotify_event(built)["event_name"] == capi_name
 
 
-@pytest.mark.parametrize("platform", ["spotify", "spotify_conversions"])
-def test_spotify_advanced_matching_hashes_checkout_and_match_rows(platform):
+def test_spotify_advanced_matching_hashes_checkout_and_match_rows():
     params = {
         **PURCHASE,
         "user_data": {"email": "Budi@Example.com", "phone_number": "+62 812-3456-7890"},
     }
     built = _build(
-        platform,
+        "spotify",
         analytics_id=SPOTIFY_ID,
         params=params,
         identity={"distinct_id": "visitor-42"},
@@ -825,19 +823,6 @@ def test_spotify_without_user_data_still_sends_ip_identifier():
     built = _build("spotify", analytics_id=SPOTIFY_ID, user_data_enabled=False)
     user_data = _spotify_event(built)["user_data"]
     assert user_data == {"ip_address": "203.0.113.7"}
-
-
-def test_spotify_conversions_api_without_token_is_skipped(client):
-    """Test that Spotify CAPI is skipped when no token is provided."""
-    original = client.get("/config").json()
-    try:
-        client.put("/config", json=_payload([{"platform": "spotify_conversions", "analytics_id": SPOTIFY_ID, "extra": SPOTIFY_CONNECTION_ID, "server_mode": True}]))
-        res = client.post("/collect", json={"platform": "spotify_conversions", "event_id": "evt-spotify-1", "name": "purchase", "params": {}, "require_consent": False, "identity": {}})
-        body = res.json()
-        assert body["status"] == "skipped"
-        assert "No token saved in Config" in body["note"]
-    finally:
-        _restore(client, original)
 
 
 def test_spotify_server_token_field_rejects_url_on_save(client):

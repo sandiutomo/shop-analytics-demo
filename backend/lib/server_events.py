@@ -20,7 +20,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify_conversions", "spotify"}
+SERVER_PLATFORMS = {"fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify"}
 
 FB_STANDARD = {
     "page_view": "PageView",
@@ -739,7 +739,7 @@ def build_send(
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         return {"url": endpoint, "query": {}, "headers": headers, "body": body, "vendor_event_name": name, "endpoint": endpoint, "require_success_true": True}
 
-    if platform in ("spotify_conversions", "spotify"):
+    if platform == "spotify":
         # Spotify Conversions API (docs: capi.spotify.com/capi-direct/events/).
         # analytics_id is the CAPI Connection ID; token is the long-lived CAPI token.
         # Advanced matching = SHA-256 email/phone + device ID + client IP; at least

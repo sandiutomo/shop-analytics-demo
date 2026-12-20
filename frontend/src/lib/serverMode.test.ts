@@ -9,7 +9,7 @@ const user = { user_id: "cust_demo_1042" };
 
 describe("serverMode", () => {
   it("is on only for the supported platforms with server_mode set", () => {
-    expect(SERVER_PLATFORMS).toEqual(["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify_conversions", "spotify"]);
+    expect(SERVER_PLATFORMS).toEqual(["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify"]);
     for (const platform of SERVER_PLATFORMS) {
       expect(serverMode({ platform, analytics_id: "x", server_mode: true })).toBe(true);
       expect(serverMode({ platform, analytics_id: "x", server_mode: false })).toBe(false);

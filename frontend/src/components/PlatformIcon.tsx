@@ -71,7 +71,6 @@ export const PLATFORM_COLOR: Record<Platform, string> = {
   bingads: "#008373",
   snappixel: "#FFFC00",
   spotify: "#1DB954",
-  spotify_conversions: "#1DB954",
   googleads: "#4285F4",
   countly: "#F26022",
   pug: "#A7122D",
@@ -101,7 +100,6 @@ const BRAND_ICONS: Partial<Record<Platform, IconType>> = {
   fathom: SiFathom,
   pinterest: SiPinterest,
   reddit: SiReddit,
-  spotify_conversions: SiSpotify,
 };
 
 const PLATFORM_MONOGRAM: Record<Platform, string> = {
@@ -150,7 +148,6 @@ const PLATFORM_MONOGRAM: Record<Platform, string> = {
   bingads: "MS",
   snappixel: "S",
   spotify: "SP",
-  spotify_conversions: "SP",
   googleads: "Ads",
   countly: "CL",
   pug: "Pug",

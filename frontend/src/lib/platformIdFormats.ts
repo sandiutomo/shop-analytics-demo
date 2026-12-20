@@ -50,7 +50,6 @@ export const PLATFORM_ID_FORMATS: Partial<Record<Platform, IdFormatHint>> = {
   piwikpro: UUID,
   tealium: { pattern: /^[^/\s]+\/[^/\s]+\/[^/\s]+$/, example: "acme/main/dev" },
   spotify: SPOTIFY_ID,
-  spotify_conversions: SPOTIFY_ID,
   linkedin: { pattern: /^\d{4,}$/, example: "1234567" },
   snappixel: UUID,
   pinterest: { pattern: /^\d{10,}$/, example: "2612345678901" },

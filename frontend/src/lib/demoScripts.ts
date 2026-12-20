@@ -207,7 +207,6 @@ export const DEMO_SCRIPTS: DemoScript[] = [
     blocked: [],
     platforms: [
       setting("spotify", "d0d9d414ee7043c990dae70d80c7694f", { userData: true }),
-      setting("spotify_conversions", "d0d9d414ee7043c990dae70d80c7694f", { extra: "01234567-89ab-cdef-0123-456789abcdef", userData: true, serverMode: true }),
     ],
     steps: [
       {

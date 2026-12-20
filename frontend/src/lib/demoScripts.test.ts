@@ -51,12 +51,10 @@ describe("demo scripts", () => {
     expect(scriptConfigPayload(script).google_tag_gateway_enabled).toBe(false);
   });
 
-  it("spotify script sends through CAPI with advanced matching enabled", () => {
+  it("spotify script keeps the single Spotify platform with advanced matching enabled", () => {
     const script = DEMO_SCRIPTS.find((s) => s.id === "spotify-tracking")!;
-    expect(script.platforms.map((p) => p.platform)).toEqual(["spotify", "spotify_conversions"]);
+    expect(script.platforms.map((p) => p.platform)).toEqual(["spotify"]);
     expect(script.platforms.every((p) => p.user_data_enabled === true)).toBe(true);
-    const capi = script.platforms.find((p) => p.platform === "spotify_conversions")!;
-    expect(capi.server_mode).toBe(true);
   });
 
   it("config payload keeps user_id as the leading row and no duplicate platforms", () => {

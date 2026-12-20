@@ -50,7 +50,6 @@ export type Platform =
   | "snappixel"
   | "xpixel"
   | "spotify"
-  | "spotify_conversions"
   | "googleads"
   | "countly"
   | "pug"

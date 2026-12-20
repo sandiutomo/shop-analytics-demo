@@ -331,7 +331,6 @@ export const PRESETS: Preset[] = [
     blurb: "Spotify pixel and Spotify Conversions API for music streaming analytics.",
     platforms: {
       spotify: { id: "d0d9d414ee7043c990dae70d80c7694f" },
-      spotify_conversions: { id: "d0d9d414ee7043c990dae70d80c7694f", server_mode: true },
     },
     custom: DEMO_CUSTOM_PARAMETERS,
     user: DEMO_USER_PROPERTIES,

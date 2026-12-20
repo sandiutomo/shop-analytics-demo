@@ -30,13 +30,13 @@ export const PLATFORM_GROUPS: { id: string; title: string; blurb: string; platfo
   { id: "replay", title: "Session Replay & Heatmaps", blurb: "", platforms: ["clarity", "fullstory", "contentsquare"] },
   { id: "engagement", title: "Customer Engagement", blurb: "", platforms: ["adobejourneyoptimizer", "braze", "moengage", "insider", "klaviyo", "clevertap", "onesignal", "d365", "salesforcedatacloud", "salesforcemc"] },
   { id: "experimentation", title: "Experimentation", blurb: "", platforms: ["abtasty", "adobetarget", "launchdarkly", "optimizely", "statsig"] },
-  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "openai", "fbpixel", "tiktok", "xpixel", "linkedin", "snappixel", "spotify", "spotify_conversions", "pinterest", "reddit"] },
+  { id: "ads", title: "Ad Pixels & Conversion Tags", blurb: "", platforms: ["googleads", "bingads", "openai", "fbpixel", "tiktok", "xpixel", "linkedin", "snappixel", "spotify", "pinterest", "reddit"] },
 ];
 export const PLATFORM_ORDER: Platform[] = PLATFORM_GROUPS.flatMap((g) => g.platforms);
 
 /** Platforms with a server-side delivery mode (Config Browser ⇄ Server switch):
  *  in Server mode no browser tag loads; the demo backend sends to the vendor API. */
-export const SERVER_PLATFORMS: Platform[] = ["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify_conversions", "spotify"];
+export const SERVER_PLATFORMS: Platform[] = ["fbpixel", "tiktok", "ga4", "mixpanel", "amplitude", "posthog", "braze", "umami", "adobe", "heap", "rybbit", "spotify"];
 export const serverMode = (s: PlatformSetting): boolean => Boolean(s.server_mode) && SERVER_PLATFORMS.includes(s.platform);
 /** Token label per server-mode platform that needs a separate secret. Mixpanel,
  *  Amplitude, PostHog, Umami, Heap, and Adobe need none: the ID above is the credential. */
@@ -46,7 +46,6 @@ export const SERVER_TOKEN_LABEL: Partial<Record<Platform, string>> = {
   ga4: "Measurement Protocol API secret",
   braze: "Braze REST API key",
   rybbit: "Rybbit API key (optional, for attribution)",
-  spotify_conversions: "Spotify CAPI token",
   spotify: "Spotify CAPI token",
 };
 
@@ -64,7 +63,6 @@ export const SERVER_VENDOR_LABEL: Partial<Record<Platform, string>> = {
   heap: "Heap Track API",
   rybbit: "Rybbit API",
   spotify: "Spotify Conversions API",
-  spotify_conversions: "Spotify Conversions API",
 };
 
 /** Session-replay defaults/helpers live in platformReplay (pure, unit-testable); re-exported here for existing imports. */
@@ -221,11 +219,6 @@ export async function readPlatformIdentity(platform: Platform, analyticsId: stri
     case "heap": {
       const fromCookie = readHeapVisitorIdCookie(document.cookie, analyticsId);
       return { identifiers: [{ name: "heap_user_id", value: fromCookie?.value ?? null, source: fromCookie ? `${fromCookie.name} userId` : "_hp5_meta/_hp2_id cookie" }] };
-    }
-
-    case "spotify_conversions": {
-      const connectionId = settings.find((s) => s.platform === "spotify_conversions")?.extra || analyticsId;
-      return { identifiers: [{ name: "capi_connection_id", value: connectionId, source: "Config CAPI Connection ID" }] };
     }
 
     case "adobe":
@@ -589,7 +582,6 @@ export const PLATFORM_META: Record<
   mixpanel: { label: "Mixpanel", short: "Mixpanel", idLabel: "Project Token", placeholder: "XXXXXXX", description: "mixpanel-2-latest.min.js", website: "https://mixpanel.com/", extraLabel: "Group Analytics: group key : group ID", extraPlaceholder: "company:aura_demo_company" },
   amplitude: { label: "Amplitude", short: "Amplitude", idLabel: "API Key", placeholder: "XXXXXXX", description: "analytics-browser-2.11.1-min.js", website: "https://amplitude.com/", extraLabel: "Group Analytics: group key : group ID", extraPlaceholder: "company:aura_demo_company" },
   posthog: { label: "PostHog", short: "PostHog", idLabel: "Project API Key", placeholder: "phc_XXXXXXX", description: "array.js", website: "https://posthog.com/", extraLabel: "API host and/or Group Analytics", extraPlaceholder: "https://us.i.posthog.com|company:aura_demo_company" },
-  spotify_conversions: { label: "Spotify Conversions API", short: "Spotify CAPI", idLabel: "Pixel ID", placeholder: "d0d9d414ee7043c990dae70d80c7694f", description: "Spotify server-side conversion tracking", website: "https://developer.spotify.com/business/documentation/ads-api/guides#conversions-api", extraLabel: "CAPI Connection ID (UUID)", extraPlaceholder: "01234567-89ab-cdef-0123-456789abcdef" },
   umami: { label: "Umami", short: "Umami", idLabel: "Website ID", placeholder: "XXXXXXXX-XXXX-…", description: "script.js", website: "https://umami.is/", extraLabel: "Script URL", extraPlaceholder: "https://cloud.umami.is/script.js" },
   fbpixel: { label: "Meta (Facebook)", short: "Meta", idLabel: "Pixel ID", placeholder: "123456789012345", description: "fbevents.js", website: "https://business.facebook.com/" },
   tiktok: { label: "TikTok Pixel", short: "TikTok", idLabel: "Pixel ID", placeholder: "C4XXXXXXXXXXXX", description: "events.js", website: "https://business.tiktok.com/" },
@@ -1059,9 +1051,6 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
     return serverInstallCode(s, id);
   }
   switch (s.platform) {
-    case "spotify_conversions":
-      // Server mode: no browser tag at all; the server code is the integration.
-      return serverInstallCode(s, id);
     case "ga4":
       const gaEc = "\n  // Enhanced conversions (user-provided data; needs the Enhanced conversions toggle in Config): add user_data to purchase events, only with consent. Plain values shown for readability: the Google tag normalizes + SHA-256 hashes them in-browser; this demo does not hash them.\n  // gtag('event', 'purchase', { ..., user_data: { email: 'customer@example.com', phone_number: '+6281234567890', address: { first_name: 'Budi', last_name: 'Santoso', postal_code: '12190', country: 'ID' } } });";
       return `<script async src="${gatewayUrl ? googleTagScriptUrl(gatewayUrl, "gtag/js", id) : `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(id)}`}"></script>\n<script>\n  window.dataLayer = window.dataLayer || [];\n  function gtag(){dataLayer.push(arguments);}${cm}\n  gtag('js', new Date());\n  gtag('config', '${id}', { ${debugOn(s) ? "debug_mode: true, " : ""}send_page_view: false${uid ? `, user_id: '${uid}'` : ""} });${hasKeys(user) ? `\n  gtag('set', 'user_properties', ${JSON.stringify(user)});` : ""}${gaEc}\n</script>`;
@@ -1920,8 +1909,6 @@ function identifyFor(s: PlatformSetting): Built | null {
   if (!hasKeys(user)) return null;
   const uid = user.user_id as string | undefined;
   switch (s.platform) {
-    case "spotify_conversions":
-      return null; // server mode: no SDK identify
     case "googleads":
       return null;
     case "ga4":
@@ -2497,9 +2484,6 @@ export function stashEcUserDataForGtm(source: UserDataSource): void {
 
 function build(s: PlatformSetting, name: string, params: Params, userData?: UserDataObject): Built {
   switch (s.platform) {
-    case "spotify_conversions":
-      // Server mode: no browser tag; handled by the server relay before build.
-      return { code: "// Server mode: no browser tag for spotify_conversions.", run: () => undefined, tests: null };
     case "googleads": {
       if (name !== "purchase") {
         return {
@@ -3393,7 +3377,7 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
   const metaUserData = s.platform === "fbpixel" ? attachableUserData(s, name === "purchase" && userData ? userData : activeUserData) : undefined;
   // Spotify CAPI advanced matching: the same checkout contact data is relayed
   // and hashed server-side into hashed_emails / hashed_phone_number.
-  const spotifyUserData = s.platform === "spotify" || s.platform === "spotify_conversions"
+  const spotifyUserData = s.platform === "spotify"
     ? attachableUserData(s, name === "purchase" && userData ? userData : activeUserData)
     : undefined;
   const checkoutUserData = gaUserData ?? metaUserData ?? spotifyUserData;

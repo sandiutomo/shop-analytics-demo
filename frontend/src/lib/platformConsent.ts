@@ -13,7 +13,6 @@ export const PLATFORM_PURPOSES: Record<Platform, ConsentPurpose[]> = {
   umami: ["analytics"],
   fbpixel: ["advertising"],
   linkedin: ["advertising"],
-  spotify_conversions: ["advertising"],
   tiktok: ["advertising"],
   matomo: ["analytics"],
   matomo_tag_manager: ["analytics"],
