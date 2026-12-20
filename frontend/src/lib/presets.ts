@@ -325,16 +325,4 @@ export const PRESETS: Preset[] = [
     userId: DEMO_USER_ID,
     requireConsent: true,
   },
-  {
-    id: "spotify-tracking",
-    name: "Spotify tracking",
-    blurb: "Spotify pixel + CAPI server mode with advanced matching.",
-    platforms: {
-      spotify: { id: "d0d9d414ee7043c990dae70d80c7694f" },
-    },
-    custom: DEMO_CUSTOM_PARAMETERS,
-    user: DEMO_USER_PROPERTIES,
-    userId: DEMO_USER_ID,
-    requireConsent: true,
-  },
 ];

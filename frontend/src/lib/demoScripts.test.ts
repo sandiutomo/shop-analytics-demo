@@ -7,7 +7,7 @@ const { DEMO_SCRIPTS, parseCoachState, scriptConfigPayload } = await import("@/l
 
 describe("demo scripts", () => {
   it("ships the presenter scripts with unique ids", () => {
-    expect(DEMO_SCRIPTS.map((s) => s.id)).toEqual(["consent-denied", "adblock-loss", "gtg-proxy", "ec-purchase", "spotify-tracking"]);
+    expect(DEMO_SCRIPTS.map((s) => s.id)).toEqual(["consent-denied", "adblock-loss", "gtg-proxy", "ec-purchase"]);
   });
 
   it("every script has coach steps with a dock panel or scroll target to highlight", () => {
@@ -51,12 +51,6 @@ describe("demo scripts", () => {
     expect(scriptConfigPayload(script).google_tag_gateway_enabled).toBe(false);
   });
 
-  it("spotify script keeps the single Spotify platform with advanced matching + server mode enabled", () => {
-    const script = DEMO_SCRIPTS.find((s) => s.id === "spotify-tracking")!;
-    expect(script.platforms.map((p) => p.platform)).toEqual(["spotify"]);
-    expect(script.platforms[0].user_data_enabled).toBe(true);
-    expect(script.platforms[0].server_mode).toBe(true);
-  });
 
   it("config payload keeps user_id as the leading row and no duplicate platforms", () => {
     for (const script of DEMO_SCRIPTS) {

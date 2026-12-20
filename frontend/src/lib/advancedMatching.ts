@@ -76,3 +76,15 @@ export function buildSnapUser(m: MatchParams): MatchParams {
   if (phone) out.user_phone_number = hashMatchValue(phone);
   return out;
 }
+
+/** Spotify pixel advanced matching (SDK mode): hashed identifiers attached to event payload. */
+export function buildSpotifyUser(m: MatchParams): MatchParams {
+  const out: MatchParams = {};
+  const email = normalizeMatchEmail(pick(m, "em", "email"));
+  if (email) out.hashed_email = hashMatchValue(email);
+  const phone = normalizeMatchPhone(pick(m, "ph", "phone", "phone_number"));
+  if (phone) out.hashed_phone_number = hashMatchValue(phone);
+  const externalId = str(pick(m, "external_id", "user_id"));
+  if (externalId) out.external_id = hashMatchValue(externalId);
+  return out;
+}

@@ -93,7 +93,7 @@ const USER_DATA_ROW_LABEL: Partial<Record<Platform, string>> = {
   reddit: "Advanced matching",
 };
 const USER_DATA_ROW_HINT: Partial<Record<Platform, string>> = {
-  spotify: "Server mode: sends SHA-256 hashed email and phone plus device ID and client IP as CAPI user_data identifiers. Sent only with advertising consent.",
+  spotify: "Sends SHA-256 hashed email and phone (and external_id when set) as advanced-matching identifiers. Browser mode attaches them to Spotify pixel events; server mode sends them as CAPI user_data (plus device ID and client IP). Sent only with advertising consent.",
   ga4: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
   googleads: "Sends consented email, phone, and address as user_data on purchase. Requires GA4 user-provided data collection.",
   fbpixel: "Inits plain (Meta locks the user profile at init), then sends external_id plus checkout email, phone, and address in one init update from checkout on. The pixel hashes values in-browser. Also enable Advanced Matching in Events Manager. Sent only with advertising consent.",

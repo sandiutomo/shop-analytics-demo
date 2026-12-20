@@ -9,7 +9,7 @@ import { StatsigClient } from "@statsig/js-client";
 import { readAbTastyVisitorIdCookie, readAdobeVisitorId, readCleverTapGuid, readContentsquareVisitorId, readContentsquareVisitorIdCookie, readFullstoryIdCookie, readGclAuBrowserIdCookie, readGclAwClickIdCookie, readHeapVisitorIdCookie, readKlaviyoIdCookie, readMoEngageDeviceIdCookie, readMoEngageDeviceIdFromStorage, readPianoVisitorIdCookie, readPiwikVisitorIdCookie, readSnowplowVisitorIdCookie, readTealiumVisitorIdCookie } from "@/lib/analyticsIdentity";
 import { debugOn } from "@/lib/platformDebug";
 import { buildUserData, normalizePhoneE164, parseEcEm, userDataAllowed, type UserDataObject, type UserDataSource } from "@/lib/userData";
-import { buildOpenAIUser, buildSnapUser } from "@/lib/advancedMatching";
+import { buildOpenAIUser, buildSnapUser, buildSpotifyUser } from "@/lib/advancedMatching";
 import { consentCodesForUpdate, type ConsentSignalValues } from "@/lib/consentEncoding";
 import { amplitudeAutocaptureValue, autocaptureEnabled, autocaptureSupported, autocaptureValues, heapAutocaptureConfig, mixpanelAutocaptureValue } from "@/lib/platformAutocapture";
 import { DEMO_GROUP_PROPERTIES } from "@/lib/presets";
@@ -1240,8 +1240,18 @@ function installCodeBase(s: PlatformSetting, user: Params, consentMode: boolean,
       const rd = s.user_data_enabled ? redditUser(matchSrc) : {};
       return `<script>${REDDIT_SNIPPET}</script>\n<script>\n  // Advanced matching (needs the Advanced matching toggle in Config): the rdt init call carries email/phoneNumber/externalId: the Reddit Pixel normalizes and SHA-256 hashes them in-browser before sending, this demo does not hash them. Send only with advertising consent.\n  rdt('init', '${id}'${hasKeys(rd) ? `, ${JSON.stringify(rd)}` : ""});\n  rdt('track', 'PageVisit');\n  // Standard events: rdt('track', 'ViewContent' | 'Search' | 'AddToCart' | 'Purchase' | 'Lead' | 'SignUp', { value, currency, transactionId, itemCount, products }).\n</script>`;
     }
-    case "spotify":
-      return `<script>${SPOTIFY_SNIPPET}</script>\n<script>\n  spdt("conf", { key: ${JSON.stringify(id)} });\n  spdt("consent", "granted");\n  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).\n</script>`;
+    case "spotify": {
+      const sp = s.user_data_enabled ? buildSpotifyUser(matchSrc) : {};
+      const am = hasKeys(sp) ? `
+  // Advanced matching (needs the Advanced matching toggle in Config): SHA-256 hashed identifiers attached to events. Sent only with advertising consent.
+  // Example: spdt("purchase", { ...event, hashed_email: "...", hashed_phone_number: "...", external_id: "..." });` : "";
+      return `<script>${SPOTIFY_SNIPPET}</script>
+<script>
+  spdt("conf", { key: ${JSON.stringify(id)} });
+  spdt("consent", "granted");${am}
+  // Ecommerce events: spdt("product" | "addtocart" | "checkout" | "purchase", properties).
+</script>`;
+    }
     case "linkedin":
       return `<script>\n  _linkedin_partner_id = "${id}";\n  window._linkedin_data_partner_ids = window._linkedin_data_partner_ids || [];\n  window._linkedin_data_partner_ids.push(_linkedin_partner_id);\n</script>\n<script>/* Insight Tag loader → insight.min.js */</script>${s.extra ? `\n<!-- purchase → lintrk('track', { conversion_id: ${s.extra} }) -->` : ""}`;
     case "countly": {
@@ -3122,6 +3132,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
     case "spotify": {
       const { items, rest } = splitItems(params);
       const product = items[0];
+      const spUser = matchAllowed(s) ? buildSpotifyUser(matchSource()) : {};
       const productData = {
         ...(product ? { product_id: product.item_id, product_name: product.item_name, quantity: product.quantity, price: product.price } : {}),
         ...(rest.value !== undefined ? { value: Number(rest.value) } : {}),
@@ -3134,11 +3145,13 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
           : name === "begin_checkout" ? "checkout"
             : name === "purchase" ? "purchase"
               : "custom_event_1";
-      const eventData = eventName === "custom_event_1" ? { ...productData, custom_event_name: name } : productData;
+      const eventData = eventName === "custom_event_1" ? { ...productData, custom_event_name: name, ...spUser } : { ...productData, ...spUser };
       return {
         code: call("window.spdt", eventName, eventData),
         run: () => whenReady("spotify", () => w.spdt?.(eventName, eventData)),
         tests: [word(eventName)],
+        amAttached: hasKeys(spUser),
+        amEmailAttached: !!spUser.hashed_email,
       };
     }
     case "moengage":
@@ -3385,6 +3398,8 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
   const displayParams: Params = checkoutUserData ? { ...params, user_data: "[checkout user data: sent to the server, hashed before forwarding]" } : params;
   const vendor = SERVER_VENDOR_LABEL[s.platform] ?? "Mixpanel Track API";
   const amExternalId = s.platform === "fbpixel" && matchAllowed(s) && hasKeys(fbInitUser(matchSource()));
+  const spotifyAm = s.platform === "spotify" && matchAllowed(s) && hasKeys(buildSpotifyUser(matchSource()));
+  const spotifyAmEmail = s.platform === "spotify" && matchAllowed(s) && !!buildSpotifyUser(matchSource()).hashed_email;
   return {
     code: `// No ${PLATFORM_META[s.platform].short} tag loads. The event is relayed to the server, which sends it to ${vendor}.\nPOST /api/collect ${JSON.stringify({ platform: s.platform, name, params: displayParams }, null, 2)}`,
     run: () => undefined,
@@ -3392,8 +3407,8 @@ function buildServerBuilt(s: PlatformSetting, name: string, params: Params, user
     server: { name, params: relayParams },
     note: `Sent via the server to ${vendor}.`,
     ecAttached: !!gaUserData,
-    amAttached: !!metaUserData || amExternalId,
-    amEmailAttached: !!metaUserData?.email,
+    amAttached: !!metaUserData || amExternalId || !!spotifyUserData || spotifyAm,
+    amEmailAttached: !!(metaUserData?.email || (spotifyUserData as any)?.email || spotifyAmEmail),
   };
 }
 

@@ -197,35 +197,6 @@ export const DEMO_SCRIPTS: DemoScript[] = [
       },
     ],
   },
-  {
-    id: "spotify-tracking",
-    name: "Spotify tracking",
-    blurb: "Spotify pixel + CAPI server mode with advanced matching.",
-    outcome: "Server-mode Spotify CAPI sends events with hashed identifiers (email/phone/device/IP) when advanced matching is on.",
-    startPath: "/shop",
-    consent: ALL_GRANTED,
-    blocked: [],
-    platforms: [
-      setting("spotify", "d0d9d414ee7043c990dae70d80c7694f", { userData: true, serverMode: true }),
-    ],
-    steps: [
-      {
-        title: "Single Spotify platform (server mode)",
-        body: "Spotify now uses one row: Pixel ID for the browser SDK, plus CAPI Connection ID + token for server mode. Turn on Advanced matching to send hashed email/phone, device ID, and IP as user_data.",
-        scrollTestId: "config-analytics-id-input-spotify",
-      },
-      {
-        title: "Run the funnel",
-        body: "Browse products, add to cart, and purchase. Events relay to backend /api/collect and forward to Spotify CAPI (no browser tag in server mode).",
-        scrollTestId: "nav-cart-link",
-      },
-      {
-        title: "Check Measurement delivery",
-        body: "In Insights > Measurement delivery, confirm sent/accepted and inspect the redacted payload + vendor response. Test accounts may show no dashboard reporting even on accepted events.",
-        scrollTestId: "nav-insights-link",
-      },
-    ],
-  },
 ];
 
 export function scriptConfigPayload(script: DemoScript): AnalyticsConfigIn {
