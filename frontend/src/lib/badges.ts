@@ -27,23 +27,20 @@ export function computeEcBadge(dispatches: Dispatch[]): BadgeInfo | null {
   return null;
 }
 
-/** AM badge beside the event name (side by side with EC): aggregates Meta
- *  dispatches where advanced matching was active: green "Advanced Matching"
- *  when the hit (or the recorded server payload) carried em, amber
- *  "Advanced Matching only ID" when only external_id landed, amber
- *  "Advanced Matching no ID" when the sent hit carried neither. Only shown
- *  once a hit is observed. */
+/** AM badge beside the event name (side by side with EC): aggregates dispatches
+ *  where advanced matching was active. Shows once a hit is observed/sent.
+ *  Green when identifiers attached/sent; amber when sent but no identifier evidence. */
 export function computeAmBadge(dispatches: Dispatch[]): BadgeInfo | null {
-  const attached = dispatches.filter((d) => d.platform === "fbpixel" && d.am?.attached);
+  const attached = dispatches.filter((d) => d.am?.attached);
   if (!attached.length) return null;
   const detail = attached
-    .map((d) => `${PLATFORM_META[d.platform]?.short ?? d.platform}: ${d.status === "sent" ? (d.am?.emPresent ? "em on hit" : d.am?.externalIdPresent ? "external_id on hit" : "no AM identifiers on hit yet") : d.status}`)
+    .map((d) => `${PLATFORM_META[d.platform]?.short ?? d.platform}: ${d.status === "sent" ? (d.am?.emPresent ? "identifier on hit" : d.am?.externalIdPresent ? "external_id on hit" : "no AM identifiers on hit yet") : d.status}`)
     .join(" · ");
   if (attached.some((d) => d.status === "sent" && d.am?.emPresent))
-    return { label: "Advanced Matching", color: "#30D158", title: `Advanced matching sent: Meta received user_data (em on hit). ${detail}` };
+    return { label: "Advanced Matching", color: "#30D158", title: `Advanced matching sent: identifiers attached. ${detail}` };
   if (attached.some((d) => d.status === "sent" && d.am?.externalIdPresent))
-    return { label: "Advanced Matching only ID", color: "#FF9F0A", title: `Advanced matching sent with external_id only: no em on hit yet, so Meta matched by ID alone. ${detail}` };
+    return { label: "Advanced Matching only ID", color: "#FF9F0A", title: `Advanced matching sent with external_id only. ${detail}` };
   if (attached.some((d) => d.status === "sent"))
-    return { label: "Advanced Matching no ID", color: "#FF9F0A", title: `Advanced matching set: no em or external_id on hit yet: Meta didn’t receive user_data on this hit. ${detail}` };
+    return { label: "Advanced Matching no ID", color: "#FF9F0A", title: `Advanced matching set but no identifier evidence on hit. ${detail}` };
   return null;
 }

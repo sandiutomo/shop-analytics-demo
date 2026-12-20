@@ -1285,7 +1285,8 @@ interface Built {
   note?: string;
   ecAttached?: boolean; // code carries consented Google user_data (enhanced conversions)
   amAttached?: boolean; // Meta: advanced matching active (browser: checkout init update; server: external_id every event, em from checkout on)
-  amEmailAttached?: boolean; // Meta: checkout user_data with email attached to this dispatch
+  amEmailAttached?: boolean; // Meta/Spotify: email/hash attached to this dispatch
+  amExternalIdAttached?: boolean; // external_id attached to this dispatch
   server?: { name: string; params: Params }; // Server mode: relay canonical event to /api/collect instead of running SDK code
 }
 
@@ -3152,6 +3153,7 @@ function build(s: PlatformSetting, name: string, params: Params, userData?: User
         tests: [word(eventName)],
         amAttached: hasKeys(spUser),
         amEmailAttached: !!spUser.hashed_email,
+        amExternalIdAttached: !!spUser.external_id,
       };
     }
     case "moengage":
@@ -3359,10 +3361,14 @@ async function fireServerRelay(eventId: string, s: PlatformSetting, name: string
     // Meta AM parity: the recorded CAPI payload user_data is the truth
     // (external_id from match data on every event, em only from checkout on).
     const metaUserData = (data.payload as { data?: { user_data?: { em?: unknown; external_id?: unknown } }[] } | undefined)?.data?.[0]?.user_data;
+    // Spotify CAPI AM parity: recorded payload shows hashed identifiers actually sent.
+    const spotifyUserDataPayload = (data.payload as { conversion_events?: { events?: { user_data?: { hashed_emails?: string[]; hashed_phone_number?: string; device_id?: string } }[] } } | undefined)?.conversion_events?.events?.[0]?.user_data;
     const am: AmInfo | null =
       s.platform === "fbpixel" && (metaUserData?.em || metaUserData?.external_id)
         ? { attached: true, emPresent: Array.isArray(metaUserData.em) ? metaUserData.em.length > 0 : !!metaUserData.em, externalIdPresent: Array.isArray(metaUserData.external_id) ? metaUserData.external_id.length > 0 : !!metaUserData.external_id }
-        : null;
+        : s.platform === "spotify" && spotifyUserDataPayload && ((spotifyUserDataPayload.hashed_emails?.length ?? 0) > 0 || !!spotifyUserDataPayload.hashed_phone_number || !!spotifyUserDataPayload.device_id)
+          ? { attached: true, emPresent: (spotifyUserDataPayload.hashed_emails?.length ?? 0) > 0 || !!spotifyUserDataPayload.hashed_phone_number, externalIdPresent: !!spotifyUserDataPayload.device_id }
+          : null;
     return {
       status: data.status,
       dispatchStatus,
@@ -3428,7 +3434,7 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
   };
   const amForHit = (hit?: HitInfo | null) => {
     if (!b.amAttached) return {};
-    return { am: { attached: true, emPresent: !!hit?.amEm, externalIdPresent: !!hit?.amExternalId } };
+    return { am: { attached: true, emPresent: !!hit?.amEm || !!b.amEmailAttached, externalIdPresent: !!hit?.amExternalId || !!b.amExternalIdAttached } };
   };
   if (b.tests)
     expectHit(s.platform, b.tests, (r) =>
@@ -3450,7 +3456,7 @@ function execute(eventId: string, s: PlatformSetting, b: Built): Dispatch {
     console.warn(`analytics dispatch failed for ${s.platform}`, err);
   }
   const gn = googleNote(s.platform, s);
-  return { platform: s.platform, code: b.code, status: b.tests ? "pending" : "na", note: gn?.note ?? b.note ?? null, cookieless: gn?.cookieless ?? false, ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null, am: b.amAttached ? { attached: true, emPresent: false, externalIdPresent: false } : null };
+  return { platform: s.platform, code: b.code, status: b.tests ? "pending" : "na", note: gn?.note ?? b.note ?? null, cookieless: gn?.cookieless ?? false, ec: b.ecAttached ? { attached: true, emPresent: false, errors: [] } : null, am: b.amAttached ? { attached: true, emPresent: !!b.amEmailAttached, externalIdPresent: !!b.amExternalIdAttached } : null };
 }
 
 function identifyAll(eventId: string, targets: PlatformSetting[]): Dispatch[] {
@@ -3556,7 +3562,7 @@ export function dispatchAll(eventId: string, name: string, params: Params, userD
       const a = allowed(s.platform);
       if (a === null) {
         held.push({ eventId, s, b: sb });
-        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until consent is answered.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) }, ec: sb.ecAttached ? { attached: true, emPresent: false, errors: [] } : null, am: sb.amAttached ? { attached: true, emPresent: false, externalIdPresent: false } : null };
+        return { platform: s.platform, code: sb.code, status: "held" as const, note: "Held until consent is answered.", channel: "server" as const, server: { status: "pending" as const, eventId, endpoint: serverEndpointPreview(s) }, ec: sb.ecAttached ? { attached: true, emPresent: false, errors: [] } : null, am: sb.amAttached ? { attached: true, emPresent: !!sb.amEmailAttached, externalIdPresent: !!sb.amExternalIdAttached } : null };
       }
       return execute(eventId, s, sb);
     }
